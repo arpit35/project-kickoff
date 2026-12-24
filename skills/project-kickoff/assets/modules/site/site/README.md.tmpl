@@ -1,0 +1,37 @@
+# {{PROJECT_NAME}}: landing site
+
+The public pages of {{PROJECT_NAME}}: {{PROJECT_TAGLINE}}
+
+It is a project of its own beside the app: own packages, own checks, own deploy. The rules for changing it are in [CLAUDE.md](CLAUDE.md), the design in [docs/design/site.md](../docs/design/site.md), the approved words in [docs/design/site-copy.md](../docs/design/site-copy.md).
+
+**Status:** [[FILL: at the kickoff "Set up, not built yet. The commands below come with its first slice, S-…"; later the address where it is live]]
+
+## Commands
+
+Run them in `site/`. Node.js {{NODE_VERSION}} is needed.
+
+| Command | What it does |
+|---|---|
+| `[[FILL: install command]]` | Installs from the lockfile |
+| `[[FILL: dev command]]` | Development server |
+| `[[FILL: build command]]` | Builds the static files |
+| `[[FILL: preview command]]` | Serves the built files, with the content policy active |
+| `[[FILL: check command, the script "check"]]` | Types, lint, format, boundaries, tokens |
+| `[[FILL: test command, the script "test"]]` | Unit tests |
+| `[[FILL: browser test command, the script "test:e2e"]]` | Browser tests on the built files |
+| `node scripts/check-boundaries.mjs` | Site and app are apart; `--machine` also looks at the personal skills folder |
+
+## Where things come from
+
+| What | Source | How it gets here |
+|---|---|---|
+| Colours, type, spacing | [[FILL: the app's token file, or "docs/design/site.md, there is no app"]] | `scripts/sync-tokens.mjs`, written by the first slice; `--check` fails when they differ |
+| Prices, plans, limits | [[FILL: the product's plan data, or "no prices yet"]] | Read when the site is built |
+| Changelog | `docs/whats-new.md` | Read when the site is built |
+| Screenshots | The product with the example project | Taken by a script, again after each release |
+
+## Hosting
+
+[[FILL: the host, the project's name there, the domain, who manages its settings and which entries point here, how a preview is made, how to publish and how to go back to the previous build; or "not chosen yet, see research/delivery/owner-actions.md"]]
+
+Headers and redirects stand in one file of this folder, so that the site can move to another host.

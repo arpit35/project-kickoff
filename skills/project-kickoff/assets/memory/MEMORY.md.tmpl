@@ -1,0 +1,23 @@
+- [Who is who](who-is-who.md) — who decides, who uses it, and what each of them knows
+- [Plain words](plain-words.md) — everyday words, few questions at a time; "you decide" does not answer what only the owner knows
+- [Delegate to agents](delegate-to-agents.md) — research and building go to spawned agents, at most `maxAgents` at once (`delivery.config.json`); the main session coordinates
+- [Agents inherit the session](agents-inherit-the-session.md) — never set or propose another model or effort
+- [Take recommendations](take-recommendations.md) — never ask when an option is recommended: do it, log it, mention it
+- [Keep going](keep-going.md) — start the next step at once; stop only for gates, rejected pushes and what only the owner can give
+- [Single-pass validation](single-pass-validation.md) — one pass for each slice and milestone; whoever checks also repairs
+- [Slices test what they changed](slices-test-what-they-changed.md) — the milestone runs everything; after a fix only what failed and what it touches
+- [Flaky tests are defects](flaky-tests-are-defects.md) — repair the cause; no known-flaky list, no longer timeouts
+- [Push per milestone](push-per-milestone.md) — one commit for each slice, one push for each milestone, never wait for CI, never force
+- [CI minutes](ci-minutes.md) — macOS and full matrix only at release gates; no scheduled runs unless asked
+- [Deletion needs approval](deletion-needs-approval.md) — show the exact list, wait for the yes
+- [Scanner exceptions need the owner](scanner-exceptions-need-the-owner.md) — each entry needs its own yes
+- [Keys come last](keys-come-last.md) — build everything with stand-ins; check the real service when the key comes
+- [No time estimates](no-time-estimates.md) — measured time only; agents never see a figure
+- [Review page on request](review-page-on-request.md) — rebuild only when asked; the local copy is the real one
+- [One design skill per part](one-design-skill-per-part.md) — `uiSkills` in `delivery.config.json` names them; never mixed; the owner approves pictures first
+- [Any cloud](any-cloud.md) — standard services behind adapters; going online comes last
+- [Ledger before everything](ledger-before-everything.md) — research/PROGRESS.md first in every session; no timer to resume
+- [Restarts strand agents](restarts-strand-agents.md) — "completed" may be half done; run watch-stuck.mjs --once
+- [End leftover processes](end-leftover-processes.md) — look before and after agents run; no time limits on commands
+- [Pause when the owner needs the machine](pause-when-the-owner-needs-the-machine.md) — all agents stop now, and continue later with their context
+- [Never enter worktrees](never-enter-worktrees.md) — git -C and absolute paths, never cd

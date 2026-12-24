@@ -1,0 +1,14 @@
+# Prettier runs over the whole repository with the settings of this folder, and skips what git ignores and what stands here.
+# Patterns start from this folder, so the rest of the repository is `../`.
+
+pnpm-lock.yaml
+*.min.*
+
+# Records, plan and tools of the delivery, written by scripts and agents.
+../research/
+
+# Agents, skills as their authors shipped them, and the worktrees of other slices.
+../.claude/
+
+# Generated from the code, and checked against it.
+../backend/apps/api/openapi.json

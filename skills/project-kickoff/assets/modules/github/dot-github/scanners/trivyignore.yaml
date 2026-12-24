@@ -1,0 +1,15 @@
+# Findings that the owner has accepted. Empty at the start, and that is the normal state: take the fixed version, or
+# leave the package out.
+#
+# An entry needs the owner's yes, a reason, and a day on which it ends. After that day the finding is red again, so
+# somebody looks whether a fix has come. The longest time is `security.exceptionDays` in .github/ci.config.json, and
+# scripts/scanner-exceptions.mjs holds every entry to it.
+#
+#   vulnerabilities:
+#     - id: CVE-2030-0001
+#       paths:
+#         - backend/uv.lock
+#       statement: "Only a server that parses XML is open to it, and we parse none. Agreed by the owner on YYYY-MM-DD."
+#       expired_at: 2030-03-31
+vulnerabilities: []
+misconfigurations: []

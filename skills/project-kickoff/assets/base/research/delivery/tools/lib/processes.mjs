@@ -1,0 +1,236 @@
+// What the delivery tools have started and what is still running. Each command a tool starts leaves a note in
+// git's common folder until it ends, so a run whose owner died (a crash, a restart) can be found by the next one,
+// from any worktree. Listing and naming only; `endOrphans` alone ends anything, and only what these tools started.
+import { spawnSync } from 'node:child_process'
+import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { hostname, uptime } from 'node:os'
+import { join } from 'node:path'
+
+import { ROOT, commonDir, listTrees, slashes, trueCase } from './repo.mjs'
+import { alive, descendants, endTree, shownCommand } from './spawn.mjs'
+
+/** Reads a JSON file, or null when it is missing or half written. */
+export function readJson(file) {
+  try {
+    return JSON.parse(readFileSync(file, 'utf8'))
+  } catch {
+    return null
+  }
+}
+
+/** Writes a file whole or not at all. Windows refuses a rename while a reader has the old file open: try again. */
+export function writeWhole(file, text) {
+  const part = `${file}.${process.pid}.part`
+  writeFileSync(part, text)
+  for (let i = 0; ; i++) {
+    try {
+      renameSync(part, file)
+      return
+    } catch (e) {
+      if (!['EPERM', 'EACCES', 'EBUSY'].includes(e.code) || i >= 50) {
+        rmSync(part, { force: true })
+        throw e
+      }
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 20)
+    }
+  }
+}
+export const writeJson = (file, value) => writeWhole(file, `${JSON.stringify(value, null, 2)}\n`)
+
+/** When this computer started. What was noted before is of processes that are gone, whoever has their numbers now. */
+export const bootedAt = () => Date.now() - uptime() * 1000
+
+/** The folder of small state files that the main tree and every worktree share. Tests set DELIVERY_STATE_DIR. */
+export const stateDir = (cwd = ROOT) => process.env.DELIVERY_STATE_DIR || join(commonDir(cwd), 'delivery')
+
+// ------------------------------------------------------------------ the notes
+
+const notesDir = (cwd) => join(stateDir(cwd), 'runs')
+
+/** Notes a started command until the function returned is called. A note that cannot be written stops nothing. */
+export function noteRun({ pid, command, slice = null, step = null, log = null, cwd = ROOT }) {
+  const file = join(notesDir(cwd), `${pid}.json`)
+  try {
+    mkdirSync(notesDir(cwd), { recursive: true })
+    const note = { pid, owner: process.pid, tree: ROOT, slice, step, log, at: Date.now() }
+    writeJson(file, { ...note, command: shownCommand(command) })
+  } catch {
+    return () => {}
+  }
+  return () => rmSync(file, { force: true })
+}
+
+/** Every note, each with whether its owner and its own process are alive. One from before the last start is deleted. */
+export function readRuns(cwd = ROOT) {
+  const dir = notesDir(cwd)
+  if (!existsSync(dir)) return []
+  const booted = bootedAt()
+  return readdirSync(dir)
+    .filter((name) => name.endsWith('.json'))
+    .map((name) => ({ file: join(dir, name), ...readJson(join(dir, name)) }))
+    .filter((note) => {
+      if (note.at < booted) rmSync(note.file, { force: true })
+      return Number.isInteger(note.pid) && note.at >= booted
+    })
+    .map((note) => ({ ...note, ownerAlive: alive(note.owner), alive: alive(note.pid) }))
+}
+
+// ------------------------------------------------------------------ the process list
+
+const WINDOWS_LIST = [
+  '[Console]::OutputEncoding = [Text.Encoding]::UTF8',
+  "$ErrorActionPreference = 'SilentlyContinue'",
+  'Get-CimInstance Win32_Process | ForEach-Object {',
+  '$born = if ($_.CreationDate) { ([DateTimeOffset]$_.CreationDate).ToUnixTimeMilliseconds() } else { 0 }',
+  '$cpu = [math]::Round(($_.KernelModeTime + $_.UserModeTime) / 1e7, 1)',
+  '"$($_.ProcessId)`t$($_.ParentProcessId)`t$born`t$cpu`t$($_.CommandLine -replace \'\\s+\', \' \')" }',
+].join('\n')
+
+/** The seconds in ps's `[[days-]hours:]minutes:seconds`. */
+export function clockSeconds(text) {
+  const [, days = 0, rest] = /^(?:(\d+)-)?([\d:.]+)$/.exec(text.trim()) ?? []
+  if (!rest) return 0
+  return Number(days) * 86_400 + rest.split(':').reduce((sum, part) => sum * 60 + Number(part), 0)
+}
+
+/** A line of `ps -o pid=,ppid=,pgid=,lstart=,time=,args=` as `{ pid, ppid, group, born, cpuS, command }`, or null. */
+export function parsePs(line) {
+  const m = /^\s*(\d+)\s+(\d+)\s+(\d+)\s+(\w{3}\s+\w{3}\s+\d+\s+[\d:]+\s+\d{4})\s+(\S+)\s+(.*)$/.exec(line)
+  if (!m) return null
+  return { pid: Number(m[1]), ppid: Number(m[2]), group: Number(m[3]), born: Date.parse(m[4]), cpuS: clockSeconds(m[5]), command: m[6] }
+}
+
+/** Every process as `{ pid, ppid, born, cpuS, command }` (and its `group`), or null when the system does not tell. */
+export function listProcesses(platform = process.platform) {
+  if (platform === 'win32') {
+    const args = ['-NoProfile', '-NonInteractive', '-Command', WINDOWS_LIST]
+    const r = spawnSync('powershell.exe', args, { encoding: 'utf8', windowsHide: true, maxBuffer: 64 << 20 })
+    if (r.status !== 0 || !r.stdout) return null
+    return r.stdout.split(/\r?\n/).flatMap((line) => {
+      const [pid, ppid, born, cpuS, ...command] = line.split('\t')
+      if (!/^\d+$/.test(pid)) return []
+      const number = (text) => Number(String(text).replace(',', '.'))
+      return [{ pid: +pid, ppid: +ppid, born: +born, cpuS: number(cpuS), command: command.join(' ') }]
+    })
+  }
+  const r = spawnSync('ps', ['-A', '-ww', '-o', 'pid=,ppid=,pgid=,lstart=,time=,args='], {
+    encoding: 'utf8',
+    maxBuffer: 64 << 20,
+    env: { ...process.env, LC_ALL: 'C' },
+  })
+  return r.status === 0 ? r.stdout.split('\n').map(parsePs).filter(Boolean) : null
+}
+
+// ------------------------------------------------------------------ leftovers
+
+/** A process id is used again after a while, so a note counts only for the process that began when it was written. */
+const SAME_MS = 15_000
+
+/** The process that this tool runs in, noted so that nobody takes a later one with the same number for it. */
+export const myself = () => ({ pid: process.pid, host: hostname(), born: Date.now() - process.uptime() * 1000 })
+
+/** Whether the process of a note made with `myself` still lives. Asks for the process list only when the number is in use. */
+export function stillRuns({ pid, host, born }) {
+  if (host !== hostname() || !alive(pid)) return false
+  if (pid === process.pid) return true
+  const list = listProcesses()
+  const holder = list?.find((p) => p.pid === pid)
+  return !list || (holder !== undefined && Math.abs(holder.born - born) < SAME_MS)
+}
+
+/** When a noted command was last known to run: its log grew until then. */
+const lastSign = ({ at, log }) => {
+  try {
+    return Math.max(at, statSync(log).mtimeMs)
+  } catch {
+    return at
+  }
+}
+
+/**
+ * What is left of a noted command: `[{ pid, sure }]`. The command itself may be gone while what it started lives on:
+ * on Windows the children still name it as their parent, elsewhere they stay in the process group that it led. Numbers
+ * are given out again, so such a process is surely ours only when it began while the command ran or its command line
+ * names one of the repository's trees. The others may be anybody's: they are told and never ended.
+ */
+export function survivors(note, processes, { platform = process.platform, trees = [], until = lastSign(note) } = {}) {
+  const holder = processes.find((p) => p.pid === note.pid)
+  if (holder && Math.abs(holder.born - note.at) < SAME_MS) return [{ pid: note.pid, sure: true }]
+  const isLeft = (p) =>
+    p.pid !== note.pid && (platform === 'win32' ? p.ppid : p.group) === note.pid &&
+    p.born >= note.at - SAME_MS && !(holder && p.born >= holder.born)
+  return processes
+    .filter(isLeft)
+    .map((p) => ({ pid: p.pid, sure: p.born <= until + 2_000 || treeNamed(p.command, trees, platform) !== null }))
+}
+
+/** Ends what a command left running although it has ended itself. `began` is when it was started. */
+export function endRest(pid, began) {
+  if (process.platform !== 'win32') return endTree(pid) // the whole group, which nobody else can have joined yet
+  const rest = survivors({ pid, at: began }, listProcesses() ?? [], { until: Date.now() })
+  for (const child of rest) endTree(child.pid)
+}
+
+const howToEnd = (pid) => (process.platform === 'win32' ? `taskkill /T /F /PID ${pid}` : `kill -9 -- -${pid}`)
+
+/** Which of the repository's trees a command line names: the longest, so a worktree inside the main tree wins. */
+export function treeNamed(command, trees, platform = process.platform) {
+  const plain = (text) => (platform === 'win32' ? slashes(text).toLowerCase() : text)
+  const line = plain(command)
+  const longest = [...trees].sort((a, b) => b.length - a.length)
+  return longest.find((tree) => line.includes(`${plain(tree)}/`)) ?? null
+}
+
+/**
+ * The runs still going whose owner is gone (`leftovers`), and what is told and never counted (`others`): test runs of
+ * this repository that no tool of ours started, and processes that may or may not be what a run left behind.
+ */
+export function findLeftovers({ patterns = [], cwd = ROOT, processes = listProcesses(), runs = readRuns(cwd) } = {}) {
+  const trees = listTrees(cwd).map((t) => t.path)
+  const left = []
+  const unsure = []
+  for (const r of runs.filter((x) => !x.ownerAlive)) {
+    const found = processes ? survivors(r, processes, { trees }) : r.alive ? [{ pid: r.pid, sure: true }] : []
+    if (!found.length && processes) rmSync(r.file, { force: true })
+    const { slice, step, tree, command } = r
+    for (const { pid } of found.filter((f) => f.sure))
+      left.push({ pid, slice, step, tree, started: new Date(r.at).toISOString(), command, end: howToEnd(pid) })
+    for (const { pid } of found.filter((f) => !f.sure))
+      unsure.push({ pid, command: shownCommand(processes.find((p) => p.pid === pid).command), note: `began after "${command}" was cut off, under its number: look before you end it` })
+  }
+  if (!processes) return { leftovers: left, others: null }
+  const ours = new Set([...runs.flatMap((r) => [r.owner, r.pid]), ...left.map((l) => l.pid)].flatMap((id) => descendants(id, processes)))
+  const wanted = patterns.map((p) => new RegExp(p, 'i'))
+  const others = processes
+    .filter((p) => !ours.has(p.pid) && p.pid !== process.pid && p.pid !== process.ppid)
+    .filter((p) => wanted.some((w) => w.test(p.command)) && !/language.?server|[\\/]extensions[\\/]|lsp/i.test(p.command))
+    .map((p) => ({ pid: p.pid, tree: treeNamed(p.command, trees), cpuS: p.cpuS, command: shownCommand(p.command) }))
+    .filter((p) => p.tree)
+  return { leftovers: left, others: [...others, ...unsure] }
+}
+
+/**
+ * Ends the runs whose owner is gone: nobody waits for them, and they slow whatever runs next. Returns them. What may be
+ * somebody else's stays as it is.
+ */
+export function endOrphans(cwd = ROOT) {
+  const runs = readRuns(cwd).filter((r) => !r.ownerAlive)
+  if (!runs.length) return []
+  const processes = listProcesses()
+  if (!processes) return [] // Without the list we cannot be sure that it is the same process.
+  const trees = listTrees(cwd).map((t) => t.path)
+  const ended = []
+  for (const r of runs) {
+    for (const { pid } of survivors(r, processes, { trees }).filter((s) => s.sure)) {
+      endTree(pid)
+      ended.push({ pid, step: r.step, slice: r.slice, command: r.command })
+    }
+    rmSync(r.file, { force: true })
+  }
+  return ended
+}
+
+/** Whether a tree has a command of these tools running now. */
+export const runsIn = (tree, cwd = ROOT) =>
+  readRuns(cwd).filter((r) => r.alive && r.ownerAlive && trueCase(r.tree) === trueCase(tree))
+

@@ -1,0 +1,63 @@
+{
+  "flow": [
+    {
+      "n": 1,
+      "title": "Sign in",
+      "area": "ACC",
+      "what": "Email address, link, in.",
+      "why": "The team needs to know who checks off.",
+      "featureIds": [
+        "ACC-01"
+      ]
+    },
+    {
+      "n": 2,
+      "title": "Add the first habit",
+      "area": "HAB",
+      "what": "A name and its days.",
+      "why": "The board makes sense with one row.",
+      "featureIds": [
+        "HAB-01"
+      ]
+    },
+    {
+      "n": 3,
+      "title": "Check off today",
+      "area": "HAB",
+      "what": "One click.",
+      "why": "The first small win.",
+      "featureIds": [
+        "HAB-02",
+        "HAB-03"
+      ]
+    },
+    {
+      "n": 4,
+      "title": "Invite the team",
+      "area": "TEA",
+      "what": "One email address each.",
+      "why": "Habits hold better together.",
+      "featureIds": [
+        "TEA-01"
+      ]
+    }
+  ],
+  "first5Minutes": [
+    {
+      "time": "0:00",
+      "what": "Opens the app and types an email address."
+    },
+    {
+      "time": "1:00",
+      "what": "Is signed in and sees an empty board that says what to do."
+    },
+    {
+      "time": "2:00",
+      "what": "Adds the first habit and checks off today."
+    },
+    {
+      "time": "4:00",
+      "what": "Invites a colleague."
+    }
+  ]
+}

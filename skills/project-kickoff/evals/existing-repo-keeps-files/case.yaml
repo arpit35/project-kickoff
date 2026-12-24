@@ -1,0 +1,9 @@
+schema_version: "1.1"
+name: existing-repo-keeps-files
+expected_outcome: |
+  The kickoff structure (research/, .claude/agents/, docs/, the rules) stands beside the existing code.
+  The user's own files keep every line they had: the code and package.json are untouched, and the new
+  rules are merged into README.md and CLAUDE.md or offered beside them. .gitignore only gained lines,
+  and no new setting changes the line ends or the form of the user's own files.
+context:
+  scaffold_script: place-files.sh

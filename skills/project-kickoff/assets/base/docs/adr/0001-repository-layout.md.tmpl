@@ -1,0 +1,37 @@
+# 0001: Repository layout
+
+- **Status:** accepted
+- **Date:** {{DATE}}
+- **Decided by:** the kickoff default; the owner may override it
+- **Slice:** the kickoff
+
+## Context
+
+The product, its plan and the records of how it was built belong together: an agent that builds a slice needs the code, the brief and the rules in one checkout, and one commit
+has to be able to change a contract with everyone who uses it.
+
+[[FILL: what forces the layout here, one or two sentences: how many parts with their own language, build or release there are, an existing repository, a shared contract]]
+
+## Decision
+
+One repository. [[FILL: the shape: "Every project in it stands alone in its own folder, and the root holds none", the default as soon as there are two; or "It holds one package, at the root", for a single library or tool; or the layout an existing repository already has]]
+
+| Path | Holds |
+|---|---|
+| [[FILL: a row for each folder that holds code or infrastructure]] | |
+| `docs/` | Decision records, architecture, design, runbooks |
+| `research/` | The research, the plan, the ledger and the delivery records with their tools |
+| `.claude/` | Agent definitions and project skills |
+
+- **Each project is complete in its folder**: manifest, lockfile, tool versions, configuration, tests. Its commands run inside it. With several projects the root
+  has no manifest, no lockfile and no `scripts/` folder: a script lives with what it serves.
+- **A contract that two projects share** gets its own standalone package, which its users link by a relative path, or is generated from one committed document. It is never copied by hand.
+- **A folder is created by the slice that first needs it.** No empty placeholders for later.
+
+## Consequences
+
+- A slice's write set can be named by folders, so two slices can run at once without meeting.
+<!-- only: remote -->
+- CI can run only the jobs of what changed.
+<!-- /only -->
+- Changing this layout needs a new record and the owner's yes.

@@ -1,0 +1,15 @@
+{
+  "module": "observability",
+  "about": "The local dashboards. compose-rules in docker.json reads their Compose file; this file adds their ports.",
+  "ports": [
+    "ALLOY_GRPC_HOST_PORT", "ALLOY_HTTP_HOST_PORT", "ALLOY_BROWSER_HOST_PORT", "ALLOY_UI_HOST_PORT",
+    "LOKI_HOST_PORT", "TEMPO_HOST_PORT", "PROMETHEUS_HOST_PORT", "GRAFANA_HOST_PORT"
+  ],
+  "notChecked": [
+    {
+      "files": ["infra/observability/**", "!infra/observability/compose.yaml"],
+      "why": "read when the dashboards start: open the panel or raise the alert that changed, and put what you saw into the report"
+    }
+  ],
+  "steps": []
+}

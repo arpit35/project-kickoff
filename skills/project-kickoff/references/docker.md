@@ -1,0 +1,155 @@
+# Docker: the local stack and the images
+
+Read in K6 when the `docker` module is set up, and later when a service is added, the machine runs out of memory, or somebody asks where the product will run.
+
+- [Why there is a local stack](#why-there-is-a-local-stack)
+- [What the module brings](#what-the-module-brings)
+- [Fitting it to this project](#fitting-it-to-this-project)
+- [What an agent may do](#what-an-agent-may-do)
+- [Memory](#memory)
+- [Slow disks and first starts](#slow-disks-and-first-starts)
+- [Several stacks side by side](#several-stacks-side-by-side)
+- [Stand-ins behind adapters](#stand-ins-behind-adapters)
+- [Any cloud](#any-cloud)
+- [Images](#images)
+- [Backups and the restore drill](#backups-and-the-restore-drill)
+- [Windows](#windows)
+
+## Why there is a local stack
+
+It simulates production: the same database in the same version, the same protocols, the same images, on one machine and without an account. So the whole product can be built, tested and accepted
+before the owner chooses or pays for a host, and an outage or a missing key never stops a slice. Going live is then a milestone of its own, the last one. It repeats against the real services every test that ran against a stand-in.
+
+It is worth its cost when the product has a server or needs a service. A library, a command-line tool, a static site or an app that keeps its data in the browser needs none of this: leave the module out.
+
+## What the module brings
+
+| File | What it is |
+|---|---|
+| `compose.yaml` | The services with the profiles `core` (Postgres, Valkey, object storage, mail catcher), `auth` (Keycloak) and `app` (our images) |
+| `.dockerignore` | Lets in only the folders an image needs. Everything new stays out until somebody lets it in |
+| `infra/docker/web.Dockerfile`, `web/` | The web app as files behind nginx, with security headers and settings that arrive when the container starts |
+| `infra/docker/api.Dockerfile` | Any service of the Python workspace |
+| `infra/docker/postgres/`, `keycloak/` | The first start: roles and databases, sign-in settings, one local person |
+| `infra/docker/init-env.mjs`, `env.example` | Writes `.env` with random secrets; the list of variables |
+| `infra/docker/compose-lint.mjs` | Holds the Compose files to their rules: ports, names, digests, memory, health checks, secrets |
+| `research/delivery/steps/docker.json`, `docker.ci.json` | What `verify.mjs` and CI check of all this |
+| `infra/docker/README.md` | How to start it, what the app has to bring, and what to do when something fails |
+
+With the `github` module, CI also starts the whole stack from nothing whenever these files change.
+
+## Fitting it to this project
+
+Do this in K6, and again when a milestone brings a new service.
+
+1. **Keep only what the first release needs.** Take a service out with its variables, its volume and its line in the README, and write down which milestone brings it back. Every service costs memory on every developer's machine.
+2. **Look up the images again**, with tag and digest: `docker buildx imagetools inspect <image>:<tag>`. A tag that was right when this skill was written may point to another image today, because base images are published again under the same tag. When Docker is not running, the registry's page shows the digest.
+3. **Move the variables** of `infra/docker/env.example` (and of `infra/observability/env.example`) into the root's `.env.example`, and delete those two files. There is one list for the project. Each module keeps its lines apart only because two modules cannot write the same file.
+4. **With the `observability` module**, take the comment signs off the `include` lines in `compose.yaml`.
+5. **Set the Node and Python of the images.** The versions in `web.Dockerfile` and `api.Dockerfile` are only examples, because a digest cannot be filled in from an answer. Take the version that the project pins (`.nvmrc`, `.python-version` or `research/kickoff.json`), look up the digest of that tag as in step 2, and write both. With two versions the tests run on something else than what is delivered; the doctor reports it.
+6. Run `node infra/docker/compose-lint.mjs`. It needs the `docker` program, but no running engine.
+
+| The project | What to change |
+|---|---|
+| Other folder names | `APP_DIR` in the two image files, the lines with `!` in `.dockerignore`, the paths in the two steps files |
+| **Has no frontend** | Delete the service `web`, `web.Dockerfile`, `web/`, and the `WEB_*` variables. `WEB_ORIGIN` goes too when no browser calls the API |
+| **Has no backend** | Delete `migrate`, `api`, the two `x-backend` blocks, `api.Dockerfile`, `postgres/` and the services only they used. If only `web` is left, a Compose file is hardly worth it: keep the image file alone |
+| Has no sign-in | Delete `keycloak`, its folder, `02-keycloak.sql` and the `OIDC_*` lines |
+| Has a server in another language | Write its image file after the list in `infra/docker/README.md`, "Changing the stack". `compose.yaml` needs only the path |
+| Uses another database, cache or store | Replace the service. The rules stay: digest, port on `127.0.0.1` with a variable, memory limit, health check |
+| **Has no GitHub** | Nothing. The module needs nothing of the other one |
+| Lets strangers make their own account | `registrationAllowed: true` in `keycloak/app-realm.json`. It is off, because for an inside or a health product it would be a hole that nobody chose |
+| **Has no Docker**, but services | Run them natively or in a free tier of a host, with the versions written into the README. Tests against a real database are then slower to set up, and "works on my machine" comes back. Say so to the owner before they decide |
+| Uses Podman or another engine | The files are the same. Check `docker compose version` or its counterpart: the health checks use `start_interval`, which older engines do not know |
+
+## What an agent may do
+
+Docker belongs to the owner's machine. Other projects of theirs may be running in it.
+
+| Without asking | Only after a yes, each time |
+|---|---|
+| Start Docker when it is off and the work needs it | Restart, update, reconfigure or stop it |
+| Start and stop the containers of this project | Touch a container, volume, image or network of another project |
+| Remove containers and volumes that the agent's own test made, by their names | Any `prune`; `down --volumes` on the project's own stack; moving Docker's data |
+
+A yes covers one time, unless the owner says that it stands; then it is written into the root `CLAUDE.md`. An agent that finds Docker broken reports what it saw. It does not repair it.
+
+Before a hand-back an agent stops what it started. A forgotten stack takes the memory that the next agent's tests need, and those then fail for no reason one can see in their code.
+
+## Memory
+
+On Windows and macOS all containers share one virtual machine. When it runs out of memory it swaps, and then nothing dies, but everything takes minutes, health checks fail, and tests time out. This looks like twenty different defects and is one.
+
+- **Every container has a limit**, and the same limit for memory and swap together (`mem_limit` = `memswap_limit`). Then the one that takes too much is stopped, with its name in the log.
+- The limits are ceilings and not what the services use; at rest it is a fraction. They are the `*_MEMORY` variables: add up those of the profiles that run together, and give the virtual machine that much plus room for a build. On a machine with little memory, stop the
+  observability profile when nobody looks at it.
+- Java and Go must be told: Java sizes its heap by the machine, so the heap has its own setting; Go collects late, so it gets a soft limit below the hard one (`GOMEMLIMIT`).
+- Set a limit from a measurement: `docker stats` under load, then about double. Write the reason beside a surprising one.
+- Two heavy things at a time are too much for many machines: a build beside a browser run, or two stacks. The delivery tools' machine lock (`machine-lock.mjs run -- <command>`) puts them in a row.
+
+## Slow disks and first starts
+
+A database's first start writes thousands of small files. On a fast disk it takes seconds, on a slow one minutes.
+
+- **Wait for a state, never for a time.** `up --wait` returns when the health checks pass. A `sleep` is too short on one machine and wasted on the others.
+- A health check has a long `start_period` with a short `start_interval`: a slow machine is not called broken, and a fast one is ready at once.
+- Do not start everything after a restart of the machine at the same moment. The disk is the queue they all stand in.
+- Where Docker keeps its data is the owner's choice. When the disk is what holds the work up, propose a faster one, with the measured difference.
+
+## Several stacks side by side
+
+Each worktree needs its own database, or two slices change the same tables. For this the stack has no fixed names: `COMPOSE_PROJECT_NAME` separates containers, networks and volumes, and every published port has a variable ending in `_HOST_PORT`. List those that this project uses under `worktrees.ports` in
+`research/delivery/delivery.config.json`; `worktree.mjs` then gives each lane its own. Whether to have lanes is decided with [parallel-slices.md](parallel-slices.md); the steps of a round are in the project's `research/delivery/running-slices.md`. Two full stacks need twice the memory, so tests should start only the services they need.
+
+## Stand-ins behind adapters
+
+| Production needs | Stand-in | What it does not prove |
+|---|---|---|
+| Object storage (S3) | SeaweedFS | Rights and lifecycle rules of the real one, and its speed |
+| Email | Mailpit, which catches everything | That mail arrives and is not taken for spam |
+| Sign-in | Keycloak itself, with a local realm | The real domain, real providers such as Google |
+| Payment | The provider's test mode; without an account, recorded answers | Everything until go-live. Plan the check early, because approval takes weeks |
+| Any other outside service | A small server in the tests that answers like the contract | Limits, prices and errors nobody wrote down |
+
+- The code speaks to a narrow interface of its own. Behind it is one adapter for the stand-in's protocol and, when it differs, one for the provider. Settings choose. No provider's library is called outside its adapter.
+- **A missing key or account never stops a slice.** Build all of it against the stand-in, check what can be checked without the key, and write the rest into `owner-actions.md`. Mark the tests that must run again (`cloud` in the backend's rules), so that go-live finds them.
+- A stand-in never goes to production, and its data never holds real people.
+
+## Any cloud
+
+The default is to depend on protocols and not on a provider: containers, Postgres, the Redis protocol, S3, OpenID Connect, SMTP, OTLP. The gain is that the owner can choose late, compare prices, and leave. The price is some convenience that only one cloud offers. When the research shows that the product stands on such a
+service, use it, and write the decision with its cost of leaving into an ADR.
+
+Whatever a client uploads or downloads goes straight to the object storage over a short-lived signed address. The API checks who asks, how much and how often, signs the address, and records the finished file. So a large file costs the API nothing.
+
+Secrets reach a container as environment variables or files. Which store fills them is the deployment's business.
+
+## Images
+
+- **A tag for people, a digest for the machine**: `name:1.2.3@sha256:…`. `images-pinned.mjs` finds one without it.
+- Two stages: one builds, the other runs and holds no compiler, package manager or source. An ordinary user, a read-only file system with `/tmp` as the one place to write, no extra rights.
+- The lockfile is copied before the code, so a change of the code does not install everything again.
+- One image for all environments. What differs arrives when it starts, never when it is built. No secret as a build argument: it stays readable in the image's history.
+- Liveness and readiness are two questions. A database that is away must not make the platform restart a healthy API.
+- The process itself gets the stop signal (`CMD ["program"]`, not a shell line) and finishes its work.
+- CI scans each image. When a serious hole sits in the base image, take a newer digest first. Only when none has the fix yet, upgrade that one package in the image file, with a comment that says when the line can go.
+- The smoke test starts everything from nothing, as a new developer would. An existing volume hides a broken first start for months.
+
+## Backups and the restore drill
+
+Not needed for local data. It belongs into the plan of the milestone that takes the first real person's data, as features with criteria:
+
+- a copy every day and the changes in between, encrypted, in another place and another account than the database;
+- how much may be lost and how long a restore may take, as two numbers the owner chose;
+- **a restore that was really done**, into an empty stack, on a schedule: start the copy, sign in, count, compare. Until then there is no backup, only files;
+- the object storage as well, and the sign-in database;
+- a runbook that somebody else followed once.
+
+## Windows
+
+- Docker Desktop runs in WSL. Its memory is set in the user's `.wslconfig` and changes only after `wsl --shutdown`, which stops every Linux program on the machine: the owner's yes, and never while an agent is running.
+- Files mounted from a Windows folder are slow and send no change events. Named volumes are fast. Do not mount `node_modules` or a database's folder from Windows.
+- Shell scripts that go into an image need Unix line ends. `.gitattributes` takes care of that; check it when a container says "not found" about a file that is there.
+- A script never starts `bash` by its name from Node or Python. Windows may find the one of WSL first, which sees other files and another PATH, and starts a virtual machine by the way. Start the program itself, or a Node script.
+- In Git Bash, `/data` as an argument is turned into a Windows path. Write `//data`, or set `MSYS_NO_PATHCONV=1` for that command.
+- Ports that seem free can be reserved by the system: `netsh interface ipv4 show excludedportrange protocol=tcp`. Move the port with its variable.

@@ -1,0 +1,86 @@
+{
+  "module": "backend-python",
+  "about": "What verify.mjs checks of the services in backend/. Every setting is explained in research/delivery/tools/README.md.",
+  "scan": { "semgrepRules": ["p/python"], "files": ["**/*.py"] },
+  "imports": { "code": ["backend/**/*.py"], "pythonRoots": ["backend", "backend/apps/*/src", "backend/libs/*/src"] },
+  "leftovers": ["pytest"],
+  "steps": [
+    {
+      "id": "backend-install", "kind": "static", "cwd": "backend", "onlyIf": ["backend/uv.lock"],
+      "runIfMissing": "backend/.venv",
+      "inputs": ["backend/**/pyproject.toml", "backend/uv.lock"],
+      "command": ["uv", "sync", "--frozen"]
+    },
+    {
+      "id": "backend-lint", "kind": "static", "cwd": "backend", "onlyIf": ["backend/pyproject.toml"],
+      "needs": ["backend-install"],
+      "inputs": ["backend/**/*.py", "backend/**/pyproject.toml"],
+      "files": ["backend/**/*.py"],
+      "wholeWhen": ["backend/pyproject.toml"],
+      "command": ["uv", "run", "--frozen", "ruff", "check"],
+      "scoped": ["uv", "run", "--frozen", "ruff", "check", "{file}"]
+    },
+    {
+      "id": "backend-format", "kind": "static", "cwd": "backend", "proves": false,
+      "onlyIf": ["backend/pyproject.toml"], "needs": ["backend-install"],
+      "inputs": ["backend/**/*.py", "backend/**/pyproject.toml"],
+      "files": ["backend/**/*.py"],
+      "wholeWhen": ["backend/pyproject.toml"],
+      "command": ["uv", "run", "--frozen", "ruff", "format", "--check"],
+      "scoped": ["uv", "run", "--frozen", "ruff", "format", "--check", "{file}"]
+    },
+    {
+      "id": "backend-types", "kind": "static", "cwd": "backend", "onlyIf": ["backend/pyproject.toml"],
+      "needs": ["backend-install"],
+      "inputs": ["backend/**/{*.py,pyproject.toml}", "backend/uv.lock"],
+      "command": ["uv", "run", "--frozen", "pyright"]
+    },
+    {
+      "id": "backend-guards", "kind": "static", "cwd": "backend", "onlyIf": ["backend/tests/guards"],
+      "needs": ["backend-install"],
+      "command": ["uv", "run", "--frozen", "pytest", "-q", "--junitxml={report}", "tests/guards"]
+    },
+    {
+      "id": "backend-own-tests", "kind": "own-tests", "cwd": "backend", "onlyIf": ["backend/pyproject.toml"],
+      "needs": ["backend-install"],
+      "tests": ["backend/**/test_*.py"],
+      "scoped": ["uv", "run", "--frozen", "pytest", "-q", "--junitxml={report}", "{test}"]
+    },
+    {
+      "id": "backend-tests", "kind": "unit", "cwd": "backend", "onlyIf": ["backend/pyproject.toml"],
+      "needs": ["backend-install"],
+      "inputs": ["backend/**", "shared/**", "infra/docker/postgres/**"],
+      "tests": ["backend/**/test_*.py"],
+      "command": ["uv", "run", "--frozen", "pytest", "-q", "--junitxml={report}", "--cov", "--cov-report="],
+      "rerun": [
+        "uv", "run", "--frozen", "pytest", "-q", "--junitxml={report}", "--cov", "--cov-append", "--cov-report=",
+        "{test}"
+      ]
+    },
+    {
+      "id": "backend-coverage", "kind": "unit", "cwd": "backend", "lock": false,
+      "onlyIf": ["backend/pyproject.toml"], "needs": ["backend-tests"],
+      "inputs": ["backend/**"],
+      "files": ["backend/{apps,libs}/*/src/**/*.py"],
+      "command": ["uv", "run", "--frozen", "coverage", "report", "--skip-covered", "--fail-under={coverage}"],
+      "scoped": ["uv", "run", "--frozen", "coverage", "report", "--fail-under={coverage}", "{file}"]
+    },
+    {
+      "id": "backend-audit", "kind": "scan", "program": "trivy", "ifMissing": "note", "onlyIf": ["backend/uv.lock"],
+      "inputs": ["backend/uv.lock"],
+      "argsIf": { ".github/scanners/trivy.yaml": ["--config", ".github/scanners/trivy.yaml"] },
+      "command": [
+        "node", "research/delivery/tools/advisories.mjs", "--format", "trivy", "--base", "{base}", "--lockfile",
+        "backend/uv.lock", "--notes", "{logs}/advisories.md", "--", "trivy", "fs", "backend/uv.lock", "--format",
+        "json", "--quiet", "--scanners", "vuln"
+      ]
+    }
+  ],
+  "prove": [
+    {
+      "tests": ["backend/**/test_*.py"],
+      "cwd": "backend",
+      "command": ["uv", "run", "--frozen", "pytest", "-q", "{test}", "-k", "{title}", "--junitxml={report}"]
+    }
+  ]
+}

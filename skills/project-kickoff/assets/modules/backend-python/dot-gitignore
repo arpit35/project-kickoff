@@ -1,0 +1,9 @@
+# Python: the virtual environment, packages that were built, tests and caches
+.venv/
+*.egg-info/
+__pycache__/
+.pytest_cache/
+.ruff_cache/
+.coverage
+.coverage.*
+htmlcov/

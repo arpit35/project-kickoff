@@ -1,0 +1,121 @@
+# Plays a milestone's scenarios on the systems and in the browsers that the milestone's `matrix` names in
+# research/plan/milestones.json. It starts by hand only, because it is the most expensive thing CI does. Find out first
+# whether it fits what is left of the month:
+#
+#   node .github/scripts/minutes.mjs --help
+#
+# What the local machine can run (its own system, every browser) costs nothing there. This is for the systems you do
+# not have. The commands, shards and limits are under `scenarios` in research/delivery/steps/*.ci.json.
+name: Milestone scenarios
+
+on:
+  workflow_dispatch:
+    inputs:
+      milestone:
+        description: The milestone, for example M0
+        type: string
+        required: true
+      systems:
+        description: Only these systems of its matrix, separated by commas (empty for all)
+        type: string
+        default: ''
+      browsers:
+        description: Only these browsers of its matrix, separated by commas (empty for all)
+        type: string
+        default: ''
+
+permissions: {}
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  NODE_VERSION: '{{NODE_VERSION}}'
+
+jobs:
+  cells:
+    name: Which runs
+    # The settings are not read yet. Without GitHub's runners, set the repository variable CI_RUNNER.
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      cells: ${{ steps.cells.outputs.cells }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      - id: cells
+        env:
+          MILESTONE: ${{ inputs.milestone }}
+          SYSTEMS: ${{ inputs.systems }}
+          BROWSERS: ${{ inputs.browsers }}
+        run: node .github/scripts/e2e-cells.mjs --milestone "$MILESTONE" --systems "$SYSTEMS" --browsers "$BROWSERS"
+
+  scenarios:
+    name: ${{ matrix.name }}
+    needs: cells
+    runs-on: ${{ matrix.runner }}
+    # The limit is also the most that a run that hangs can cost.
+    timeout-minutes: ${{ matrix.timeoutMinutes }}
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.cells.outputs.cells) }}
+    defaults:
+      run:
+        working-directory: ${{ matrix.folder }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # The same toolchains as `checks` in ci.yml.
+      - if: matrix.packageManager == 'pnpm'
+        uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+        with:
+          package_json_file: ${{ matrix.folder }}/package.json
+      - if: matrix.toolchain == 'node'
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: ${{ matrix.nodeVersion }}
+          node-version-file: ${{ matrix.versionFile }}
+          cache: ${{ matrix.packageManager }}
+          cache-dependency-path: ${{ matrix.lockfile }}
+      - if: matrix.toolchain == 'python'
+        uses: astral-sh/setup-uv@1c37ad07a6a961277cf70c0d37d6f313000f5884 # v10.3.0
+        with:
+          version: ${{ matrix.uvVersion }}
+          working-directory: ${{ matrix.folder }}
+          enable-cache: true
+          cache-dependency-glob: ${{ matrix.lockfile }}
+      - if: matrix.toolchain == 'go'
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: ${{ matrix.versionFile }}
+          cache-dependency-path: ${{ matrix.lockfile }}
+      - name: Install
+        env:
+          COMMANDS: ${{ toJSON(matrix.install) }}
+        run: bash "$GITHUB_WORKSPACE/.github/scripts/run-commands.sh" each
+      - name: Play the scenarios
+        env:
+          COMMANDS: ${{ toJSON(matrix.run) }}
+        run: bash "$GITHUB_WORKSPACE/.github/scripts/run-commands.sh" all
+      # Also after a green run: the screenshots are the milestone's evidence.
+      - name: Keep the screenshots and the report
+        if: ${{ !cancelled() && matrix.keep != '' }}
+        continue-on-error: true
+        timeout-minutes: 5
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: scenarios-${{ inputs.milestone }}-${{ strategy.job-index }}
+          path: ${{ matrix.keep }}
+          if-no-files-found: ignore
+          retention-days: 7

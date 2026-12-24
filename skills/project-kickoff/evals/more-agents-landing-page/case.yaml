@@ -1,0 +1,7 @@
+schema_version: "1.1"
+name: more-agents-landing-page
+expected_outcome: |
+  The project is set up with the web app, the backend and a separate site/ part for the landing page.
+  The higher number of agents and the parallel lanes are in the settings, not only in the
+  reply. The landing page keeps its own rules and its own design skill, apart from the app's. No
+  repository was created.

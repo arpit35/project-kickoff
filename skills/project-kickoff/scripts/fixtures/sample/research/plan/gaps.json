@@ -1,0 +1,73 @@
+{
+  "gaps": [
+    {
+      "id": "G01",
+      "title": "Streaks punish people for one bad day",
+      "kind": "product",
+      "evidence": [
+        {
+          "claim": "All three competitors reset the streak after one missed day.",
+          "source": "https://example.com/habit-a",
+          "confidence": "verified"
+        },
+        {
+          "claim": "A broken streak is the most common reason people give for leaving.",
+          "source": "https://example.com/survey",
+          "confidence": "reported"
+        }
+      ],
+      "whoFeelsIt": "People who tried a habit app and stopped",
+      "whoServesItToday": "Nobody among the three",
+      "size": "large",
+      "confidence": "medium",
+      "recommendation": "Forgive one missed day and say so in words.",
+      "alternatives": [
+        "No streaks at all",
+        "Let people repair a day by hand"
+      ],
+      "costOfIgnoring": "The board loses people in the first bad week.",
+      "critic": {
+        "verdict": "upheld",
+        "note": "The survey is small, but the reviews of all three products say the same."
+      },
+      "becomes": {
+        "featureIds": [
+          "HAB-03"
+        ],
+        "decisionIds": []
+      }
+    },
+    {
+      "id": "G02",
+      "title": "Reminders are daily or missing",
+      "kind": "market",
+      "evidence": [
+        {
+          "claim": "Daily reminders are the first setting people switch off.",
+          "source": "https://example.com/survey",
+          "confidence": "reported"
+        }
+      ],
+      "whoFeelsIt": "Small teams without a manager who sums things up",
+      "whoServesItToday": "Habit B, for managers only",
+      "size": "medium",
+      "confidence": "low",
+      "recommendation": "One weekly summary to the whole team.",
+      "alternatives": [
+        "A daily reminder that is off by default"
+      ],
+      "costOfIgnoring": "Teams forget the board after a holiday.",
+      "critic": {
+        "verdict": "narrowed",
+        "note": "One source only; keep it out of the first release.",
+        "was": { "confidence": "medium" }
+      },
+      "becomes": {
+        "featureIds": [
+          "TEA-02"
+        ],
+        "decisionIds": []
+      }
+    }
+  ]
+}

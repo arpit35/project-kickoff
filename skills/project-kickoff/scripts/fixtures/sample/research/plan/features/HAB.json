@@ -1,0 +1,132 @@
+{
+  "area": "HAB",
+  "changeLog": [
+    {
+      "date": "2026-01-15",
+      "id": "HAB-01",
+      "change": "First version of the area.",
+      "why": "Planning (K5)."
+    }
+  ],
+  "features": [
+    {
+      "id": "HAB-01",
+      "title": "Add a habit",
+      "oneLiner": "Name a habit, pick its days, and it is on the board.",
+      "origin": "owner",
+      "priority": "must",
+      "release": "MVP",
+      "dependsOn": [
+        "ACC-01"
+      ],
+      "what": "A form on the board takes a name (1 to 60 characters) and the weekdays the habit is due. Saving adds the row for everyone in the team.",
+      "why": "Without a habit there is nothing to check off; this is the first thing a new team does.",
+      "simple": "Type what you want to do and on which days. It shows up on the board.",
+      "example": "Mira adds \"Ten-minute tidy\" for Monday to Friday. Her two colleagues see the row the next time they open the board.",
+      "behaviour": [
+        "Name and at least one weekday are required.",
+        "Two habits of one team cannot have the same name; case does not matter.",
+        "Enter saves, Escape closes the form without saving."
+      ],
+      "states": [
+        "Empty: the board invites the team to add its first habit.",
+        "Saving: the button is busy and the form cannot be sent twice.",
+        "Error: the form keeps what was typed and says what to do."
+      ],
+      "acceptance": [
+        "Given a signed-in member, when they save \"Ten-minute tidy\" for Monday to Friday, then the board shows the row with five open days.",
+        "Given a team that has \"Ten-minute tidy\", when a member saves \"ten-minute TIDY\", then the form says the name is taken and nothing is saved.",
+        "Given the API answers with an error, when a member saves, then the form keeps its text and shows a retry."
+      ],
+      "observability": "Span habit.create with the team id; counter habits_created_total.",
+      "security": "Only a member of the team may add a habit; the name is stored as text and never rendered as HTML.",
+      "risks": [
+        "A long name breaks the row on a phone."
+      ],
+      "openQuestions": [],
+      "visionRefs": [
+        "§2.1"
+      ],
+      "researchRefs": [],
+      "gapRefs": []
+    },
+    {
+      "id": "HAB-02",
+      "title": "Check off a day",
+      "oneLiner": "One click marks a habit done for a day.",
+      "origin": "owner",
+      "priority": "must",
+      "release": "MVP",
+      "dependsOn": [
+        "HAB-01"
+      ],
+      "what": "The board shows this week. Clicking an open day marks it done at once and saves it in the background; clicking again takes it back.",
+      "why": "This is the action people repeat every day, so its speed decides whether the team stays.",
+      "simple": "Click the day. Done. Click again if you made a mistake.",
+      "example": "On Wednesday Mira clicks \"Ten-minute tidy\": the day fills in, and soon her colleague sees it too.",
+      "behaviour": [
+        "The day changes on the click, before the server answers.",
+        "If saving fails, the day goes back and a message offers a retry.",
+        "Days in the future cannot be checked off."
+      ],
+      "states": [
+        "Loading: rows are drawn as placeholders of the same size.",
+        "Offline: the board says it is offline and lets nothing be clicked."
+      ],
+      "acceptance": [
+        "Given a habit due today, when a member clicks today, then the day is marked within 100 ms and is still marked after a reload.",
+        "Given the save fails, when a member clicks a day, then the day returns to open and a message offers a retry.",
+        "Given a future day, when a member clicks it, then nothing changes and the reason is announced to a screen reader."
+      ],
+      "observability": "Span habit.check; histogram habit_check_duration_ms.",
+      "security": "A member can only mark days for themselves.",
+      "risks": [],
+      "openQuestions": [],
+      "visionRefs": [
+        "§1.2",
+        "§2.2"
+      ],
+      "researchRefs": [],
+      "gapRefs": []
+    },
+    {
+      "id": "HAB-03",
+      "title": "Kind streaks",
+      "oneLiner": "A streak that survives one missed day.",
+      "origin": "gap",
+      "priority": "should",
+      "release": "MVP",
+      "dependsOn": [
+        "HAB-02"
+      ],
+      "what": "Each row shows how many due days in a row were done. One missed day pauses the streak; a second one in a row ends it.",
+      "why": "People leave habit apps after the first broken streak; a kind rule keeps them.",
+      "simple": "Your streak forgives one missed day.",
+      "example": "Mira is ill on Thursday. On Friday her streak still reads 8 and says \"one day missed\".",
+      "behaviour": [
+        "Only due days count.",
+        "A paused streak is shown in words, not only by a colour."
+      ],
+      "states": [
+        "No streak yet: the row shows nothing instead of a zero."
+      ],
+      "acceptance": [
+        "Given eight done days and one missed day, when the next due day is done, then the streak reads 9.",
+        "Given two missed due days in a row, when the board loads, then the streak is gone and the row shows no number."
+      ],
+      "observability": "Counter streaks_paused_total.",
+      "security": "Nothing new: read with the board, under the same check.",
+      "risks": [],
+      "openQuestions": [],
+      "visionRefs": [
+        "§2.3"
+      ],
+      "researchRefs": [
+        "demand.md"
+      ],
+      "gapRefs": [
+        "G01"
+      ]
+    }
+  ]
+}

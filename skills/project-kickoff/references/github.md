@@ -1,0 +1,184 @@
+# GitHub: repository, CI, scanners, costs
+
+Read in K1 when the owner wants a repository online, in K6 when the `github` module is set up, and later whenever a push, a red run, a scanner or an update raises a question.
+
+- [What the module brings](#what-the-module-brings)
+- [Fitting it to this project](#fitting-it-to-this-project)
+- [Creating the repository](#creating-the-repository)
+- [Rules for the default branch](#rules-for-the-default-branch)
+- [Who touches git, and when to push](#who-touches-git-and-when-to-push)
+- [What CI costs](#what-ci-costs)
+- [A red run](#a-red-run)
+- [Scanners and exceptions](#scanners-and-exceptions)
+- [Updates](#updates)
+- [Images and releases](#images-and-releases)
+- [Tokens](#tokens)
+
+## What the module brings
+
+Everything lands in `.github/`. Do not add a `README.md` there: GitHub would show it on the front page instead of the root's.
+
+| File | What it does |
+|---|---|
+| `ci.config.json` | **The settings that fit any project**: runner, time limits, blocking severities, the owner's plan and GitHub's prices |
+| `workflows/ci.yml` | On each push and pull request: finds out what changed, runs the checks of those parts, and ends in one job, `ci-gate` |
+| `workflows/security.yml` | Called by `ci.yml`: secrets in the whole history, pins, permissions, the quick checks of each part, the delivery records, risky code, known holes in dependencies |
+| `workflows/compose-smoke.yml` | Called by `ci.yml`: starts the local stack from nothing and asks each app whether it is ready |
+| `workflows/images.yml` | Called by `ci.yml`: builds and scans the images. Publishes and signs them only once the owner has turned that on |
+| `workflows/e2e-matrix.yml` | By hand only: a milestone's scenarios on the systems and browsers of its `matrix` |
+| `scripts/` | What the workflows run, each with a test: `ci-changes`, `ci-gate`, `e2e-cells`, `actions-pinned`, `images-pinned`, `workflow-permissions`, `scanner-exceptions`, `minutes`, `run-commands`. No dependencies; each explains itself with `--help` |
+| `scanners/` | The settings of the secret and dependency scanners, and the list of accepted risks (empty) |
+| `renovate.json`, `CODEOWNERS`, templates | Updates as pull requests; who must review the files that decide how all others are checked; forms for issues and pull requests |
+
+**The checks come from the modules**, one file for each part of the project: `research/delivery/steps/*.ci.json`, with its folders, languages, commands, browsers, shards and images. The workflows hold none of these.
+
+- A check runs only when its project exists and its files changed. So the first push is green although there is no code, and a push of records alone runs the security checks and nothing else.
+- "Changed" means since the last push whose CI was green. What a red push broke stays due until it is green, also when the next push touches something else.
+- `ci-gate` fails when a job that had to run was skipped, **and when a changed file is read by no check**. Otherwise a new folder, or a renamed one, would be green for ever.
+
+## Fitting it to this project
+
+Change the settings, not the workflows. `.github/scripts/ci-config.mjs` explains every one, and `node .github/scripts/ci-changes.mjs` shows on your machine what would run and which files no check reads.
+
+| The project | What to change |
+|---|---|
+| **Has a part, or a stack, that no module brings** | Write `research/delivery/steps/<name>.ci.json` beside its `<name>.json` for `verify.mjs`, after the example below. A chosen module that does not fit is changed in its own file |
+| Has no frontend, no backend or no Docker | Nothing: without the module there is no file. A check whose project does not exist is skipped, and so are the jobs for the stack and the images. The scanners run in containers on GitHub's machines, not on yours |
+| Other folder names | `folder`, `exists`, `changes`, `lockfile` in the module's file, and the folders under `stack` and `images` in `docker.ci.json` |
+| Is one package in the root | `"folder": "."`, and `changes` that name its source folders and manifests |
+| Uses another package manager | `packageManager` and the commands. `npm`, `yarn` and `pnpm` have their cache built in |
+| Has files that need no check | Name them under `verify.notChecked` in `delivery.config.json`, as `{ "files": [patterns], "why": "the reason" }`. CI and `verify.mjs` read the same list |
+| Has scenarios without a browser (a command line tool, a service) | `scenarios` in the part's file, without `{browser}`. `e2e-matrix.yml` then has one job for each system of the milestone's matrix |
+| Has no runners from GitHub | `runner`, and the repository variable `CI_RUNNER` for the jobs that start before the settings are read. The runner needs Docker, Node and `jq` |
+| Tests on more browsers or needs more shards | `browsers` and `shards` of the check. Each one is a job, and each job is rounded up to a whole minute |
+| Has other languages to scan | `scan` in the steps file of that part: `semgrepRules` from Semgrep's registry, and `files`, the language they are for. CI and `verify.mjs` both read it |
+| **Is not on GitHub** | Leave the module out. The checks themselves are the steps of `verify.mjs`, which runs on any machine. For another host write one file in its own format with four parts: what changed, the checks, the secret and dependency scan, and one final job. The scripts for pins and exceptions work anywhere |
+| Has no online repository at all | Leave the module out: the process texts then say nothing of pushes and CI. A backup somewhere else is then the owner's to arrange. Say so |
+
+```json
+{
+  "module": "cli",
+  "checks": [
+    {
+      "name": "Command line tool", "folder": ".", "exists": "Cargo.toml",
+      "changes": ["src/**", "tests/**", "Cargo.*"], "lockfile": "Cargo.lock",
+      "toolchain": "none", "install": ["rustup toolchain install stable --profile minimal --component clippy,rustfmt"],
+      "run": ["cargo fmt --check", "cargo clippy --all-targets -- -D warnings", "cargo test"]
+    }
+  ]
+}
+```
+
+The commands in `<name>.ci.json` and in `<name>.json` are the same ones. When they differ, "green here, red there" costs a day. The coverage limit stands once, as `verify.coverage`.
+
+## Creating the repository
+
+The owner's yes comes first. A repository is public to somebody from its first minute, even when that is only the owner's organisation. Propose **private**; it can be opened later, and what was public once
+stays copied somewhere.
+
+1. The owner signs in themselves, in their own terminal: `gh auth login`, or an SSH key they add to their account. You check with `gh auth status` that it is the account they mean.
+2. Look at the address in the commits: `git config user.email`. Many people do not want their private one in a public history. GitHub offers each account a `noreply` address.
+3. Scan before the first push, because afterwards it is too late: run the gitleaks command of `security.yml` on your machine, and read `git ls-files` once.
+4. Create it without pushing: `gh repo create <owner>/<name> --private --source . --remote origin`
+5. Allow workflows to read only, unless a job asks for more: `gh api --method PUT repos/<owner>/<name>/actions/permissions/workflow -f default_workflow_permissions=read -F can_approve_pull_request_reviews=false`
+6. The first push is a second yes: `git push -u origin <default branch>`. Ask in the same message whether later pushes at each milestone may go without asking.
+7. Open the run and read it. Until somebody has looked at a green run, CI is a file and not a check.
+
+## Rules for the default branch
+
+Which ones fit depends on who writes to it. Rules for private repositories need a paid plan at GitHub; look up what the owner's plan has before you promise them.
+
+- **One person and their agents push to it directly** (the default way of working here): forbid deleting it and rewriting it, and nothing else. A required check would refuse every direct push, because a check can only run after the push.
+
+  ```bash
+  gh api --method POST repos/<owner>/<name>/rulesets --input - <<'JSON'
+  { "name": "default branch", "target": "branch", "enforcement": "active",
+    "conditions": { "ref_name": { "include": ["~DEFAULT_BRANCH"], "exclude": [] } },
+    "rules": [{ "type": "deletion" }, { "type": "non_fast_forward" }] }
+  JSON
+  ```
+- **A team, or a public repository**: the same, and changes only through pull requests, with `ci-gate` as the one required check and a review by code owners. Never require the single checks by name: a check that did not have to run would
+  block the merge for ever.
+
+## Who touches git, and when to push
+
+- **Only the coordinator** commits, merges and pushes. Every other agent writes files and says in its report which ones. Two agents that both commit take each other's half-written files along, and nobody can say later which
+  commit belongs to which slice.
+- **Commit each validated slice**, and stage its files by name. How often to push depends on what a push costs:
+  - *CI minutes are limited* (a private repository on GitHub's runners): **once for each milestone**, after its pass, and at a gate. The work is safe in the local history.
+  - *CI is free* (a public repository, runners of your own) or there is none: after each validated slice. Then the work is also safe somewhere else.
+- Never force, never rewrite what is pushed, never skip a hook. When a push is rejected, somebody else's work is there: stop and ask.
+- Do not wait for CI. `verify.mjs` ran the same commands before the commit. Start the next slice and look at the run later.
+- **No nightly run by default.** It costs the same on the days when nothing changed, and its red mornings teach everybody to look away. Add one only for something that changes without a commit (an outside service, a new release
+  of a dependency), and let it end at once when nothing did.
+
+## What CI costs
+
+Public repositories and your own machines cost nothing. For a private one GitHub includes an amount of money each month, shared by all private repositories of the account, and then either stops the runs or charges the card.
+Look both up when you set the project up, and correct `prices` in `ci.config.json`, with the month under `asOf`. `.github/scripts/minutes.mjs` calculates with them, names the two pages, and says when the numbers are old.
+
+What matters more than the exact price:
+
+- Linux is the cheapest system, and a Mac costs many times as much. `prices` in `ci.config.json` has the numbers.
+- Each job is rounded up to a whole minute and repeats its set-up. Five checks of twenty seconds are cheaper as one job.
+- A job that hangs costs up to its time limit. So every job has one (`timeoutMinutes`).
+- A re-run is paid again: `gh run rerun <id> --failed` repeats only what failed.
+
+```bash
+node .github/scripts/minutes.mjs                            # used this month, and what is left
+node .github/scripts/minutes.mjs --like ci.yml              # would another push like the last ones fit?
+node .github/scripts/minutes.mjs --add linux=90,macos=40    # would this matrix fit?
+```
+
+It counts only this repository unless you name the others with `--repo`. Ask before every run on several systems. If it does not fit, make it smaller: one browser on the expensive system, only the scenarios and not the whole suite, only at a
+release. A run that stops halfway because the month is used up costs the same and proves nothing. Turning on payment or raising a limit is the owner's decision; without it, plan within the free amount.
+
+## A red run
+
+1. Read it: `gh run view <id> --log-failed`. The check's report is kept with the run for seven days.
+2. **It fails here too**: a defect that `verify.mjs` should have caught. Find out why it did not, and close that hole as well.
+3. **"No check reads …"**: a file came in that nothing looks at. Write the check, in the same file as its neighbours, and its twin for `verify.mjs`. Excuse it only when it really needs none.
+4. **It fails only there**: a file that is not committed, another system's paths or fonts, a slower machine, a missing service. Fix the cause. Do not raise a time limit before you know what took the time.
+5. **It fails now and then**: a defect of the test. A re-run that passes does not make it go away.
+6. Write it into `followups.md`, fix it within the next milestone, and let it go up with that push. A red run is urgent only when it stands between the owner and a release, or when it found a secret.
+
+## Scanners and exceptions
+
+| Scanner | Finds | Blocks |
+|---|---|---|
+| gitleaks | Secrets, in every commit | Always |
+| Semgrep | Risky patterns in our own code | From the severity in `security.blocks` on |
+| Trivy | Known holes in dependencies and images, risky settings in container and infrastructure files | Serious ones that have a fix |
+| The scripts here, and `compose-lint.mjs` of the docker module | Unpinned actions and images, permissions nobody uses, Compose files against the rules | Always |
+
+A slice answers for what it brought in. A hole that was published overnight in an old dependency is a note for the coordinator, who has it fixed before the milestone's pass, where everything blocks.
+
+**An exception needs the owner's yes**, for one finding in one place, with a reason, and for a risk also with an end date (at most `security.exceptionDays` away, 90 by default). No agent adds one alone. First try to make it unnecessary: take the fixed version,
+leave the package out, write the test's made-up key so that it does not look like one. Then show the owner the exact lines you want to add. The two files in `scanners/` say how an entry looks.
+
+**A real secret was committed**: tell the owner at once. They revoke it where it was made. Only then clean up. Removing it from the file helps nothing, because the history keeps it, and rewriting a pushed history needs its own yes.
+
+## Updates
+
+Everything is pinned: actions to a commit, images to a digest, packages in lockfiles. A tag can be moved by whoever owns it, or by whoever stole their account. Pins grow old, so a bot has to move them. `renovate.json` groups updates by kind once a week,
+gives a major its own pull request, and waits a few days after each release, because a release with malicious code is usually found within days.
+
+Installing the Renovate app gives a third party access to the repository, so it needs the owner's yes. Until then the file does nothing. Without it, look for updates by hand at each milestone. Afterwards check that the first pull request really arrives, and
+that GitHub's own security alerts are on: a guard that was never switched on looks the same as one that finds nothing.
+
+An update gets the checks of a slice before it is merged. Nothing merges by itself.
+
+## Images and releases
+
+- **Publishing is off.** The images are built, tried and scanned on the runner and thrown away. The owner turns it on with the repository variable `PUBLISH_IMAGES` set to `true`. Tell them first: signing without a key of their own writes the
+  repository's name and the image's digest into a public log, also for a private repository.
+- An image gets its tag only after it was pulled back, checked, scanned and signed. A deployment names the digest, never the tag.
+- **A release** is a tag on a commit whose gate the owner signed: `git tag -a v1.0.0 -m "<one line>"`, then `gh release create v1.0.0 --notes-file <file>`. The notes are the release's part of `docs/whats-new.md`. Both are visible to others, so they are part of
+  the question at the gate. Never move a tag that is out; make a new one.
+
+## Tokens
+
+- The token stays where `gh` or the SSH agent keeps it. Never print it (`gh auth token`, `git config --list` with a token in an address), never write it into a file, a remote's address, a prompt or a report.
+- When a tool needs one, give it through the environment for that one command. Use a token that can do only this, for only this repository, with an end date.
+- Workflows use the token GitHub makes for each run, with rights given job by job. `workflow-permissions.mjs` fails when a job holds a right that no step uses.
+- Secrets of the product live in the deployment's secret store. In GitHub belongs only what a workflow itself needs, in an environment that asks for approval before it is used in production.

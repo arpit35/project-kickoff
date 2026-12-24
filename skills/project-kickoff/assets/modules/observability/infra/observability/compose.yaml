@@ -1,0 +1,167 @@
+# The local Grafana stack: logs in Loki, traces in Tempo, metrics in Prometheus, all of it seen in Grafana. The apps
+# talk to Alloy only, so what happens to telemetry is decided in one place and is the same in production.
+#
+# The root's compose.yaml includes this file, so it runs in the same project and network (paths here start at this
+# folder). It needs the `mail` service from there for its alerts.
+#
+#   docker compose --profile observability up -d --wait     with OTEL_SDK_DISABLED=false in .env
+
+x-service: &service
+  profiles: [observability]
+  restart: ${STACK_RESTART:-unless-stopped}
+  init: true
+  logging: { driver: local }
+
+services:
+  alloy:
+    <<: *service
+    image: ${ALLOY_IMAGE:-grafana/alloy:v1.20.1@sha256:2aa2099af76c0098d4af7a4d6e48f86cb66dc1a000222ad927a1c67c6542d13f}
+    command:
+      - run
+      # Every .alloy file of the folder, read as one configuration.
+      - /etc/alloy
+      - --server.http.listen-addr=0.0.0.0:12345
+      - --storage.path=/var/lib/alloy/data
+      - --disable-reporting
+    mem_limit: ${ALLOY_MEMORY:-1g}
+    memswap_limit: ${ALLOY_MEMORY:-1g}
+    environment:
+      DEPLOYMENT_ENVIRONMENT: local
+      # The addresses the web app runs under: the image, the development server and the preview.
+      BROWSER_ORIGINS: http://localhost:${WEB_HOST_PORT:-8080},http://localhost:${DEV_PORT:-5173},http://localhost:${PREVIEW_PORT:-4173}
+    ports:
+      - 127.0.0.1:${ALLOY_GRPC_HOST_PORT:-4317}:4317
+      - 127.0.0.1:${ALLOY_HTTP_HOST_PORT:-4318}:4318
+      - 127.0.0.1:${ALLOY_BROWSER_HOST_PORT:-12347}:12347
+      - 127.0.0.1:${ALLOY_UI_HOST_PORT:-12345}:12345
+    volumes:
+      - ./alloy:/etc/alloy:ro
+      - alloy-data:/var/lib/alloy/data
+    labels: { lint.no-healthcheck: 'the image has no program that could ask; obs-ready does' }
+
+  loki:
+    <<: *service
+    image: ${LOKI_IMAGE:-grafana/loki:3.7.8@sha256:1107dd5274e0ada47e42472b7a7e71f3b2a2fe878878108f3e2f9e51528f0193}
+    command: [-config.file=/etc/loki/config.yaml, -config.expand-env=true]
+    mem_limit: ${LOKI_MEMORY:-1g}
+    memswap_limit: ${LOKI_MEMORY:-1g}
+    environment:
+      RETENTION: ${TELEMETRY_RETENTION:-72h}
+    ports:
+      # Not its own 3100, which many development tools use.
+      - 127.0.0.1:${LOKI_HOST_PORT:-3110}:3100
+    volumes:
+      - ./loki.yaml:/etc/loki/config.yaml:ro
+      - loki-data:/loki
+    labels: { lint.no-healthcheck: 'the image has no program that could ask; obs-ready does' }
+
+  tempo:
+    <<: *service
+    image: ${TEMPO_IMAGE:-grafana/tempo:3.1.0@sha256:3076b8dcdfb32fd6bc5ccef85e7b7313e6199b9cb84366257fc17ecb696db5fd}
+    command: [-target=all, -config.file=/etc/tempo/config.yaml, -config.expand-env=true]
+    mem_limit: ${TEMPO_MEMORY:-1g}
+    memswap_limit: ${TEMPO_MEMORY:-1g}
+    environment:
+      RETENTION: ${TELEMETRY_RETENTION:-72h}
+      # Go cleans up before the limit is reached. Without it, somebody who opens many traces at once gets Tempo killed.
+      GOMEMLIMIT: ${TEMPO_GOMEMLIMIT:-800MiB}
+    ports:
+      - 127.0.0.1:${TEMPO_HOST_PORT:-3200}:3200
+    volumes:
+      - ./tempo.yaml:/etc/tempo/config.yaml:ro
+      - tempo-data:/var/tempo
+    labels: { lint.no-healthcheck: 'the image has no program that could ask; obs-ready does' }
+
+  prometheus:
+    <<: *service
+    image: ${PROMETHEUS_IMAGE:-prom/prometheus:v3.15.0@sha256:efd719c99d83b060d9daefdcf00360461adf279f45ef5391f8d111892118753e}
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --storage.tsdb.retention.time=${TELEMETRY_RETENTION:-72h}
+      - --web.enable-remote-write-receiver
+      - --enable-feature=exemplar-storage
+    mem_limit: ${PROMETHEUS_MEMORY:-1g}
+    memswap_limit: ${PROMETHEUS_MEMORY:-1g}
+    ports:
+      - 127.0.0.1:${PROMETHEUS_HOST_PORT:-9090}:9090
+    volumes:
+      - ./prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus-data:/prometheus
+    healthcheck:
+      test: [CMD, wget, -q, -O, /dev/null, 'http://127.0.0.1:9090/-/ready']
+      interval: 5s
+      timeout: 3s
+      retries: 30
+      start_period: 60s
+      start_interval: 1s
+
+  # Asks the others whether they are ready, once, with the small shell of the Prometheus image. Grafana waits for it.
+  obs-ready:
+    profiles: [observability]
+    image: ${PROMETHEUS_IMAGE:-prom/prometheus:v3.15.0@sha256:efd719c99d83b060d9daefdcf00360461adf279f45ef5391f8d111892118753e}
+    restart: 'no'
+    init: true
+    mem_limit: 64m
+    memswap_limit: 64m
+    environment:
+      TRIES: ${OBS_READY_SECONDS:-300}
+    entrypoint: [/bin/sh, -c]
+    command:
+      - |
+        for url in http://alloy:12345/-/ready http://loki:3100/ready http://tempo:3200/ready http://prometheus:9090/-/ready; do
+          tries=0
+          until wget -q -O /dev/null "$$url" 2> /dev/null; do
+            tries=$$((tries + 1))
+            if [ "$$tries" -ge "$$TRIES" ]; then echo "not ready: $$url" >&2; exit 1; fi
+            sleep 1
+          done
+          echo "ready: $$url"
+        done
+    depends_on: [alloy, loki, tempo, prometheus]
+
+  grafana:
+    <<: *service
+    image: ${GRAFANA_IMAGE:-grafana/grafana:13.2.4@sha256:dbbc38ea21103cefb50396340cd88afec779c7e070b0a7bf5a75b4ce46651d3f}
+    mem_limit: ${GRAFANA_MEMORY:-1g}
+    memswap_limit: ${GRAFANA_MEMORY:-1g}
+    environment:
+      # Read when the volume is new. Later the password is changed in Grafana.
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?run node infra/docker/init-env.mjs}
+      GF_USERS_ALLOW_SIGN_UP: 'false'
+      GF_LOG_MODE: console
+      GF_LOG_LEVEL: warn
+      # Nothing calls home: no statistics, update checks, plugin downloads or news.
+      GF_ANALYTICS_REPORTING_ENABLED: 'false'
+      GF_ANALYTICS_CHECK_FOR_UPDATES: 'false'
+      GF_ANALYTICS_CHECK_FOR_PLUGIN_UPDATES: 'false'
+      GF_PLUGINS_PREINSTALL_DISABLED: 'true'
+      GF_NEWS_NEWS_FEED_ENABLED: 'false'
+      # Alerts are emails in the local mail catcher.
+      GF_SMTP_ENABLED: 'true'
+      GF_SMTP_HOST: mail:1025
+      GF_SMTP_FROM_ADDRESS: grafana@example.test
+      GF_SMTP_STARTTLS_POLICY: NoStartTLS
+    ports:
+      - 127.0.0.1:${GRAFANA_HOST_PORT:-3000}:3000
+    volumes:
+      - ./grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./grafana/dashboards:/etc/grafana/dashboards:ro
+      - grafana-data:/var/lib/grafana
+    depends_on:
+      obs-ready: { condition: service_completed_successfully }
+    healthcheck:
+      test: [CMD, wget, -q, -O, /dev/null, 'http://127.0.0.1:3000/api/health']
+      interval: 5s
+      timeout: 3s
+      retries: 12
+      # The first start writes its own database, which takes minutes on a slow disk.
+      start_period: 900s
+      start_interval: 5s
+
+volumes:
+  alloy-data:
+  loki-data:
+  tempo-data:
+  prometheus-data:
+  grafana-data:

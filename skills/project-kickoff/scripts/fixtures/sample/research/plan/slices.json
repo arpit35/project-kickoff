@@ -1,0 +1,312 @@
+{
+  "slices": [
+    {
+      "id": "S-001",
+      "title": "Walking skeleton: page, API, database, CI",
+      "milestone": "M0",
+      "featureIds": [],
+      "kind": "infra",
+      "validationTier": "full",
+      "summary": "One page that asks the API for its health, an API that asks the database, and the checks that run on every change.",
+      "scope": {
+        "in": [
+          "The app shell with loading and error states",
+          "GET /health through to the database",
+          "Compose file, first migration, CI workflow",
+          "One trace from the click to the query"
+        ],
+        "out": [
+          "Any product feature",
+          "Deployment"
+        ]
+      },
+      "dependsOn": [],
+      "acceptance": [
+        "Given a fresh clone, when the documented start command runs, then the page shows that the API and the database are up.",
+        "Given the database is stopped, when the page loads, then it says the service is unavailable and offers a retry.",
+        "Given a push to the default branch, when CI runs, then type check, lint, tests and build are green."
+      ],
+      "tests": {
+        "unit": [
+          "The API settings refuse a missing value by name"
+        ],
+        "component": [],
+        "integration": [
+          "GET /health with and without the database"
+        ],
+        "contract": [],
+        "e2e": [
+          "The page shows the healthy and the unavailable state"
+        ],
+        "a11y": [
+          "The shell has no violations"
+        ],
+        "visual": [],
+        "other": [
+          "The Compose file is valid"
+        ]
+      },
+      "observability": [
+        "One trace covers page, API and query"
+      ],
+      "security": [
+        "Secrets come from the environment only; the example file holds no real value"
+      ],
+      "uiTooling": "app",
+      "decisionRefs": [],
+      "writeSet": [
+        "frontend/**",
+        "backend/**",
+        "compose.yaml",
+        ".github/workflows/ci.yml",
+        "README.md"
+      ],
+      "estimate": {
+        "linesWritten": 900,
+        "contextTokens": 495000
+      },
+      "risks": [
+        "Everything else builds on this; a shortcut here is paid for in every later slice."
+      ],
+      "sharedCode": true,
+      "status": "planned"
+    },
+    {
+      "id": "S-002",
+      "title": "Sign in with an email link",
+      "milestone": "M0",
+      "featureIds": [
+        "ACC-01"
+      ],
+      "kind": "fullstack",
+      "validationTier": "full",
+      "summary": "The sign-in page, the emailed link, the session and the check every later route uses.",
+      "scope": {
+        "in": [
+          "Sign-in page and account menu",
+          "Link by email through a local mailbox",
+          "Session cookie, sign-out, the signed-in check for routes"
+        ],
+        "out": [
+          "Invitations (S-004)",
+          "The production mail provider"
+        ]
+      },
+      "dependsOn": [
+        "S-001"
+      ],
+      "acceptance": [
+        "Given no session, when any route but health and sign-in is called, then the answer is 401."
+      ],
+      "tests": {
+        "unit": [
+          "Tokens expire and work once"
+        ],
+        "component": [
+          "The sign-in form in each state"
+        ],
+        "integration": [
+          "Link, session and sign-out against the database"
+        ],
+        "contract": [
+          "The account routes match the API document"
+        ],
+        "e2e": [
+          "Sign in, reload, sign out"
+        ],
+        "a11y": [
+          "Sign-in form and account menu"
+        ],
+        "visual": [],
+        "other": []
+      },
+      "observability": [
+        "Counter sign_ins_total by result"
+      ],
+      "security": [
+        "Rate limit per address",
+        "The same answer for known and unknown addresses"
+      ],
+      "uiTooling": "app",
+      "decisionRefs": [
+        "D03",
+        "D04"
+      ],
+      "writeSet": [
+        "frontend/src/features/account/**",
+        "backend/src/account/**",
+        "backend/migrations/**",
+        "frontend/e2e/account.spec.ts"
+      ],
+      "estimate": {
+        "linesWritten": 800,
+        "contextTokens": 515000
+      },
+      "risks": [
+        "The local mailbox hides delivery problems."
+      ],
+      "sharedCode": true,
+      "status": "planned"
+    },
+    {
+      "id": "S-003",
+      "title": "The habits board",
+      "milestone": "M1",
+      "featureIds": [
+        "HAB-01",
+        "HAB-02"
+      ],
+      "kind": "fullstack",
+      "validationTier": "full",
+      "summary": "Add a habit and check it off on a board of this week.",
+      "scope": {
+        "in": [
+          "The board with rows and days",
+          "The new habit form",
+          "Check off and take back, with the change shown at once"
+        ],
+        "out": [
+          "Streaks (S-004)",
+          "Editing and deleting a habit"
+        ]
+      },
+      "dependsOn": [
+        "S-002"
+      ],
+      "acceptance": [
+        "Given a signed-in member, when they add a habit and click today, then both are still there after a reload.",
+        "Given a phone, when the board is opened, then today is visible without scrolling sideways."
+      ],
+      "tests": {
+        "unit": [
+          "Which days are due",
+          "The name rule"
+        ],
+        "component": [
+          "Row, form and message states"
+        ],
+        "integration": [
+          "Unique names per team"
+        ],
+        "contract": [
+          "The habit routes match the API document"
+        ],
+        "e2e": [
+          "Add, check off, reload",
+          "A failed save"
+        ],
+        "a11y": [
+          "Board, form"
+        ],
+        "visual": [
+          "Board: empty and filled"
+        ],
+        "other": []
+      },
+      "observability": [
+        "Histogram habit_check_duration_ms"
+      ],
+      "security": [
+        "A member of another team gets 404"
+      ],
+      "uiTooling": "app",
+      "decisionRefs": [
+        "D02"
+      ],
+      "writeSet": [
+        "frontend/src/features/habits/**",
+        "backend/src/habits/**",
+        "backend/migrations/**",
+        "frontend/e2e/habits.spec.ts"
+      ],
+      "estimate": {
+        "linesWritten": 1100,
+        "contextTokens": 655000
+      },
+      "risks": [],
+      "sharedCode": false,
+      "status": "planned"
+    },
+    {
+      "id": "S-004",
+      "title": "Invitations and kind streaks",
+      "milestone": "M1",
+      "featureIds": [
+        "TEA-01",
+        "HAB-03"
+      ],
+      "kind": "fullstack",
+      "validationTier": "full",
+      "summary": "A second person joins, and the board starts to reward showing up.",
+      "scope": {
+        "in": [
+          "Team page with members and open invitations",
+          "Invitation email and link",
+          "Streak per row with one forgiven day"
+        ],
+        "out": [
+          "Roles beyond owner and member",
+          "The weekly summary (V1)"
+        ]
+      },
+      "dependsOn": [
+        "S-003"
+      ],
+      "acceptance": [
+        "Given a team owner, when they invite an address and the person uses the link, then both see the same board."
+      ],
+      "tests": {
+        "unit": [
+          "The streak rule, table by table"
+        ],
+        "component": [
+          "Member list and invite form states"
+        ],
+        "integration": [
+          "An invitation works once"
+        ],
+        "contract": [
+          "The team routes match the API document"
+        ],
+        "e2e": [
+          "Invite, join, see the board"
+        ],
+        "a11y": [
+          "Team page"
+        ],
+        "visual": [],
+        "other": []
+      },
+      "observability": [
+        "Counter invitations_total by result"
+      ],
+      "security": [
+        "Tokens stored hashed",
+        "At most 20 invitations a day per team"
+      ],
+      "uiTooling": "app",
+      "decisionRefs": [
+        "D01",
+        "D04"
+      ],
+      "writeSet": [
+        "frontend/src/features/team/**",
+        "frontend/src/features/habits/**",
+        "backend/src/team/**",
+        "backend/src/habits/**",
+        "backend/migrations/**",
+        "frontend/e2e/team.spec.ts"
+      ],
+      "estimate": {
+        "linesWritten": 900,
+        "contextTokens": 585000
+      },
+      "risks": [
+        "Two people on one board show timing problems for the first time."
+      ],
+      "sharedCode": false,
+      "status": "planned"
+    }
+  ],
+  "featureSplits": []
+}

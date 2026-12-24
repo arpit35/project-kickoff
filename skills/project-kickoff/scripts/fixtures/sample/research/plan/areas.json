@@ -1,0 +1,48 @@
+{
+  "areas": [
+    {
+      "id": "HAB",
+      "name": "Habits board",
+      "order": 1,
+      "purpose": "Shows the team's habits for this week and lets people check them off.",
+      "whoUsesIt": "Everyone in the team, every day",
+      "route": "/",
+      "regions": [
+        "Week header",
+        "Habit rows",
+        "New habit form"
+      ]
+    },
+    {
+      "id": "TEA",
+      "name": "Team",
+      "order": 2,
+      "purpose": "Says who is in the team and brings new people in.",
+      "whoUsesIt": "The team's owner; members read it",
+      "route": "/team",
+      "regions": [
+        "Member list",
+        "Invite form",
+        "Weekly summary"
+      ]
+    },
+    {
+      "id": "ACC",
+      "name": "Account",
+      "order": 3,
+      "purpose": "Signs a person in and out.",
+      "whoUsesIt": "Everyone, when a session starts",
+      "route": "/sign-in",
+      "regions": [
+        "Sign-in form",
+        "Account menu"
+      ]
+    }
+  ],
+  "visionDeferred": [
+    {
+      "ref": "§3.3",
+      "why": "A chat connection needs a team that already uses the board; it comes back after the first release."
+    }
+  ]
+}

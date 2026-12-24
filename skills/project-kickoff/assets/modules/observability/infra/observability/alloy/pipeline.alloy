@@ -1,0 +1,130 @@
+// What happens to all telemetry, here and in production: receive, hold back when memory is short, clean, send in
+// batches. The code cleans first (it knows what is personal); this is the second net, for what somebody forgot.
+//
+// Alloy reads every .alloy file of this folder as one configuration. Only exporters.alloy differs in production.
+
+otelcol.receiver.otlp "apps" {
+	grpc {
+		endpoint = "0.0.0.0:4317"
+	}
+
+	http {
+		endpoint = "0.0.0.0:4318"
+	}
+
+	output {
+		metrics = [otelcol.processor.memory_limiter.all.input]
+		logs    = [otelcol.processor.memory_limiter.all.input]
+		traces  = [otelcol.processor.memory_limiter.all.input]
+	}
+}
+
+otelcol.processor.memory_limiter "all" {
+	check_interval         = "1s"
+	limit_percentage       = 80
+	spike_limit_percentage = 20
+
+	output {
+		metrics = [otelcol.processor.transform.clean.input]
+		logs    = [otelcol.processor.transform.clean.input]
+		traces  = [otelcol.processor.transform.clean.input]
+	}
+}
+
+// Three rules, repeated for each kind of telemetry because the language has no variables:
+//   1. A field whose name ends in password, token, secret, cookie, key, email and so on is deleted.
+//   2. Secrets inside a text are masked: in an address, after "Bearer", a signed token, an email address.
+//   3. What identifies a person or quotes them is deleted: the client's address, the raw path and query of a request
+//      (http.route stays), and the messages of exceptions, which often quote input. The type and the frames stay.
+otelcol.processor.transform "clean" {
+	// A record that a statement cannot be applied to goes on instead of being lost.
+	error_mode = "ignore"
+
+	trace_statements {
+		context    = "resource"
+		statements = [
+			`set(attributes["deployment.environment.name"], "` + coalesce(sys.env("DEPLOYMENT_ENVIRONMENT"), "local") + `") where attributes["deployment.environment.name"] == nil`,
+		]
+	}
+
+	trace_statements {
+		context    = "span"
+		statements = [
+			`delete_matching_keys(attributes, "(?i)^(.*[._-])?(password|passwd|token|secret|authorization|cookie|api[_-]?key|private[_-]?key|credentials?|email)$")`,
+			`delete_matching_keys(attributes, "^(client|network[.]peer)[.](address|port)$")`,
+			`delete_matching_keys(attributes, "^(url[.](path|query|full)|http[.](url|target))$") where kind == SPAN_KIND_SERVER`,
+			`set(status.message, "")`,
+			`replace_all_patterns(attributes, "value", "(?i)([a-z][a-z0-9+.-]*://)[^/ :@]*:[^/ @]+@", "${1}[REDACTED]@")`,
+			`replace_all_patterns(attributes, "value", "(?i)([?&;]([a-z0-9_-]*(token|secret|password|signature|credential|key)|sig|code)=)[^&# <>]+", "${1}[REDACTED]")`,
+			`replace_all_patterns(attributes, "value", "(?i)(bearer|basic) +[A-Za-z0-9._~+/=-]{6,}", "${1} [REDACTED]")`,
+			`replace_all_patterns(attributes, "value", "eyJ[A-Za-z0-9_-]{2,}[.][A-Za-z0-9_-]{2,}([.][A-Za-z0-9_-]*)?|[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+([.][A-Za-z0-9-]+)*[.][A-Za-z]{2,}", "[REDACTED]")`,
+		]
+	}
+
+	trace_statements {
+		context    = "spanevent"
+		statements = [
+			`delete_key(attributes, "exception.message")`,
+			// A stack trace repeats the message in the lines that begin in the first column. Its frames are indented.
+			`replace_pattern(attributes["exception.stacktrace"], "(?m)^[^[:space:]].*$", "")`,
+			`delete_matching_keys(attributes, "(?i)^(.*[._-])?(password|passwd|token|secret|authorization|cookie|api[_-]?key|private[_-]?key|credentials?|email)$")`,
+			`replace_all_patterns(attributes, "value", "eyJ[A-Za-z0-9_-]{2,}[.][A-Za-z0-9_-]{2,}([.][A-Za-z0-9_-]*)?|[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+([.][A-Za-z0-9-]+)*[.][A-Za-z]{2,}", "[REDACTED]")`,
+		]
+	}
+
+	log_statements {
+		context    = "resource"
+		statements = [
+			`set(attributes["deployment.environment.name"], "` + coalesce(sys.env("DEPLOYMENT_ENVIRONMENT"), "local") + `") where attributes["deployment.environment.name"] == nil`,
+		]
+	}
+
+	log_statements {
+		context    = "log"
+		statements = [
+			`delete_matching_keys(attributes, "(?i)^(.*[._-])?(password|passwd|token|secret|authorization|cookie|api[_-]?key|private[_-]?key|credentials?|email)$")`,
+			`delete_matching_keys(attributes, "^(client|network[.]peer)[.](address|port)$")`,
+			`delete_key(attributes, "exception.message")`,
+			`replace_pattern(attributes["exception.stacktrace"], "(?m)^[^[:space:]].*$", "")`,
+			`replace_all_patterns(attributes, "value", "(?i)([?&;]([a-z0-9_-]*(token|secret|password|signature|credential|key)|sig|code)=)[^&# <>]+", "${1}[REDACTED]")`,
+			`replace_all_patterns(attributes, "value", "eyJ[A-Za-z0-9_-]{2,}[.][A-Za-z0-9_-]{2,}([.][A-Za-z0-9_-]*)?|[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+([.][A-Za-z0-9-]+)*[.][A-Za-z]{2,}", "[REDACTED]")`,
+			`replace_pattern(body, "(?i)([a-z][a-z0-9+.-]*://)[^/ :@]*:[^/ @]+@", "${1}[REDACTED]@") where IsString(body)`,
+			`replace_pattern(body, "(?i)([?&;]([a-z0-9_-]*(token|secret|password|signature|credential|key)|sig|code)=)[^&# <>]+", "${1}[REDACTED]") where IsString(body)`,
+			`replace_pattern(body, "(?i)(bearer|basic) +[A-Za-z0-9._~+/=-]{6,}", "${1} [REDACTED]") where IsString(body)`,
+			`replace_pattern(body, "eyJ[A-Za-z0-9_-]{2,}[.][A-Za-z0-9_-]{2,}([.][A-Za-z0-9_-]*)?|[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+([.][A-Za-z0-9-]+)*[.][A-Za-z]{2,}", "[REDACTED]") where IsString(body)`,
+		]
+	}
+
+	metric_statements {
+		context    = "resource"
+		statements = [
+			`set(attributes["deployment.environment.name"], "` + coalesce(sys.env("DEPLOYMENT_ENVIRONMENT"), "local") + `") where attributes["deployment.environment.name"] == nil`,
+		]
+	}
+
+	// The labels a metric may have. Every value of a label is a series that is stored and paid for, so a label holds
+	// one of a few known words, never an id. Add a label here in the slice that needs it, with the metric's row in
+	// README.md.
+	metric_statements {
+		context    = "datapoint"
+		statements = [
+			`set(attributes["service.name"], resource.attributes["service.name"])`,
+			`set(attributes["deployment.environment.name"], resource.attributes["deployment.environment.name"])`,
+			`keep_keys(attributes, ["service.name", "deployment.environment.name", "http.route", "http.request.method", "http.response.status_code", "job.kind", "outcome", "dependency"])`,
+		]
+	}
+
+	output {
+		metrics = [otelcol.processor.batch.all.input]
+		logs    = [otelcol.processor.batch.all.input]
+		traces  = [otelcol.processor.batch.all.input]
+	}
+}
+
+otelcol.processor.batch "all" {
+	output {
+		metrics = [otelcol.exporter.prometheus.store.input]
+		logs    = [otelcol.exporter.otlphttp.logs.input]
+		traces  = [otelcol.exporter.otlp.traces.input]
+	}
+}

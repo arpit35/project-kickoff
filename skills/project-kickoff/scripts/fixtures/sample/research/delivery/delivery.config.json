@@ -1,0 +1,10 @@
+{
+  "project": {
+    "name": "Tidepool",
+    "slug": "tidepool",
+    "tagline": "A habit tracker for small teams"
+  },
+  "maxAgents": 3,
+  "lanes": "single",
+  "defaultBranch": "main"
+}

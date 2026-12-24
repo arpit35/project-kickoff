@@ -1,0 +1,124 @@
+{
+  "decisions": [
+    {
+      "id": "D01",
+      "title": "What the first release charges",
+      "question": "Is the first release free, or is there a price from day one?",
+      "context": "The competitors charge per person.",
+      "options": [
+        {
+          "name": "Free for one team",
+          "pros": "Teams try it without asking anyone.",
+          "cons": "No income until V1."
+        },
+        {
+          "name": "A price per team",
+          "pros": "Shows early whether people pay.",
+          "cons": "Needs a payment provider before the first user."
+        }
+      ],
+      "recommendation": "Free for one team",
+      "why": "The first release has to prove that teams stay; payment can follow.",
+      "impact": [
+        "TEA-01"
+      ],
+      "sources": [
+        "demand.md"
+      ],
+      "status": "approved",
+      "ownerAnswer": "Free for one team until V1.",
+      "date": "2026-01-15",
+      "needsOwner": true
+    },
+    {
+      "id": "D02",
+      "title": "How the board stays up to date",
+      "question": "How does one member see another member's check-off?",
+      "context": "A board is open for minutes at a time, with few people on it.",
+      "options": [
+        {
+          "name": "Ask again every ten seconds",
+          "pros": "No new part to run.",
+          "cons": "Up to ten seconds late."
+        },
+        {
+          "name": "Server-sent events",
+          "pros": "At once.",
+          "cons": "A long connection per open board."
+        }
+      ],
+      "recommendation": "Ask again every ten seconds",
+      "why": "Nobody needs it faster, and it can be changed behind the same function.",
+      "impact": [
+        "HAB-02",
+        "S-003"
+      ],
+      "sources": [],
+      "status": "default",
+      "ownerAnswer": null,
+      "date": "2026-01-15",
+      "needsOwner": false
+    },
+    {
+      "id": "D03",
+      "title": "Sessions",
+      "question": "Where does the session live?",
+      "context": "The app and the API share one domain.",
+      "options": [
+        {
+          "name": "A server session in a cookie",
+          "pros": "Can be ended at once; no token in the page.",
+          "cons": "One lookup per request."
+        },
+        {
+          "name": "A signed token in the browser",
+          "pros": "No lookup.",
+          "cons": "Cannot be ended before it expires."
+        }
+      ],
+      "recommendation": "A server session in a cookie",
+      "why": "Signing out must really sign out.",
+      "impact": [
+        "ACC-01",
+        "S-002"
+      ],
+      "sources": [],
+      "status": "default",
+      "ownerAnswer": null,
+      "date": "2026-01-15",
+      "needsOwner": false
+    },
+    {
+      "id": "D04",
+      "title": "Who sends the emails",
+      "question": "Which provider sends the sign-in links and invitations in production?",
+      "context": "Any provider that speaks SMTP will do; it needs an account and a domain.",
+      "options": [
+        {
+          "name": "A hosted SMTP provider",
+          "pros": "Good delivery.",
+          "cons": "An account, a domain and a small monthly cost."
+        },
+        {
+          "name": "Our own mail server",
+          "pros": "No provider.",
+          "cons": "Mail lands in spam; one more thing to run."
+        }
+      ],
+      "recommendation": "A hosted SMTP provider",
+      "why": "Delivery is the whole point of a sign-in link. A local mailbox stands in until then.",
+      "impact": [
+        "ACC-01",
+        "TEA-01",
+        "S-004"
+      ],
+      "sources": [
+        "reminders.md"
+      ],
+      "status": "open",
+      "ownerAnswer": null,
+      "date": null,
+      "needsOwner": true
+    }
+  ]
+}

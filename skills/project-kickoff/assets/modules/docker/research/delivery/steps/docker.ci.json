@@ -1,0 +1,48 @@
+{
+  "module": "docker",
+  "quick": [
+    {
+      "name": "The Compose files keep to the rules",
+      "exists": "infra/docker/compose-lint.mjs",
+      "changes": ["compose.yaml", "infra/**/compose*.yaml", "infra/**/env.example", "infra/docker/*.mjs", ".env.example"],
+      "run": ["node --test \"infra/docker/*.test.mjs\"", "node infra/docker/compose-lint.mjs"]
+    }
+  ],
+  "stack": {
+    "exists": "compose.yaml",
+    "changes": ["compose.yaml", "infra/**/compose*.yaml", ".env.example", ".dockerignore", "infra/docker/**"],
+    "prepare": ["node infra/docker/init-env.mjs"],
+    "profiles": ["core", "auth"],
+    "apps": [
+      {
+        "service": "api",
+        "exists": "backend/pyproject.toml",
+        "changes": ["backend/**", "shared/**"],
+        "url": "http://127.0.0.1:8000/readyz"
+      },
+      { "service": "web", "exists": "frontend/package.json", "url": "http://127.0.0.1:8080/healthz" }
+    ],
+    "waitSeconds": 600,
+    "timeoutMinutes": 25
+  },
+  "images": {
+    "registry": "ghcr.io",
+    "changes": [".dockerignore", ".github/scanners/**"],
+    "timeoutMinutes": 25,
+    "list": [
+      {
+        "name": "web",
+        "dockerfile": "infra/docker/web.Dockerfile",
+        "exists": "frontend/package.json",
+        "changes": ["frontend/**", "shared/**", "infra/docker/web.Dockerfile", "infra/docker/web/**"],
+        "serves": { "port": 8080, "path": "/healthz", "header": "content-security-policy" }
+      },
+      {
+        "name": "api",
+        "dockerfile": "infra/docker/api.Dockerfile",
+        "exists": "backend/pyproject.toml",
+        "changes": ["backend/**", "shared/**", "infra/docker/api.Dockerfile"]
+      }
+    ]
+  }
+}

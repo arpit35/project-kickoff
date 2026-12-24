@@ -1,0 +1,11 @@
+{
+  "name": "project-kickoff",
+  "version": "1.0.0",
+  "description": "Researches the market for your idea, tells you whether it is worth building, plans it, and sets up a repository in which Claude Code agents can build it.",
+  "author": { "name": "arpit35", "url": "https://github.com/arpit35" },
+  "homepage": "https://github.com/arpit35/project-kickoff",
+  "repository": "https://github.com/arpit35/project-kickoff",
+  "license": "MIT",
+  "keywords": ["skill", "project-planning", "market-research", "roadmap", "scaffolding", "multi-agent", "spec-driven-development"],
+  "experimental": { "evals": "skills/project-kickoff/evals" }
+}

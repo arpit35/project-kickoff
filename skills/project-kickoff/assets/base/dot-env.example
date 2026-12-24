@@ -1,0 +1,11 @@
+# Every environment variable of the project, grouped by what reads it, with what it is for.
+# To use it, copy this file to .env, which git ignores:
+#
+#   cp .env.example .env
+#
+# - CHANGE_ME marks a secret: put a random value of your own there (openssl rand -hex 32). None of them has a
+#   default that works, so nobody runs with a password that is in the repository.
+# - A line that is commented out shows the default; uncomment it to change it.
+# - In a deployment the same names come from the secret store, never from a file in this repository.
+# - Whatever reaches a user's device is public, so it is never a secret. A part with its own variables may have its own .env.example.
+# - A new variable is added here and to "Environment variables" in README.md in the same change.

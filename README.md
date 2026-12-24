@@ -1,0 +1,145 @@
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/hero-dark.png">
+    <img src="assets/hero-light.png" width="880" alt="project-kickoff: find out if your idea is worth building, then get a repository that agents can build in. Idea, research, gaps, your yes, plan, foundation, your yes, build. At the first yes you can also stop, because a ready tool already does it.">
+  </picture>
+</p>
+
+<p align="center">
+  <a href="https://github.com/arpit35/project-kickoff/actions/workflows/test.yml"><img src="https://github.com/arpit35/project-kickoff/actions/workflows/test.yml/badge.svg?branch=main" alt="Tests"></a>
+  <a href="https://github.com/arpit35/project-kickoff/releases/latest"><img src="https://img.shields.io/github/v/release/arpit35/project-kickoff" alt="Latest release"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/github/license/arpit35/project-kickoff" alt="MIT licence"></a>
+</p>
+
+A Claude Code skill for the day you start a project. Describe an idea and it interviews you, then sends agents to research the market, with a source for every claim. A separate critic tries to refute each finding. You get a recommendation, and sometimes it is "use this ready tool instead". If you go on, it writes the plan and sets up the repository.
+
+```bash
+claude plugin marketplace add arpit35/project-kickoff
+claude plugin install project-kickoff@arpit35
+```
+
+Then open Claude Code in an empty folder, or in a project you already have:
+
+```text
+/project-kickoff:project-kickoff a command line tool that shows what I spend, from my banks' CSV files
+```
+
+<p align="center">
+  <a href="https://arpit35.github.io/project-kickoff/outgo/"><img src="assets/walkthrough.gif" width="880" alt="The review page of a planned migraine diary: the overview, a finding with what the critic said about it, the decisions with their recommendations, the product area by area, and the roadmap with nine milestones"></a>
+</p>
+<p align="center"><sub>The review page on which you approve the plan, here for an invented migraine diary: 14 competitors, 21 gaps, 61 features, 9 milestones.<br><a href="https://arpit35.github.io/project-kickoff/outgo/">Open the page of a smaller run in your browser</a></sub></p>
+
+## What a run found
+
+The idea above was a real test run. The first line of its report:
+
+> **Try hledger on one real month before you build anything**
+
+A free tool already did what was asked, by its manual. The critic searched again in four more languages, found no second one, and let the finding stand. The rest of the report says when building is still right, and what the plan was missing:
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/gap-dark.png">
+    <img src="assets/gap-light.png" width="880" alt="A finding: a ready tool, hledger, already does it by its manual. Recommendation: before anything is built, put one real month of both banks through hledger, and build only if something about it bothers you. Below it: who feels it, who serves it today, what happens if it is ignored, and what the critic says.">
+  </picture>
+</p>
+
+[Read the whole run](examples/outgo): the brief, the sources, the findings and the plan.
+
+## How it works
+
+| | Step | What happens |
+|---|---|---|
+| 1 | **Interview** | A few questions, each with a default. "You decide" is an answer. |
+| 2 | **Research** | Agents look at competitors, users, technology, rules and prices. How many depends on the project: two for a small tool, twelve topics for the medical diary. |
+| 3 | **Gaps** | One agent finds what the market and your own plan are missing. Another one, which wrote none of it, tries to refute every point. |
+| ◆ | **Your yes** | Go on, change the idea, try the ready tool first, or end here. |
+| 4 | **Plan** | Features with acceptance criteria, decisions with options and a recommendation, then slices one agent can build in one session, grouped into milestones. |
+| 5 | **Foundation** | Rules, stack, CI, containers and design directions, fitted to the project. |
+| ◆ | **Your yes** | You approve the plan, on the page above or as a short outline in the chat. |
+
+At most three agents work at once. Say `agents=6` for more, "keep it small" or "go deep" for less or more research.
+
+## What you get
+
+A repository that needs no further help from this skill. Say "start building" in a new session, and it goes on slice by slice:
+
+```text
+CLAUDE.md                  rules every session loads, one more for each part
+.claude/agents/            implementer, validator, milestone tester, researcher, critic, planner
+research/
+  research_notes/          every source, with its date
+  reports/                 the market, the gaps, the recommendations
+  plan/                    features, decisions, slices and milestones, as data and as text
+  PROGRESS.md              the ledger: a crash or a usage limit loses nothing
+  delivery/tools/          checks, records, worktrees, a lock so that test runs do not collide
+  artifact/                the review page
+.github/  infra/  docs/    CI, containers, dashboards, decision records; only what you chose
+site/                      a landing page as its own project, if you want one
+```
+
+Three habits are built in. Whoever builds a slice never checks it: a second agent does, and repairs what it finds. A slice tests what it changed, and the milestone tests everything. Several slices can run side by side in git worktrees.
+
+There are two forms. **Lean** is for libraries and small tools (about 120 files). **Whole** adds the review page and the tools' own tests (about 200 files, up to 340 with every module). It tells you the count before it writes anything, and it never overwrites a file of yours.
+
+## When to use it, and when not
+
+Use it to start a product, an app, a library or a site, or to put an existing repository on this way of working.
+
+Use something else for a single feature in a project that already runs: [Superpowers](https://github.com/obra/superpowers) and [OpenSpec](https://github.com/Fission-AI/OpenSpec) are made for that. If you know what to build and want a specification first, look at [Spec Kit](https://github.com/github/spec-kit), which also has a step that assesses the idea.
+
+## Evidence and limits
+
+It was tried on five invented projects, and separate AI agents that had not worked on them checked the results against the sources. People have not reviewed them yet.
+
+| Project | What came out |
+|---|---|
+| Command line tool for bank files | Recommended a ready tool first. Then built two slices: 209 tests pass, and the checker's 15,000 random bookings came out right. It also found two odd file formats that give a wrong sum without a warning. |
+| Order page for a bakery | Recommended an afternoon with a finished service before building. The checker found a cheaper service the summary had not named. |
+| An existing Python library of 62 lines | Found a case in which the library loses lines without a word. The set-up was far too large for it, which is why the lean form exists. |
+| Migraine diary for two countries | Took "finds your triggers" out of the first release, because the evidence and the medical-device rules were against it. Planned as 65 slices in 9 milestones; nothing built. Its check is still going on. |
+| Rehearsal planner for a choir | Being repeated with the corrected skill. |
+
+In the first four, the critic let 21 findings stand and narrowed 30. Every fault the checkers found in the skill itself was corrected, or is on the list for the next version.
+
+The process comes from a real product that agents are building this way. No project started with this skill has reached a public release yet.
+
+## Cost, permissions and privacy
+
+- **It is not a quick prompt.** The two small kickoffs we measured took 2 to 3 hours, 8 or 9 agents and 530,000 to 900,000 output tokens on Claude Opus 5.6. The medical one took four and a half hours, 23 agents and 2 million. "Keep it small" and stopping at the first yes cost much less.
+- **It asks first** before anything that costs money, needs an account, installs a third-party skill, pushes, or publishes. Commits on your machine need one yes at the start.
+- **Search words made from your idea go to search engines.** Say so in the interview if the idea is confidential; the searches then use general words.
+- It needs [Node.js](https://nodejs.org) 22 or newer and git, whatever your product is written in.
+
+## Other ways to install
+
+<details>
+<summary>Inside a session, as a plain skill, update, remove</summary>
+
+Inside Claude Code: `/plugin marketplace add arpit35/project-kickoff`, then `/plugin install project-kickoff@arpit35`.
+
+As a plain skill, which you then call with `/project-kickoff`:
+
+```bash
+git clone --depth 1 https://github.com/arpit35/project-kickoff.git
+mkdir -p ~/.claude/skills
+cp -R project-kickoff/skills/project-kickoff ~/.claude/skills/
+```
+
+Update: `claude plugin marketplace update arpit35`, then `claude plugin update project-kickoff@arpit35`.
+Remove: `claude plugin uninstall project-kickoff@arpit35`.
+
+</details>
+
+## Contributing
+
+Tell us about a kickoff that went wrong: [open an issue](https://github.com/arpit35/project-kickoff/issues) with the idea in one sentence, the step, and what you expected. For a change, run the checks first:
+
+```bash
+node skills/project-kickoff/scripts/check-skill.mjs
+node --test "skills/project-kickoff/scripts/*.test.mjs"
+```
+
+## Licence
+
+[MIT](LICENSE). The bundled design guidance and typefaces are the work of others, under their own licences: [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).

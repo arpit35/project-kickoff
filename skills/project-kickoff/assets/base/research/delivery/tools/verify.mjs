@@ -1,0 +1,327 @@
+#!/usr/bin/env node
+// The checks of a slice or a milestone, from delivery.config.json and steps/*.json. Which tests run where, and why, is
+// in research/plan/delivery-process.md, section 15; every flag and setting is in README.md beside this file.
+import { existsSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
+
+import { onSignal, runAsProgram, short } from './lib/cli.mjs'
+import { inOrder, loadConfig } from './lib/config.mjs'
+import { execute } from './lib/execute.mjs'
+import { answering, notesOf, readByNone, unscanned, whyNotFinal } from './lib/final.mjs'
+import { laneEnv, laneOf } from './lib/lanes.mjs'
+import { planFix, planStep } from './lib/plan.mjs'
+import { readJson } from './lib/processes.mjs'
+import { isHere, missingPrograms, waysOut } from './lib/programs.mjs'
+import {
+  ROOT, UsageError, changedSince, commitOf, emptyTree, findBase, fingerprint, mapChanges, marked, slashes, treeMap,
+} from './lib/repo.mjs'
+import { endRunning } from './lib/runner.mjs'
+import { makeSelector, namedFiles } from './lib/select.mjs'
+import { shownCommand } from './lib/spawn.mjs'
+import {
+  ALONE, factsOf, freshState, isInstalled, keepTrees, loadState, loadTree, logsOf, newRun, newestState, relativeLogs,
+  saveState, statusOf, union,
+} from './lib/state.mjs'
+
+const ME = 'node research/delivery/tools/verify.mjs'
+export const HELP = `usage: ${ME} --slice <S-001 | M0 | T1> <what> [options]
+
+what:
+  --own --tests <files>     the builder's own check: its new and changed tests, repeated, guards, static checks, build
+  --check [--specs <files>] the validator's check: the tests of what the slice changed, with coverage, and the scans
+  --full                    everything, for a milestone
+  --after-fix [--specs …]   after a fix: what failed and what the fix reaches, merged into the newest run
+  --resume                  finish a run that stopped, on the same tree
+  --steps <a,b>             these steps alone; on the tree of the newest run, merged into it with the ones that waited
+  --list-steps              with any of the above: print the plan, run nothing
+options:
+  --tests, --specs <files>  test files to add, from the repository's root; "none" for none
+  --base <commit>           the commit before the slice's work (default: from the brief, the branch, or HEAD)
+With --own, --check or --full, --after-fix, --resume and --steps take that run instead of the newest one.
+exit: 0 it counts (final; for --steps alone: green), 1 it does not, 2 wrong use, 4 stopped early
+The last line says what keeps it from being final and how to go on.`
+
+export function parseArgs(argv) {
+  const args = { tests: [], specs: [], steps: [] }
+  const lists = { '--tests': 'tests', '--specs': 'specs', '--steps': 'steps' }
+  const flags = { '--own': 'own', '--check': 'check', '--full': 'full' }
+  for (let i = 0; i < argv.length; i++) {
+    const word = argv[i]
+    if (word === '--help' || word === '-h') args.help = true
+    else if (flags[word]) {
+      if (args.mode) throw new UsageError(`${word} and --${args.mode} do not go together`)
+      args.mode = flags[word]
+    } else if (word === '--after-fix' || word === '--resume' || word === '--list-steps')
+      args[word.slice(2).replace(/-(\w)/g, (_, c) => c.toUpperCase())] = true
+    else if (word === '--slice' || word === '--base') {
+      args[word.slice(2)] = argv[++i]
+      if (!argv[i] || argv[i].startsWith('--')) throw new UsageError(`${word} needs a value`)
+    } else if (lists[word]) {
+      const from = i
+      while (argv[i + 1] !== undefined && !argv[i + 1].startsWith('--')) args[lists[word]].push(argv[++i])
+      if (i === from) throw new UsageError(`${word} needs a list (or "none")`)
+    } else throw new UsageError(`unknown argument ${word}; --help lists them all`)
+  }
+  if (args.help) return args
+  args.steps = args.steps.flatMap((s) => s.split(',')).filter(Boolean)
+  if (!/^[A-Z][A-Za-z0-9]*(?:-[A-Za-z0-9]+)*$/.test(args.slice ?? '')) throw new UsageError('--slice needs an id such as S-001, M0 or T1')
+  const kinds = [args.afterFix && '--after-fix', args.resume && '--resume', args.steps.length && '--steps'].filter(Boolean)
+  if (kinds.length > 1) throw new UsageError(`${kinds.join(' and ')} do not go together`)
+  if (!kinds.length && !args.mode) {
+    if (!args.listSteps) throw new UsageError('say what to run: --own, --check, --full, --after-fix, --resume or --steps')
+    args.mode = 'check'
+  }
+  args.kind = args.afterFix ? 'after-fix' : args.resume ? 'resume' : args.steps.length ? 'steps' : 'run'
+  return args
+}
+
+const say = (value) => console.log(JSON.stringify(value))
+
+/** What the planning needs to know about the tree, the slice and this machine. */
+function contextOf({ args, config, mode, folder, map, base, named, fresh }) {
+  const paths = new Set(Object.keys(map))
+  const read = (p) => {
+    try {
+      return readFileSync(join(ROOT, p), 'utf8')
+    } catch {
+      return null // deleted, or a submodule
+    }
+  }
+  const planned = readJson(join(ROOT, 'research/plan/slices.json'))?.slices?.find((s) => s.id === args.slice)
+  return {
+    config, mode, folder, base, slice: args.slice, root: slashes(ROOT), logs: slashes(logsOf(args.slice)),
+    changed: changedSince(base), named, fresh, sharedSlice: planned?.sharedCode === true,
+    selector: makeSelector({ config, paths, read }),
+    exists: (p) => existsSync(join(ROOT, p)),
+    hasProgram: isHere,
+    isInstalled: (step) => isInstalled(step, map),
+  }
+}
+
+const wayOn = (args, state) => ({
+  anew: `${ME} --slice ${args.slice} --${state.mode}`,
+  resume: `${ME} --slice ${args.slice} --${state.mode} --resume`,
+  afterFix: `${ME} --slice ${args.slice} --${state.mode} --after-fix --specs <tests of the code you fixed>`,
+})
+const goingOn = (args, state) => {
+  if (state && statusOf(state) === 'running')
+    throw new UsageError(`a run of ${args.slice} --${state.mode} is going on (process ${state.run.pid})`)
+}
+
+/** The base, the mode and the run to go on with; for a run that starts anew there is none. */
+function startingPoint(args, config, treeId) {
+  const last = args.kind === 'run' ? null : args.mode ? loadState(args.slice, args.mode) : newestState(args.slice)
+  goingOn(args, last)
+  if (args.kind === 'run' && !args.listSteps) goingOn(args, loadState(args.slice, args.mode))
+  // Steps by themselves belong to the run of this very tree, or to none.
+  const joined = args.kind === 'steps' && !(last?.run.treeId === treeId && last.run.status === 'ended') ? null : last
+  if (!joined && (args.afterFix || args.resume))
+    throw new UsageError(`${args.slice} has no run to go on with: start one with --own, --check or --full`)
+  if (joined && args.base && commitOf(args.base) !== joined.base)
+    throw new UsageError(`that run began at ${joined.base.slice(0, 12)}; for another --base start a new one`)
+  const mode = last?.mode ?? args.mode ?? 'check'
+  if (last && !args.base) return { joined, mode, base: last.base, baseFrom: last.baseFrom }
+  const { base, from } = mode === 'full'
+    ? { base: emptyTree(), from: 'the empty tree: everything counts as changed' }
+    : findBase({ given: args.base, slice: args.slice, defaultBranch: config.defaultBranch })
+  return { joined, mode, base, baseFrom: from }
+}
+
+/** Decides the run: its state and the plan of each step, by id. Writes nothing. */
+function decide(args, config) {
+  const { steps, records } = config.verify
+  const map = treeMap({ records })
+  const treeId = fingerprint(map)
+  const paths = new Set(Object.keys(map))
+  const { joined, mode, base, baseFrom } = startingPoint(args, config, treeId)
+  const fresh = namedFiles([...args.tests, ...args.specs], { paths, steps: steps.filter((s) => s.modes.includes(mode)), where: `--${mode}` })
+  // A test that was named once stays named, or the run would forget it when its step had to wait.
+  const before = joined?.named ?? []
+  const named = union(before.filter((p) => paths.has(p)), fresh)
+  const folder = args.kind === 'steps' && !joined ? ALONE : mode
+  const ctx = contextOf({ args, config, mode, folder, map, base, named, fresh })
+  const about = { mode, folder, map, treeId, base, baseFrom, joined, named, gone: before.filter((p) => !paths.has(p)), changed: ctx.changed }
+  if (args.kind === 'run') return { ...about, plans: steps.map((s) => planStep(s, ctx)) }
+  if (args.kind === 'steps') return { ...about, plans: plansOfNamed(args, config, ctx, joined) }
+
+  const changedIn = new Map()
+  const fixedSince = (id) => {
+    if (!changedIn.has(id)) changedIn.set(id, marked(mapChanges(loadTree(args.slice, id), map)))
+    return changedIn.get(id)
+  }
+  const fixed = fixedSince(joined.run.treeId)
+  if (args.kind === 'resume') {
+    if (statusOf(joined) === 'ended') throw new UsageError(`the run of ${args.slice} --${mode} has ended; there is nothing to finish`)
+    if (fixed.length)
+      throw new UsageError(`the tree is not the one the run began on (${short(fixed.map((c) => c.path)).join(', ')}): put it back, or go on with ${wayOn(args, joined).afterFix}`)
+    return { ...about, plans: joined.run.todo.map((id) => joined.run.plans[id]) }
+  }
+  if (!fixed.length && !fresh.length)
+    throw new UsageError(
+      `nothing changed since that run${joined.run.status !== 'ended' ? `; finish it with ${wayOn(args, joined).resume}`
+        : Object.values(joined.steps).some((r) => r.ok === false) ? ', so there is no fix to check; to run a red step once more use --steps'
+          : ' and nothing in it is red'}`,
+    )
+  // Each step is seen from the tree its own result holds for: one that had to wait still owes the fix before this one.
+  const plans = steps.map((s) => planFix(s, ctx, joined.steps[s.id], fixedSince(joined.steps[s.id]?.treeId ?? treeId)))
+  return { ...about, fixed, plans }
+}
+
+/** The plans for --steps. In a run of the same tree a red one runs only what failed, and what waits goes on too. */
+function plansOfNamed(args, config, ctx, joined) {
+  const { steps, maxReruns } = config.verify
+  const wrong = args.steps.find((id) => !steps.some((s) => s.id === id))
+  if (wrong) throw new UsageError(`there is no step ${wrong}; the steps are ${steps.map((s) => s.id).join(', ')}`)
+  const waiting = joined?.run.todo ?? []
+  return steps.filter((s) => args.steps.includes(s.id) || waiting.includes(s.id)).map((s) => {
+    if (waiting.includes(s.id)) return joined.run.plans[s.id]
+    const before = joined?.steps[s.id]
+    if (before?.ok !== false) return planStep(s, ctx)
+    if ((before.sameTree ?? 0) >= maxReruns)
+      throw new UsageError(`${s.id} ran ${maxReruns} times more on this tree already: running it again proves nothing, fix the cause`)
+    return planFix(s, ctx, before, [])
+  })
+}
+
+/** The state a decided run works on, ready to be executed. */
+function openState(args, plan) {
+  const { mode, folder, treeId, base, baseFrom, plans, joined, named, gone } = plan
+  if (args.kind === 'resume') {
+    // Whoever resumes after red checks has decided to collect the other failures too, and the same for a missing program.
+    const { stop, pastChecks } = joined.run
+    const by = stop?.by === 'programs' ? { pastPrograms: true, pastChecks } : { pastChecks: true }
+    joined.run = { ...joined.run, ...newRun({ ...by, stop: undefined }) }
+    return joined
+  }
+  const state = joined ?? freshState({ slice: args.slice, name: folder, mode, base, baseFrom })
+  const todo = plans.filter((p) => p.run)
+  state.run = newRun({
+    kind: args.kind, treeId, pastChecks: args.kind === 'steps', pastPrograms: args.kind === 'steps',
+    plans: Object.fromEntries(todo.map((p) => [p.id, p])), todo: todo.map((p) => p.id),
+  })
+  state.named = named
+  state.removed = union(state.removed, [...gone, ...plans.flatMap((p) => p.removedTests ?? [])])
+  for (const p of plans) {
+    const old = state.steps[p.id]
+    if (p.run && old?.skipped) delete state.steps[p.id]
+    if (p.kept) old.unmapped = p.unmapped
+    if (p.run || p.kept || args.kind === 'steps') continue
+    // A check that was red is not made good by taking its program, its folder or the check itself away.
+    if (old?.ok === false && (p.notSetUp || p.notInstalled || p.later || p.off)) continue
+    state.steps[p.id] = { step: p.id, skipped: p.why, ...factsOf(p) }
+  }
+  if (args.kind === 'after-fix') state.complete = false
+  return state
+}
+
+const reasonsOf = (plans, wanted) => Object.fromEntries(plans.filter(wanted).map((p) => [p.id, p.why]))
+
+function list(plan, verify) {
+  const { steps } = verify
+  const byId = new Map(plan.plans.map((p) => [p.id, p]))
+  for (const step of inOrder(steps)) {
+    const p = byId.get(step.id)
+    if (!p) continue
+    const commands = p.commands?.map((c) => shownCommand(c.join(' '), 600))
+    const { id, commands: _words, repeats, kept, reasons, copies: _copies, tests: _tests, handed: _handed, mustRun: _must, ...rest } = p
+    say({ step: id, ...rest, ...(kept ? { kept } : {}), ...(repeats > 1 ? { repeats } : {}), ...(reasons ? { tests: reasons } : {}), ...(commands ? { commands } : {}) })
+  }
+  const idsWhere = (isOne) => plan.plans.filter(isOne).map((p) => p.id)
+  const readers = answering(steps, plan.mode, { ran: (id) => byId.get(id)?.run || byId.get(id)?.kept, later: (id) => byId.get(id)?.later })
+  say({
+    listed: true, mode: plan.mode, base: plan.base, baseFrom: plan.baseFrom, changed: plan.changed.length,
+    leftToValidator: idsWhere((p) => p.later === 'validator'), leftToMilestone: idsWhere((p) => p.later === 'milestone'),
+    notSetUp: idsWhere((p) => p.notSetUp), notInstalled: idsWhere((p) => p.notInstalled),
+    readByNoStep: readByNone(plan.changed, readers, verify),
+    readByNoScan: unscanned(Object.keys(plan.map), verify),
+  })
+}
+
+/** What to do after a run that does not count, in words or as commands. */
+function nextOf(args, state, { config, red, brokenFlows }) {
+  const ways = wayOn(args, state)
+  const missing = missingPrograms(config.verify.steps.filter((s) => state.run.todo.includes(s.id)))
+  const { status, stop } = state.run
+  if (status === 'stopped' && stop?.by === 'programs' && !Object.values(state.steps).some((r) => r.ok !== undefined))
+    return { first: waysOut(missing), thenAnew: ways.anew, goOnAnyway: ways.resume }
+  if (status === 'stopped') return { ...(stop?.by === 'files' ? {} : { goOnAnyway: ways.resume }), afterAFix: ways.afterFix }
+  if (state.mode === 'check' && brokenFlows.length >= config.verify.wideFailure)
+    return `${brokenFlows.length} main flows failed, so something they share is broken: fix that first, then run ${ME} --slice ${args.slice} --full once`
+  const install = `${waysOut(missing)}. After an installation: ${ways.anew} --steps ${missing.flatMap((m) => m.steps).join(',')}`
+  return [
+    ...(red.length ? [`read every failure, fix them together, then ${ways.afterFix}`] : []),
+    ...(missing.length ? [install] : []),
+  ].join('. ')
+}
+
+/** The last line: whether the run counts, and if not, why and what to do. */
+function finish(args, state, config) {
+  const treeNow = fingerprint(treeMap({ records: config.verify.records }))
+  const records = Object.values(state.steps)
+  const red = records.filter((r) => r.ok === false)
+  const why = whyNotFinal(state, { config, treeNow, changed: changedSince(state.base) })
+  const flows = new Set(config.verify.mainFlows)
+  const brokenFlows = red.flatMap((r) => r.failedTests ?? []).filter((t) => flows.has(t.file))
+  const advisories = join(logsOf(args.slice), 'advisories.md')
+  state.final = why.length === 0
+  state.ok = red.length === 0 && state.run.status === 'ended' && !state.run.todo.length && records.some((r) => r.ok)
+  state.endedAt = new Date().toISOString()
+  saveState(state)
+  const next = nextOf(args, state, { config, red, brokenFlows })
+  say({
+    done: true, ok: state.ok, final: state.final, slice: args.slice, mode: state.mode,
+    ...(state.mode === 'full' ? { complete: state.complete } : {}),
+    green: records.filter((r) => r.ok).length, red: red.map((r) => r.step),
+    ...(why.length ? { notFinal: why } : {}),
+    ...(state.run.stop ? { stopped: state.run.stop } : {}),
+    ...notesOf(state, { config }),
+    ...(existsSync(advisories) ? { advisories: `${relativeLogs(args.slice)}/advisories.md` } : {}),
+    ...(next ? { next } : {}),
+    logs: relativeLogs(args.slice),
+  })
+  if (state.run.status === 'stopped') return 4
+  return (state.name === ALONE ? state.ok : state.final) ? 0 : 1
+}
+
+export async function main(argv) {
+  const args = parseArgs(argv)
+  if (args.help) {
+    console.log(HELP)
+    return 0
+  }
+  const config = loadConfig()
+  if (!config.verify.steps.length) throw new UsageError('there are no steps yet: they belong in research/delivery/steps/<part>.json')
+  const plan = decide(args, config)
+  if (args.listSteps) {
+    list(plan, config.verify)
+    return 0
+  }
+  const state = openState(args, plan)
+  saveState(state)
+  keepTrees(state, plan.map)
+  const lane = laneOf(ROOT)
+  say({
+    run: args.kind === 'run' ? plan.mode : `${args.kind} (${plan.mode})`, slice: args.slice, base: plan.base.slice(0, 12),
+    baseFrom: plan.baseFrom, changedFiles: plan.changed.length, ...(plan.fixed ? { fixedFiles: plan.fixed.length } : {}),
+    ...(lane ? { lane: lane.id } : {}), steps: inOrder(config.verify.steps).map((s) => s.id).filter((id) => state.run.todo.includes(id)),
+  })
+  const kept = plan.plans.filter((p) => p.kept).map((p) => p.id)
+  const skipped = reasonsOf(plan.plans, (p) => !p.run && !p.kept)
+  if (kept.length) say({ kept })
+  if (Object.keys(skipped).length) say({ skipped })
+
+  const told = (signal) => {
+    endRunning()
+    state.run.status = 'stopped'
+    state.run.stop = { by: 'signal', signal }
+    process.exit(finish(args, state, config))
+  }
+  onSignal(told)
+  await execute({
+    state, config, map: plan.map, folder: join(logsOf(args.slice), plan.folder), say,
+    env: { ...process.env, ...config.verify.env, ...laneEnv(lane) },
+  })
+  return finish(args, state, config)
+}
+
+runAsProgram(import.meta.url, 'verify', main, endRunning)

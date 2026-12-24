@@ -1,0 +1,114 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "description": "Updates arrive as pull requests, and a person merges them. One a week for each kind of dependency, a major alone, and nothing on the day it comes out: a release that was tampered with is usually found within days. Remove the parts for tools this project does not use.",
+  "extends": ["config:recommended", "helpers:pinGitHubActionDigestsToSemver"],
+  "dependencyDashboard": true,
+  "automerge": false,
+  "pinDigests": true,
+  "minimumReleaseAge": "3 days",
+  "internalChecksFilter": "strict",
+  "rangeStrategy": "bump",
+  "semanticCommits": "enabled",
+  "labels": ["dependencies"],
+  "schedule": ["* 0-5 * * 1"],
+  "lockFileMaintenance": { "enabled": true, "schedule": ["* 0-5 1 * *"] },
+  "vulnerabilityAlerts": { "enabled": true, "labels": ["dependencies", "security"] },
+  "osvVulnerabilityAlerts": true,
+  "ignorePaths": ["**/node_modules/**"],
+  "customManagers": [
+    {
+      "customType": "regex",
+      "description": "A version under a comment '# renovate: datasource=… depName=…', in a workflow or a Dockerfile.",
+      "managerFilePatterns": ["/^\\.github/workflows/[^/]+\\.ya?ml$/", "/(^|/|\\.)[Dd]ockerfile$/"],
+      "matchStrings": [
+        "# renovate: datasource=(?<datasource>\\S+) depName=(?<depName>\\S+)\\s+(?:ARG |ENV )?[A-Za-z0-9_]+\\s*[=:]\\s*[\"']?(?<currentValue>[^\\s\"'@]+)"
+      ]
+    },
+    {
+      "customType": "regex",
+      "description": "The images that a workflow runs with docker run, declared as NAME_IMAGE: repository:tag@sha256:…",
+      "managerFilePatterns": ["/^\\.github/workflows/[^/]+\\.ya?ml$/"],
+      "matchStrings": [
+        "[A-Z0-9_]+_IMAGE:\\s*(?<depName>[^\\s:@]+):(?<currentValue>[^\\s@]+)@(?<currentDigest>sha256:[a-f0-9]{64})"
+      ],
+      "datasourceTemplate": "docker"
+    },
+    {
+      "customType": "regex",
+      "description": "The Node version of the workflows and of .github/ci.config.json.",
+      "managerFilePatterns": ["/^\\.github/workflows/[^/]+\\.ya?ml$/", "/^\\.github/ci\\.config\\.json$/"],
+      "matchStrings": ["NODE_VERSION: '(?<currentValue>[^']+)'", "\"node\": \"(?<currentValue>\\d[^\"]*)\""],
+      "depNameTemplate": "node",
+      "datasourceTemplate": "node-version"
+    },
+    {
+      "customType": "regex",
+      "description": "The uv version of the checks in CI.",
+      "managerFilePatterns": ["/^research/delivery/steps/[^/]+\\.ci\\.json$/"],
+      "matchStrings": ["\"uv\": \"(?<currentValue>\\d[^\"]*)\""],
+      "depNameTemplate": "astral-sh/uv",
+      "datasourceTemplate": "github-releases"
+    }
+  ],
+  "packageRules": [
+    {
+      "description": "A major comes alone and waits longer, so that a regression points to one change.",
+      "matchUpdateTypes": ["major"],
+      "minimumReleaseAge": "7 days",
+      "addLabels": ["major"]
+    },
+    {
+      "description": "One pull request a week for each package manager, whatever the languages of this project are. The rules below take out what has to move together.",
+      "matchUpdateTypes": ["minor", "patch", "digest"],
+      "groupName": "{{manager}} minor and patch"
+    },
+    {
+      "matchDatasources": ["docker"],
+      "matchUpdateTypes": ["minor", "patch", "digest", "pin", "pinDigest"],
+      "groupName": "container images"
+    },
+    {
+      "matchManagers": ["github-actions"],
+      "matchUpdateTypes": ["minor", "patch", "digest", "pin", "pinDigest"],
+      "groupName": "github actions"
+    },
+    {
+      "description": "Node is named in several places that have to move together: the version file, engines, the images and CI.",
+      "matchDepNames": ["node", "@types/node"],
+      "groupName": "node"
+    },
+    {
+      "description": "uv is named in CI and as an image; both move together.",
+      "matchDepNames": ["uv", "uv_build", "astral-sh/uv", "ghcr.io/astral-sh/uv"],
+      "groupName": "uv"
+    },
+    {
+      "description": "Python is named in .python-version and as an image; both move together.",
+      "matchDepNames": ["python"],
+      "groupName": "python runtime"
+    },
+    {
+      "description": "The Playwright package and the image that its screenshots are taken in have to be the same version.",
+      "matchPackageNames": ["@playwright/test", "mcr.microsoft.com/playwright"],
+      "groupName": "playwright"
+    },
+    {
+      "description": "engines and packageManager say what the project runs on, so the new value replaces the old one.",
+      "matchDepTypes": ["engines", "packageManager"],
+      "rangeStrategy": "replace"
+    },
+    {
+      "description": "A new major of the database cannot read the old one's files.",
+      "matchPackageNames": ["postgres"],
+      "matchUpdateTypes": ["major"],
+      "prBodyNotes": ["The data has to be moved to a new major. Do it first with a copy, and write down the steps in a runbook."]
+    },
+    {
+      "description": "Keycloak supports only its newest minor, and a minor can change the realm's format.",
+      "matchPackageNames": ["quay.io/keycloak/keycloak"],
+      "matchUpdateTypes": ["minor"],
+      "groupName": "keycloak minor",
+      "prBodyNotes": ["Read the upgrade notes, and start the local stack with the realm file before the merge."]
+    }
+  ]
+}

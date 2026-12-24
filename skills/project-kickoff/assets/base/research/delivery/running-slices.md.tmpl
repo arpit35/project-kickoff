@@ -1,0 +1,322 @@
+# Running slices
+
+For the main session, the coordinator: the steps of building, with their commands. The rules and their reasons are in
+[`../plan/delivery-process.md`](../plan/delivery-process.md), called "the process" here. Run every command from the project's main
+folder. `S-001`, `M0` and the like stand for the ones you work on.
+
+- [Before you build](#before-you-build)
+- [One slice, step by step](#one-slice-step-by-step)
+- [The milestone](#the-milestone)
+- [Several slices at once](#several-slices-at-once)
+- [Keeping the records](#keeping-the-records)
+- [After a crash or a restart](#after-a-crash-or-a-restart)
+- [When something goes wrong](#when-something-goes-wrong)
+
+## Before you build
+
+- **Read the ledger**, [`../PROGRESS.md`](../PROGRESS.md). If a row is `in_progress`, follow its resume protocol instead of starting
+  something new. No slice starts before the owner has passed the `GATE` rows above it; the scripts refuse and name them.
+- **Building needs commits** on this machine, one for each slice, because the validator and the lanes compare with a commit. The
+  owner's yes to that stands in the root `CLAUDE.md`, "Commits". When it does not, ask before the first slice.
+<!-- only: remote -->
+  A push is a separate yes. Does that section ask for pull requests? Then step 7, and the merge of a lane, end in one (process, section 13).
+<!-- /only -->
+- **The three building agents** (`slice-implementer`, `slice-validator`, `milestone-tester`) load when a session starts in this folder.
+  If yours was started somewhere else, ask the owner to open the project in a new one. Agents of the same names may be there
+  all the same, from the project it was started in: their description names it, and they have its rules.
+- **How many slices at once** is `lanes` in [`delivery.config.json`](delivery.config.json). With `single`, the next two parts are all you need.
+
+## One slice, step by step
+
+**1. Look.** The tree is clean and nothing is left running:
+
+```bash
+git status --porcelain
+node research/delivery/tools/machine-lock.mjs leftovers
+```
+
+**2. Pick the slice and write its brief.** Read the brief once as if you were the agent: could you build this without asking, and do your
+own notes agree with its risks and criteria? Two sentences that cannot both be followed cost more than none. An open question stops the
+script; answer it with `--open "AAA-01 #2: <answer>"`.
+For a slice that people see, both briefs bring the "Notes for a brief" of its design record by themselves.
+
+```bash
+node research/plan/next-slices.mjs
+node research/delivery/tools/record.mjs followup --list S-001     # what earlier slices left for it
+node research/plan/make-brief.mjs S-001 --notes "<what the agent should know>"
+```
+
+**3. Start a `slice-implementer`, and record its id in the same turn.** The prompt is short, because the brief holds everything:
+
+> Build slice S-001. Your brief is `research/delivery/briefs/S-001.md`; read it whole before anything else. Hand back as your definition says.
+
+```bash
+node research/delivery/tools/record.mjs start S-001 --role implement --agent <id>
+```
+
+Does your tool give the id only when the agent has ended? Then run the same command afterwards with `--at <the time it started>`.
+
+While it works, leave its files alone and keep `node research/delivery/tools/watch-stuck.mjs` running in the background. It ends with one
+line when a command hangs or an agent is stranded. An agent's notice that it waits for a command needs no answer.
+
+**4. When it hands back**, read the reply, not the whole report.
+
+```bash
+node research/delivery/tools/record.mjs done S-001 --role implement
+```
+
+It reads the report and the summary of the agent's run. When one of them is not complete it refuses and says what is missing: the same
+agent completes it. Did the slice make a sentence untrue in a file that nobody's write set holds, such as `CLAUDE.md`? The agent can only
+report that; correct it now, before the validator starts. Is the implementer's run red only at a test outside its slice, with the evidence in the report? Then add `--incomplete "<reason>"`,
+and the validator settles it. If the slice is `blocked`, find out who can unblock it. A missing key does not block a slice; a contradiction in the plan does.
+
+**5. Start a `slice-validator`**, always a new agent.
+
+```bash
+node research/plan/make-validator-brief.mjs S-001
+```
+
+> Validate slice S-001. Your brief is `research/delivery/briefs/S-001-validator.md`; read it whole before anything else. Hand back as your
+> definition says.
+
+```bash
+node research/delivery/tools/record.mjs start S-001 --role validate --agent <id>
+```
+
+**6. On `PASS`**, look at the difference yourself: `git diff --stat` first, then the files that surprise you. You are the last one to see it
+before it is history. Read section 5 of the report as well: something odd there that is no defect in section 6 becomes a line in `followups.md`. Then record it. A deferred defect gets its slice now, while its reason is fresh; the file has the fields of
+"Slice" in [`../plan/README.md`](../plan/README.md).
+
+```bash
+node research/delivery/tools/record.mjs done S-001 --role validate
+node research/delivery/tools/record.mjs slice <file.json> --for S-001-R1-2     # for each deferred defect
+```
+
+On `REJECT` record it too. The slice stays `rejected`. Write the slices that take over its criteria (`record.mjs slice`, new ids), or agree
+with the owner to narrow it, and let every `dependsOn` that named it name them. Leave in the tree only the code that the next of them builds
+on, and say so in its brief.
+
+**7. Commit** the slice first, then the records. The message comes from [`templates/commit-message.txt`](templates/commit-message.txt); write
+it into a file outside the repository, and stage by name.
+
+```bash
+node research/delivery/tools/check-records.mjs --message <file>
+git add <the slice's files, its briefs and its reports>
+git commit -F <file>
+node research/delivery/tools/record.mjs after       # checks everything, names the record files and a subject for their commit
+```
+
+**8. Next.** Tell the owner in one or two lines what a user can do now that was not possible before, and start the next slice at once. Do not
+wait for a "go on". Stop only for a gate, a sign-off that the definition of done asks for, or something that only the owner can do.
+<!-- only: remote -->
+Do not wait for CI either: what it finds is fixed before the next push. A rejected push does stop you; ask the owner.
+<!-- /only -->
+
+## The milestone
+
+When every slice of it is `validated`, or closed because it was dropped or others took it over:
+
+1. Settle its open lines in [`followups.md`](followups.md), or hand them to the tester with `--notes`.
+2. Start one `milestone-tester`. Nothing else that tests runs beside it. Your notes add to its definition and never forbid what it allows.
+
+   ```bash
+   node research/plan/make-milestone-brief.mjs M0 --notes "<text>"
+   node research/delivery/tools/record.mjs start M0 --agent <id>
+   ```
+
+   > Run the pass of milestone M0. Your brief is `research/delivery/milestones/M0/brief.md`; read it whole before anything else. Hand back as
+   > your definition says.
+
+3. When it hands back, `go` or `no-go`: `node research/delivery/tools/record.mjs done M0`. It records the verdict; with `--dry-run`
+   it only says what is still missing. Commit its fixes and records.
+4. **On `go`** start the next milestone. A complete run may be repeated after the go; a red one has to be green again before the milestone closes.
+<!-- only: remote -->
+   Before that, push, if the owner has agreed to pushes.
+<!-- /only -->
+5. **On `no-go`** the milestone stays `testing`. Each deferred defect becomes a fix slice of the same milestone
+   (`record.mjs slice <file.json> --for M0-D1`), built and validated like any other. Its validator repeats the failed cells; name them in
+   `--notes`. When all of them are committed, run once more what failed, with nothing beside it: `verify.mjs --slice M0 --full --after-fix`.
+   It runs only that and what the fixes touched, so it is no second round, and its last line has to say `final: true`. What is red there is
+   one more deferred defect with a fix slice. A release needs a complete run instead: the same without `--after-fix`.
+   Then `milestones/M0/gonogo.json`: `commit` and `runOfRecord` of this run, the validators' evidence in the `items` (where no gate item
+   covers a defect, one with its id, `pass` and the validation report), the verdict `go`; and `record.mjs milestone M0 --status done`.
+6. **At a release** a `go` is a recommendation, and the work stops at the `GATE` row. Show the owner what works, what does not, and what waits
+   for them ([`owner-actions.md`](owner-actions.md)), and wait for their own words. After their yes: the date into `ownerSignOff.signedAt` of
+   `gonogo.json`, `record.mjs done GATE --output "<date, their words>"`, then `record.mjs milestone M0 --status done`.
+
+After the first milestone look back once. `next-slices.mjs` compares what the slices measured with what the plan predicted and
+says how to correct `plan.sizing`: do it before the next milestone is cut. Which rule did nobody need, and which mistake came twice? Change the rules, not the reports. Then tell
+the owner how it went, with what was measured, and without a forecast they did not ask for.
+
+## Several slices at once
+
+Each extra slice gets a **lane**: a git worktree (a second folder of this repository, on its own branch) with settings
+of its own. The lanes meet only in a merge that you make. The kinds of `lanes`, and which slices may run together, are in the process, section 18.
+
+### Before the first lane
+
+1. In `delivery.config.json` set `lanes`, and look at `worktrees` ([what each setting does](tools/README.md)).
+2. Nothing that a test or a program uses is fixed for the whole machine: no port, no name, no path outside its own folder. Tests write to a
+   temporary folder of their own. Otherwise a test of one lane comes out green on the build of another.
+3. The folder for worktrees (`worktrees.root`; `.claude/worktrees/` below) is left out by git and by every tool that walks through folders:
+   lint, format, type check, tests, builds, scanners. Keep the lanes there: Claude Code asks for permission each time an agent enters a
+   worktree in another place.
+4. Run the first round while the owner is at the machine, so that permission questions are answered.
+
+### A round
+
+`paired` begins with one slice in the main folder, as above; the next can start in a worktree when this one goes to its validator. The example:
+S-003 is built and waits for its validator, S-004 is ready. In `parallel`, do steps 2 to 4 for each new lane and step 6 for each lane in turn.
+
+**1. Start clean.** Commit what the last round left, so that the new lane contains it. A slice that is built but not validated is committed with
+the words "validation pending" in its subject. Then the two commands of "Look", and `node research/plan/next-slices.mjs`, which says what fits together.
+
+**2. Open the lane**, from the local default branch, and only with this command: the other tools know the lanes that it opened, and no others.
+<!-- only: remote -->
+The Agent tool's own isolation starts from the remote branch, which lacks every commit that is not pushed.
+<!-- /only -->
+
+```bash
+node research/delivery/tools/worktree.mjs open S-004
+```
+
+It refuses a slice that `next-slices.mjs` calls not ready. `--anyway` opens it all the same, for a reason that you know and the script does not.
+
+**3. Write the briefs.** `--worktree` adds the lane's folder, branch, settings and the lines to reply with, so the lane is opened first.
+`--no-touch` names what the slice beside it owns.
+
+```bash
+node research/plan/make-brief.mjs S-004 --worktree --no-touch "<files S-003's validator may still change>"
+node research/plan/make-validator-brief.mjs S-003 --base <the commit before S-003>
+```
+
+**4. Start the agents** in one message, and record each id. The implementer's prompt gives the **absolute** path of the brief in the main folder,
+because the new folder does not have it:
+
+> Build slice S-004 in its own worktree. Your brief is `<absolute path of the main folder>/research/delivery/briefs/S-004.md`; read it whole before
+> anything else. The folder it names is the one you work in. Hand back as your definition says.
+
+**5. Wait for all of them.** When one hands back, start nothing new; read its reply and prepare the next notes. While the validator's check runs,
+change nothing in the main folder but the ledger and the lists, and give `record.mjs` commands `--later`.
+
+**6. Bring it together**, first the main folder, then one lane after the other.
+
+```bash
+# the validated slice: read the difference, record it, commit it
+node research/delivery/tools/record.mjs done S-003 --role validate
+git add <files> && git commit -F <message file>
+
+# the lane: commit there, bring the default branch in, solve conflicts there
+git -C .claude/worktrees/S-004 add <files>
+git -C .claude/worktrees/S-004 commit -F <message file>        # the subject ends in "; validation pending"
+git -C .claude/worktrees/S-004 merge <default branch>
+node research/delivery/tools/worktree.mjs check S-004          # clean, complete, inside its write set?
+
+# into the default branch, and clean up
+git merge --no-ff slice/s-004 -m "feat(<area>): merge S-004; validation pending"
+git rev-parse HEAD^1                                           # the base for its validator's brief
+node research/delivery/tools/worktree.mjs close S-004
+node research/delivery/tools/record.mjs done S-004 --role implement
+node research/delivery/tools/record.mjs after
+```
+
+`--no-ff` keeps a merge commit in every case. Its first parent is the state before the slice, so the validator sees this slice and
+nothing else. A file that `check` finds outside the write set has to be explained in the report; if it is not, ask the agent, which still
+has its context, before you merge. `close` stops at files that git ignores and that are nowhere else, such as a typed-in key: copy what is
+needed, then `close S-004 --discard-ignored`, which deletes them.
+
+**7. Validate in the main folder**, one slice at a time. In `parallel`, merge the next lane only when the validator of the last one has handed back
+and its work is committed. Otherwise its run may be red because of another slice, and it looks in the wrong place.
+
+**8. Next round.** When the last lane is merged and closed, its validator and the next lanes may start together. Before a milestone's pass there is
+no next round: validate the last slice, then run the pass alone.
+
+### When both sides changed the same place
+
+Solve it in the lane, during `merge <default branch>`, so that the default branch never holds a half-solved state.
+
+| What | Do |
+| --- | --- |
+| Records that only grow (changelog, what's new, data map) | Keep both sides |
+| Generated files | Take the default branch's version, then run the generator again |
+| Lockfiles | Take the default branch's version, then let the package manager add the lane's packages |
+| A migration of stored data | Let the lane's follow the newest one on the default branch, then test the way up, down and up again |
+| The ledger, the plan, `actuals.csv` | The default branch's version, always. The lane should not have touched them |
+| Anything else | Keep the validated side. Name the file and the lost lines in `--notes` of the next validator's brief, which puts the lane's change back as a finding |
+
+The last row is why a merge needs no guessing: the validator reads that code anyway, and its check proves the result. When more than a few
+places land there, the two slices were not independent. Run such slices one after the other.
+
+### Mistakes to avoid
+
+| Mistake | What happens | Instead |
+| --- | --- | --- |
+| Changing your own folder into a worktree (`cd`, or entering it) | The session moves there, and running agents with it | `git -C <path>` and absolute paths |
+| Two lanes that share a port, a name or a path | A test runs against the neighbour's build and comes out green | The settings from the brief, on every command line |
+| Opening a lane before the last ones are merged | Slices pile up on code nobody has validated | Finish the round first |
+<!-- only: remote -->
+| Pushing a slice that is merged but not validated | Everyone, and CI, gets unproven code | Push after the milestone's pass |
+<!-- /only -->
+| Deleting a worktree's folder by hand | Work that was never committed is gone | `close`, right after the merge; it refuses while something is unsaved or unmerged |
+| Copying real keys into a lane | They lie in one more place that can leak | Stand-ins in the lane; the real check runs in the main folder |
+
+## Keeping the records
+
+Every step changes the ledger, the plan and `actuals.csv`, and sometimes a list. `record.mjs` writes them together, in the same turn in which the
+step changes. Do not edit the tables by hand: that is how a row gets lost, and after a crash they are all there is.
+
+| When | Command: `node research/delivery/tools/record.mjs …` |
+| --- | --- |
+| You have started an agent | `start S-001 --role implement --agent <id>`. No id yet? Leave `--agent` out and give the command again with it |
+| An agent handed back | `done S-001 --role implement`. The result comes from its report and its run, not from you |
+| The owner needs the machine | Tell the agents to pause, then `pause`; later `resume` |
+| Something came up outside a slice's write set | `followup "<item>" --by S-001 --lands S-004`. Before you write a brief: `followup --list S-004` |
+| You took a recommendation | `decision "<title>" --why "<text>"`, and one line to the owner |
+| Only the owner can do it | `owner-action "<action>" --unblocks "<text>" --when "<the heading it goes under>"` |
+| A defect was deferred, or a slice is split | `slice <file.json> --for <defect id>`, or `--after S-003` |
+| Work on the tools | `row T1 --step "<words>"`, then `start` and `done` as for a slice |
+| A step changes while a check runs in the main folder | The same command with `--later`, then `apply` when the check has ended |
+| What comes next has changed | `next "<words, with the command>"`: a new session reads it first |
+| Before you commit records | `after`. Commit only when it is green |
+
+- **A refusal is information**, and then no file has changed. "The agent has not finished" means: continue that agent. "S-004 is validated, so
+  nothing can land there" means: the item would have been lost. "Files changed since the run" means: that check proves another state.
+- **`--incomplete "<reason>"` is for an agent that is really lost**, or a log that is on another machine, not for a hurry. The reason stays in the
+  ledger.
+- **The pages of the plan follow by themselves**: every command that changes a slice or a milestone builds them again.
+- **When a milestone is done**, its slice rows are folded into its own row, so that the ledger stays short enough to be read in every session. The
+  plan and the reports keep the detail. `"records": { "fold": false }` in `delivery.config.json` keeps every row.
+- **Never show the measured figures to a building agent** (process, section 17).
+
+## After a crash or a restart
+
+Nothing is lost as long as nobody cleans up in a hurry. Look first:
+
+```bash
+git worktree list
+node research/delivery/tools/worktree.mjs status       # each lane: uncommitted files, unmerged commits, runs going on
+node research/delivery/tools/watch-stuck.mjs --once    # which agents work, which are stranded
+```
+
+Then compare with the `in_progress` rows of the ledger and the first line of each report. The reports of open lanes lie in the lanes.
+
+| You find | Do |
+| --- | --- |
+| The report says `partial` | Continue the agent by its id: "You were interrupted. Read your report and the diff, go on at the first missing section." In a lane add "Enter your worktree again first". If it cannot be reached, a fresh agent gets the same brief plus that sentence, and `start` gets `--replace` |
+| The report is finished, the row is not | The agent had finished. Go on with the next step |
+| A lane with commits but no merge | `check`, then step 6 of the round from the merge on |
+| A merge stopped half way in a lane | Finish it there; `git -C <path> status` lists the open files |
+| A merged lane whose folder is still there | `close` |
+| A worktree no ledger row knows | Leave it and ask the owner; it may be theirs |
+
+## When something goes wrong
+
+| What you see | What to do |
+| --- | --- |
+| An agent "completed", and its report says `partial` | It was cut off. Continue it by its id: "completed" only means that its turn ended |
+| The validator defers a lot | The slice was too large or its brief too thin. Fix the size of the slices that come next, not this report |
+| A test fails now and then | A defect with an owner and a fix, never a re-run until it is green |
+| Two reports disagree, or `check-records.mjs` is red | Put the records right before anything new starts |
+| Slices take ever longer | `node research/delivery/tools/agent-time.mjs --slice S-001`. Mostly it is waiting: for the lock, for suites a slice should not run, for a stuck command |
+| The owner changes their mind | Change the feature and its `changeLog`, list the slices it touches, add follow-up slices for what is built. Never edit a finished slice's records |
+| The plan was wrong | Say so early. Changing slices that are not built costs a little planning; building the wrong ones costs all of them |

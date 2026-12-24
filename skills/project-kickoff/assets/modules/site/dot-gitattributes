@@ -1,0 +1,5 @@
+# The site's own design skill keeps the bytes of its authors.
+site/.claude/skills/** -text
+
+# The lock file is generated: folded in diffs, never merged by hand.
+pnpm-lock.yaml linguist-generated=true

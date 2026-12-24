@@ -1,0 +1,172 @@
+{
+  "module": "frontend-react",
+  "about": "What verify.mjs checks of the app in frontend/. Every setting is explained in research/delivery/tools/README.md.",
+  "scan": { "semgrepRules": ["p/typescript", "p/react"], "files": ["**/*.{js,jsx,mjs,cjs,ts,tsx,mts,cts}"] },
+  "sharedCode": [
+    "frontend/index.html", "frontend/src/{main,App}.tsx", "frontend/src/index.css",
+    "frontend/src/components/layout/**", "frontend/src/lib/routes.ts", "frontend/src/stores/**",
+    "frontend/{package.json,pnpm-lock.yaml}", "frontend/vite.config.ts"
+  ],
+  "mainFlows": [],
+  "areas": [
+    {
+      "code": "frontend/src/features/{area}/**",
+      "tests": ["frontend/e2e/{area}*.spec.ts", "frontend/e2e/{area}/**/*.spec.ts"]
+    }
+  ],
+  "imports": { "code": ["frontend/{src,tests,e2e}/**/*.{ts,tsx}"], "aliases": { "@/": "frontend/src/" } },
+  "leftovers": ["vitest", "playwright"],
+  "ports": ["DEV_PORT", "PREVIEW_PORT", "E2E_PORT"],
+  "steps": [
+    {
+      "id": "frontend-install", "kind": "static", "cwd": "frontend", "onlyIf": ["frontend/pnpm-lock.yaml"],
+      "runIfMissing": "frontend/node_modules",
+      "inputs": ["frontend/{package.json,pnpm-lock.yaml,pnpm-workspace.yaml}"],
+      "command": ["pnpm", "install", "--frozen-lockfile"]
+    },
+    {
+      "id": "frontend-types", "kind": "static", "cwd": "frontend", "onlyIf": ["frontend/package.json"],
+      "needs": ["frontend-install"],
+      "inputs": ["frontend/**/*.{ts,tsx,mts,json}", "shared/**"],
+      "command": ["pnpm", "typecheck"]
+    },
+    {
+      "id": "frontend-lint", "kind": "static", "cwd": "frontend", "onlyIf": ["frontend/package.json"],
+      "needs": ["frontend-install"],
+      "inputs": ["frontend/**"],
+      "files": ["frontend/**/*.{ts,tsx,js,mjs,cjs}"],
+      "wholeWhen": ["frontend/eslint.config.*"],
+      "command": ["pnpm", "lint"],
+      "scoped": ["pnpm", "exec", "eslint", "--max-warnings=0", "--no-warn-ignored", "{file}"]
+    },
+    {
+      "id": "format", "kind": "static", "proves": false, "onlyIf": ["frontend/.prettierrc.json"],
+      "needs": ["frontend-install"],
+      "files": ["**", "!research/**", "!.claude/**", "!backend/**/*.py"],
+      "wholeWhen": ["frontend/{.prettierrc.json,.prettierignore}"],
+      "command": ["pnpm", "-C", "frontend", "format:check"],
+      "scoped": [
+        "frontend/node_modules/.bin/prettier", "--check", "--ignore-unknown", "--config",
+        "frontend/.prettierrc.json", "--ignore-path", ".gitignore", "--ignore-path", "frontend/.prettierignore",
+        "{file}"
+      ]
+    },
+    {
+      "id": "frontend-guards", "kind": "static", "cwd": "frontend", "onlyIf": ["frontend/tests/guards"],
+      "needs": ["frontend-install"],
+      "command": [
+        "pnpm", "exec", "vitest", "run", "--reporter=default", "--reporter=junit", "--outputFile.junit={report}",
+        "tests/guards"
+      ]
+    },
+    {
+      "id": "frontend-build", "kind": "build", "cwd": "frontend", "onlyIf": ["frontend/package.json"],
+      "needs": ["frontend-install"],
+      "inputs": ["frontend/**", "!frontend/{tests,e2e}/**", "!frontend/**/*.md", "shared/**"],
+      "command": ["pnpm", "build"]
+    },
+    {
+      "id": "first-load", "kind": "build", "lock": false, "proves": false, "onlyIf": ["frontend/package.json"],
+      "needs": ["frontend-build"],
+      "note": "After the first real build add --max-js and --max-css, a little above what it says",
+      "inputs": ["frontend/**", "!frontend/{tests,e2e}/**", "!frontend/**/*.md", "shared/**"],
+      "command": ["node", "research/delivery/tools/bundle-size.mjs", "--html", "frontend/dist/index.html"]
+    },
+    {
+      "id": "frontend-own-tests", "kind": "own-tests", "cwd": "frontend", "onlyIf": ["frontend/package.json"],
+      "needs": ["frontend-install"],
+      "tests": ["frontend/tests/**/*.test.{ts,tsx}"],
+      "scoped": [
+        "pnpm", "exec", "vitest", "run", "--reporter=default", "--reporter=junit", "--outputFile.junit={report}",
+        "{test}"
+      ]
+    },
+    {
+      "id": "frontend-own-e2e", "kind": "e2e-own", "cwd": "frontend", "onlyIf": ["frontend/package.json"],
+      "needs": ["frontend-build"],
+      "env": { "PLAYWRIGHT_JUNIT_OUTPUT_FILE": "{report}" },
+      "browsers": { "slice": ["chromium-desktop"], "full": ["*"] },
+      "tests": ["frontend/e2e/**/*.spec.ts"],
+      "scoped": [
+        "pnpm", "exec", "playwright", "test", "{testPattern}", "--project={browser}", "--repeat-each={repeats}",
+        "--retries=0", "--forbid-only", "--reporter=line,junit"
+      ]
+    },
+    {
+      "id": "frontend-tests", "kind": "related-unit", "cwd": "frontend", "onlyIf": ["frontend/package.json"],
+      "needs": ["frontend-install"],
+      "inputs": ["frontend/**", "!frontend/e2e/**", "!frontend/**/*.md", "shared/**"],
+      "files": ["frontend/{src,tests}/**/*.{ts,tsx}"],
+      "sources": ["frontend/src/**/*.{ts,tsx}", "!frontend/src/**/*.d.ts", "!frontend/src/components/ui/**"],
+      "tests": ["frontend/tests/**/*.test.{ts,tsx}"],
+      "wholeWhen": [
+        "frontend/{package.json,pnpm-lock.yaml,vite.config.ts,vitest.config.ts}", "frontend/tsconfig*.json",
+        "frontend/tests/setup.ts", "shared/**"
+      ],
+      "command": [
+        "pnpm", "exec", "vitest", "run", "--reporter=default", "--reporter=junit", "--outputFile.junit={report}",
+        "--coverage", "--coverage.thresholds.statements={coverage}", "--coverage.thresholds.branches={coverage}",
+        "--coverage.thresholds.functions={coverage}", "--coverage.thresholds.lines={coverage}"
+      ],
+      "scoped": [
+        "pnpm", "exec", "vitest", "related", "--run", "--reporter=default", "--reporter=junit",
+        "--outputFile.junit={report}", "{file}"
+      ],
+      "coverageArgs": [
+        "--coverage", "--coverage.include={source}", "--coverage.thresholds.statements={coverage}",
+        "--coverage.thresholds.branches={coverage}", "--coverage.thresholds.functions={coverage}",
+        "--coverage.thresholds.lines={coverage}"
+      ],
+      "rerun": [
+        "pnpm", "exec", "vitest", "run", "--reporter=default", "--reporter=junit", "--outputFile.junit={report}",
+        "{test}"
+      ]
+    },
+    {
+      "id": "frontend-e2e", "kind": "e2e", "cwd": "frontend", "onlyIf": ["frontend/package.json"],
+      "needs": ["frontend-build"],
+      "env": { "PLAYWRIGHT_JUNIT_OUTPUT_FILE": "{report}" },
+      "browsers": { "slice": ["chromium-desktop"], "full": ["*"] },
+      "inputs": ["frontend/**", "!frontend/tests/**", "!frontend/**/*.md", "shared/**"],
+      "tests": ["frontend/e2e/**/*.spec.ts"],
+      "command": [
+        "pnpm", "exec", "playwright", "test", "--project={browser}", "--retries=0", "--forbid-only",
+        "--reporter=line,junit"
+      ],
+      "scoped": [
+        "pnpm", "exec", "playwright", "test", "{testPattern}", "--project={browser}", "--retries=0",
+        "--forbid-only", "--reporter=line,junit"
+      ]
+    },
+    {
+      "id": "frontend-audit", "kind": "scan", "program": "trivy", "ifMissing": "note",
+      "onlyIf": ["frontend/pnpm-lock.yaml"],
+      "inputs": ["frontend/pnpm-lock.yaml"],
+      "argsIf": { ".github/scanners/trivy.yaml": ["--config", ".github/scanners/trivy.yaml"] },
+      "command": [
+        "node", "research/delivery/tools/advisories.mjs", "--format", "trivy", "--base", "{base}", "--lockfile",
+        "frontend/pnpm-lock.yaml", "--notes", "{logs}/advisories.md", "--", "trivy", "fs",
+        "frontend/pnpm-lock.yaml", "--format", "json", "--quiet", "--scanners", "vuln"
+      ]
+    }
+  ],
+  "prove": [
+    {
+      "tests": ["frontend/tests/**/*.test.{ts,tsx}"],
+      "cwd": "frontend",
+      "command": [
+        "pnpm", "exec", "vitest", "run", "{test}", "-t", "{titlePattern}", "--reporter=default", "--reporter=junit",
+        "--outputFile.junit={report}"
+      ]
+    },
+    {
+      "tests": ["frontend/e2e/**/*.spec.ts"],
+      "cwd": "frontend",
+      "env": { "PLAYWRIGHT_JUNIT_OUTPUT_FILE": "{report}" },
+      "command": [
+        "pnpm", "exec", "playwright", "test", "{testPattern}", "-g", "{titlePattern}", "--project=chromium-desktop",
+        "--repeat-each={times}", "--retries=0", "--reporter=line,junit"
+      ]
+    }
+  ]
+}

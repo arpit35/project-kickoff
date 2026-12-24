@@ -1,0 +1,30 @@
+{
+  "asOf": null,
+  "method": "",
+  "levels": [
+    {
+      "id": "full",
+      "name": "Yes",
+      "meaning": "Shipped, and does what the definition asks"
+    },
+    {
+      "id": "partial",
+      "name": "Partly",
+      "meaning": "Does part of it, or only on some plans or platforms; the note says which part"
+    },
+    {
+      "id": "none",
+      "name": "No",
+      "meaning": "Looked for where it would be documented, and not there"
+    },
+    {
+      "id": "unknown",
+      "name": "Not known",
+      "meaning": "No reliable source found; never a guess"
+    }
+  ],
+  "groups": [],
+  "capabilities": [],
+  "competitors": [],
+  "ours": {}
+}

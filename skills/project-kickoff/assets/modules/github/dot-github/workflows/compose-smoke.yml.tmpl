@@ -1,0 +1,65 @@
+# Starts the local stack from nothing, as a new developer would: prepare it (write .env), start the services, start each
+# app that exists, and ask it whether it is ready. The rules for the files are among the quick checks in security.yml.
+name: Local stack
+
+on:
+  workflow_call:
+    inputs:
+      settings:
+        description: The settings, as JSON (`stack` names the preparation, the profiles, the apps and the limits)
+        type: string
+        required: true
+
+permissions: {}
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  # renovate: datasource=github-releases depName=docker/compose
+  COMPOSE_VERSION: v5.6.0
+  # A container that cannot start gives up after three tries here, instead of starting for ever (compose.yaml).
+  STACK_RESTART: on-failure:3
+
+jobs:
+  compose-smoke:
+    name: Starts and is healthy
+    runs-on: ${{ fromJSON(inputs.settings).runner }}
+    timeout-minutes: ${{ fromJSON(inputs.settings).stack.timeoutMinutes }}
+    permissions:
+      contents: read
+    env:
+      COMPOSE_PROFILES: ${{ join(fromJSON(inputs.settings).stack.profiles, ',') }}
+      WAIT_SECONDS: ${{ fromJSON(inputs.settings).stack.waitSeconds }}
+      APPS: ${{ toJSON(fromJSON(inputs.settings).stack.apps) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: ${{ fromJSON(inputs.settings).node }}
+      - uses: docker/setup-compose-action@54042514f505b273907334ae2b9cdbb9a0213c1a # v2.4.0
+        with:
+          version: ${{ env.COMPOSE_VERSION }}
+      - name: Prepare
+        env:
+          COMMANDS: ${{ toJSON(fromJSON(inputs.settings).stack.prepare) }}
+        run: bash "$GITHUB_WORKSPACE/.github/scripts/run-commands.sh" each
+      - name: Start the services
+        run: docker compose up --detach --wait --wait-timeout "$WAIT_SECONDS"
+      - name: Start each app and ask it whether it is ready
+        run: |
+          list="$(jq -r '.[] | [.service, .url] | @tsv' <<< "$APPS")"
+          while IFS=$'\t' read -r service url; do
+            [ -n "$service" ] || continue
+            docker compose up --build --detach --wait --wait-timeout "$WAIT_SECONDS" "$service" < /dev/null
+            curl -fsS --max-time 10 -o /dev/null -w "$service: %{http_code} from $url\n" "$url"
+          done <<< "$list"
+      - name: What is running
+        if: always()
+        run: docker compose --profile '*' ps --all
+      - name: The logs of a failure
+        if: failure()
+        run: docker compose --profile '*' logs --tail 200

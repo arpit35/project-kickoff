@@ -1,0 +1,52 @@
+# research/
+
+Everything that is not the product itself: why it should be built, and what was found out about it. Code never imports from here.
+
+| Path | What it is | Who writes it |
+| --- | --- | --- |
+| `00-vision-brief.md` | What the owner wants, in numbered points. Everything is judged against it | Coordinator, with the owner |
+| `PROGRESS.md` | The ledger: every step, its state and its agent. Read it first | Coordinator |
+| `kickoff.json` | The answers the project was set up with | Coordinator |
+| `research_notes/` | One note per research question, one dossier per competitor, each fact with its source | Researchers |
+| `reports/` | The picture in one piece: the landscape, the gaps and the recommendations | Synthesis agent, critic |
+| `plan/` | The same findings as JSON, with the scripts that check them and keep the ledger | Synthesis agent, critic |
+
+Ids (`R1`, `G01`) are never reused or renumbered: notes, commits and reports refer to them.
+
+## A new round of research
+
+When a competitor moves, a price or a law changes, or a decision lacks facts. The coordinator writes a row in the
+table of `research_notes/README.md`, its size and a section with the questions, and a ledger row, the next free `R`.
+It starts `market-researcher` with "You are R12. Work on your row in research/research_notes/README.md", for several
+rows no more at once than `maxAgents`. If the answer changes the picture, a new agent of the same kind brings
+`reports/` and the three JSON files up to date (row `G`; `reports/README.md` describes them), and **`research-critic`,
+always another agent**, tries to refute what is new. `node research/plan/check-research.mjs` must pass. What it
+changes in the plan goes in as a decision or a feature, after the owner's yes when the direction changes.
+
+## Opening an ended idea again
+
+When the first `GATE` in `PROGRESS.md` says that the idea was not built, begin with
+`reports/gaps-and-recommendations.md`: below its title stands what was decided and what would change it. Has that
+happened? Prices, limits, terms, laws and which products still exist are out of date by now, so have those the
+decision rests on read again, as a new round (above). Then add a new gate below the old one, whose answer stays:
+`node research/plan/ledger.mjs row GATE --after GATE --step "Direction, second round" --depends "<the new rows>"`, and set
+any row after it back to `pending`. When the owner says "go on" there, the skill `project-kickoff`, started in
+this folder, continues with the decisions (K4).
+
+## The plan and its delivery
+
+| Path | What it is | Who writes it |
+| --- | --- | --- |
+| `plan/` | Also the features, decisions, slices and milestones as JSON, and the readable pages made from them | Coordinator, plan agents |
+| `plan/delivery-process.md` | How the plan becomes a product | Coordinator |
+| `reports/plan/` | What each planning agent handed over: choices, doubts, needs from other areas | Plan agents |
+| `delivery/` | Briefs, reports, milestone records, logs and the delivery tools | See `delivery/README.md` |
+| `spikes/` | Small experiments that settle a doubt before the plan rests on it | Implementers |
+<!-- only: whole -->
+| `artifact/` | The review page on which the owner reads the plan and the progress. What `build-data.mjs` builds from the records, `artifact/dist/`, is not in git | One agent, on request |
+| `artifact-requirements.md` | What that page has to show | Coordinator |
+<!-- /only -->
+
+- JSON is the source, Markdown beside it is made from it. After a change in `plan/` run `node research/plan/build-roadmap.mjs --strict`.
+- The ids of the plan (`AAA-01`, `D01`, `S-001`, `M0`) are never reused or renumbered either.
+- Some files exist only once their phase of the kickoff has run.

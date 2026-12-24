@@ -1,0 +1,34 @@
+{
+  "module": "github",
+  "about": "What verify.mjs checks of CI itself: its scripts, and that nothing it runs can change under us.",
+  "scan": { "semgrepRules": ["p/github-actions", "p/javascript"], "files": [".github/workflows/**", ".github/scripts/*.sh", "**/*.mjs"] },
+  "steps": [
+    {
+      "id": "ci-scripts", "kind": "custom", "modes": ["own", "check", "full"], "onlyIf": [".github/scripts"],
+      "inputs": [".github/**", "research/delivery/steps/*.ci.json"],
+      "command": ["node", "--test", ".github/scripts/*.test.mjs"]
+    },
+    {
+      "id": "ci-pins", "kind": "static", "proves": false, "onlyIf": [".github/scripts/actions-pinned.mjs"],
+      "inputs": [".github/**"],
+      "command": ["node", ".github/scripts/actions-pinned.mjs"]
+    },
+    {
+      "id": "image-pins", "kind": "static", "proves": false, "onlyIf": [".github/scripts/images-pinned.mjs"],
+      "inputs": [".github/**", "**/*compose*.{yml,yaml}", "**/*Dockerfile*"],
+      "command": ["node", ".github/scripts/images-pinned.mjs"]
+    },
+    {
+      "id": "ci-permissions", "kind": "static", "proves": false,
+      "onlyIf": [".github/scripts/workflow-permissions.mjs"],
+      "inputs": [".github/workflows/**"],
+      "command": ["node", ".github/scripts/workflow-permissions.mjs"]
+    },
+    {
+      "id": "accepted-risks", "kind": "static", "proves": false,
+      "onlyIf": [".github/scripts/scanner-exceptions.mjs"],
+      "inputs": [".github/scanners/**", ".github/ci.config.json"],
+      "command": ["node", ".github/scripts/scanner-exceptions.mjs"]
+    }
+  ]
+}

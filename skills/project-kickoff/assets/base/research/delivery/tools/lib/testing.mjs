@@ -1,0 +1,105 @@
+// For the tests of these tools only: a small git repository of its own in the system's temporary folder, with a copy of
+// the tools and a stand-in for every program, so that no test touches the real repository or starts a real suite.
+import { execFileSync, spawn } from 'node:child_process'
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { dirname, join } from 'node:path'
+import { fileURLToPath } from 'node:url'
+
+const TOOLS = fileURLToPath(new URL('..', import.meta.url))
+
+/** The stand-in: notes how it was called, then does what `.fake/<name>.json` says. What it leaves behind ends by itself, also when its test was killed. */
+const FAKE = `import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { spawn } from 'node:child_process'
+const at = (name) => new URL('.fake/' + name, import.meta.url)
+const [name, ...args] = process.argv.slice(2)
+mkdirSync(at(''), { recursive: true })
+const calls = existsSync(at('calls')) ? readFileSync(at('calls'), 'utf8').split('\\n').filter((l) => l.startsWith('{"name":"' + name + '"')).length : 0
+appendFileSync(at('calls'), JSON.stringify({ name, args, cwd: process.cwd(), port: process.env.WEB_PORT, compose: process.env.COMPOSE_PROJECT_NAME }) + '\\n')
+const does = existsSync(at(name + '.json')) ? JSON.parse(readFileSync(at(name + '.json'), 'utf8')) : {}
+if (does.write) writeFileSync(new URL(does.write, import.meta.url), String(Math.random()))
+if (does.stays) spawn(process.execPath, ['-e', 'setTimeout(() => {}, 600000)'], { stdio: 'inherit', detached: true })
+if (does.child) { const c = spawn(process.execPath, ['-e', 'setTimeout(() => {}, 600000)'], { stdio: 'ignore', detached: true }); writeFileSync(at('child'), String(c.pid)) }
+const report = args.find((a) => a.startsWith('--report='))?.slice(9)
+const bad = (does.fail ?? []).filter((f) => args.some((a) => a.replaceAll('\\\\', '').endsWith(f)) || does.always)
+if (report) writeFileSync(report, does.cases ? '<testsuites><testsuite name="s">' + does.cases + '</testsuite></testsuites>' : '<testsuites><testsuite name="s">' + bad.map((f) => '<testcase classname="' + f + '" name="it works"><failure message="boom in ' + f + '"/></testcase>').join('') + (does.none ? '<testcase classname="ok" name="other"><skipped/></testcase>' : '<testcase classname="ok" name="fine"/>') + '</testsuite></testsuites>')
+if (does.say) console.log(does.say)
+const code = does.codes ? (does.codes[calls] ?? 0) : bad.length || does.red ? 1 : 0
+while (does.hold && !existsSync(at('go'))) await new Promise((r) => setTimeout(r, 20))
+process.exitCode = code
+if (does.stays) process.exit()
+`
+
+/** A repository with the tools, the given files and configuration, all in one commit. */
+export function makeRepo({ files = {}, config, tools = TOOLS } = {}) {
+  const root = realpathSync.native(mkdtempSync(join(tmpdir(), 'delivery-tools-')))
+  const git = (...args) => execFileSync('git', args, { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim()
+  const write = (path, text) => {
+    mkdirSync(dirname(join(root, path)), { recursive: true })
+    writeFileSync(join(root, path), typeof text === 'string' ? text : `${JSON.stringify(text, null, 2)}\n`)
+  }
+  cpSync(tools, join(root, 'research/delivery/tools'), { recursive: true, filter: (p) => !/\.(?:test\.mjs|md)$/.test(p) })
+  write('.gitignore', '.fake/\n.claude/worktrees/\nresearch/delivery/logs/\n')
+  write('fake.mjs', FAKE)
+  write('research/delivery/delivery.config.json', config)
+  for (const [path, text] of Object.entries(files)) write(path, text)
+  git('init', '-q', '-b', 'main')
+  for (const [key, value] of [['user.name', 'Test'], ['user.email', 'test@example.com'], ['core.autocrlf', 'false'], ['commit.gpgsign', 'false']])
+    git('config', key, value)
+  const commit = (message = 'change') => {
+    git('add', '-A')
+    git('commit', '-q', '--allow-empty', '-m', message)
+    return git('rev-parse', 'HEAD')
+  }
+  commit('start')
+
+  const env = { ...process.env, DELIVERY_LOCK_TOKEN: '', DELIVERY_STATE_DIR: '' }
+  /** Starts a tool; gives the child and a promise of `{ code, out, err, lines }`. */
+  const startTool = (tool, args, { cwd = root, more = {} } = {}) => {
+    const script = join(cwd, 'research/delivery/tools', `${tool}.mjs`)
+    const child = spawn(process.execPath, [script, ...args], { cwd, env: { ...env, ...more }, windowsHide: true })
+    let out = ''
+    let err = ''
+    child.stdout.on('data', (d) => (out += d))
+    child.stderr.on('data', (d) => (err += d))
+    const done = new Promise((resolve) =>
+      child.on('close', (code) => {
+        const lines = out.split('\n').filter((l) => l.startsWith('{')).flatMap((l) => {
+          try {
+            return [JSON.parse(l)]
+          } catch {
+            return [] // the first line of a value printed over several lines
+          }
+        })
+        resolve({ code, out, err, lines, last: lines.at(-1) })
+      }),
+    )
+    return { child, done }
+  }
+  return {
+    root, git, write, commit, startTool,
+    run: (tool, args, options) => startTool(tool, args, options).done,
+    read: (path) => readFileSync(join(root, path), 'utf8'),
+    has: (path) => existsSync(join(root, path)),
+    fake: (name, does) => write(`.fake/${name}.json`, does),
+    /** What the stand-ins were asked since the last look: `[{ name, args }]`. */
+    calls: ({ from = root } = {}) => {
+      const file = join(from, '.fake/calls')
+      const found = existsSync(file) ? readFileSync(file, 'utf8').trim().split('\n').filter(Boolean).map((l) => JSON.parse(l)) : []
+      rmSync(file, { force: true })
+      return found
+    },
+    remove: () => rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }),
+  }
+}
+
+/** Waits until `check` gives something true. The limit is there for a real hang only, never for a busy computer. */
+export async function until(check, what = 'it', limitMs = 300_000) {
+  const end = Date.now() + limitMs
+  for (;;) {
+    const value = await check()
+    if (value) return value
+    if (Date.now() > end) throw new Error(`waited too long for ${what}`)
+    await new Promise((r) => setTimeout(r, 50))
+  }
+}

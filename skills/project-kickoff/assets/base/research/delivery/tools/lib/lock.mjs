@@ -1,0 +1,190 @@
+// The machine lock: one heavy command at a time, across every agent and worktree of this repository. Two test
+// suites on one computer make each other's tests fail for no reason of their own.
+//
+// The lock is a folder in git's common directory, which all worktrees share; making a folder is atomic, so
+// whoever makes it holds the lock. A holder that died is noticed and its lock taken over; nobody removes it by hand.
+// Waiting commands are served in the order they asked.
+import { randomUUID } from 'node:crypto'
+import { mkdirSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { hostname } from 'node:os'
+import { join } from 'node:path'
+import { setTimeout as pause } from 'node:timers/promises'
+
+import { bootedAt, endOrphans, readJson, stateDir, writeJson } from './processes.mjs'
+import { ROOT } from './repo.mjs'
+import { alive, shownCommand } from './spawn.mjs'
+
+/** Given to every command under the lock, so that a tool inside it does not wait for its own holder. */
+export const TOKEN_ENV = 'DELIVERY_LOCK_TOKEN'
+/** How often a holder shows that it lives: often enough to be seen many times before it would count as gone. */
+const beatMs = (timing) => Math.min(5_000, timing.goneAfterSeconds * 100)
+/** A lock folder without a record is a holder that died while taking it. */
+const EMPTY_MS = 30_000
+
+const paths = (cwd) => {
+  const dir = stateDir(cwd)
+  return { dir, lock: join(dir, 'machine.lock'), queue: join(dir, 'queue'), guard: join(dir, 'takeover') }
+}
+const ownerFile = (lock) => join(lock, 'owner.json')
+const ageOf = (path) => {
+  try {
+    return Date.now() - statSync(path).mtimeMs
+  } catch {
+    return null
+  }
+}
+
+/** Who holds the lock, or null. */
+export const lockOwner = (cwd = ROOT) => readJson(ownerFile(paths(cwd).lock))
+
+export const describeOwner = (owner) =>
+  owner ? `${owner.label} (process ${owner.pid}, in ${owner.tree}, since ${owner.since})` : 'a run that is starting'
+
+/** The commands that wait for the lock, the one that asked first at the top. The entries of dead ones are deleted. */
+export function waitingRuns(cwd = ROOT) {
+  const { queue } = paths(cwd)
+  let names = []
+  try {
+    names = readdirSync(queue).filter((name) => name.endsWith('.json'))
+  } catch {
+    return []
+  }
+  const isGone = (w) => w.host === hostname() && (w.since < bootedAt() || !alive(w.pid))
+  const waiting = names.map((name) => ({ file: join(queue, name), ...readJson(join(queue, name)) })).filter((w) => w.id)
+  for (const w of waiting.filter(isGone)) rmSync(w.file, { force: true })
+  return waiting.filter((w) => !isGone(w)).sort((a, b) => a.since - b.since || (a.id < b.id ? -1 : 1))
+}
+
+/**
+ * Tells when somebody shows no sign of life any more: the same `beat` for `goneAfterSeconds` of looks. Counted in looks,
+ * not by the clock: after a computer slept, the other's record is old, but whoever looks slept too.
+ */
+function watchBeat(timing) {
+  let seen = null
+  let still = 0
+  return (who, beat) => {
+    const now = who ? `${who}:${beat}` : null
+    still = now !== null && now === seen ? still + 1 : 0
+    seen = now
+    return still * timing.lookSeconds >= timing.goneAfterSeconds
+  }
+}
+
+function tryTake(lock, record) {
+  try {
+    mkdirSync(lock)
+  } catch (e) {
+    if (e.code === 'EEXIST') return false
+    throw e
+  }
+  writeJson(ownerFile(lock), record)
+  return true
+}
+
+/** Whether the lock's holder is gone: its process, or a folder nobody signed. */
+function holderGone(lock) {
+  const owner = readJson(ownerFile(lock))
+  if (owner) return owner.host === hostname() && !alive(owner.pid)
+  const age = ageOf(lock)
+  return age !== null && age > EMPTY_MS
+}
+
+/** Removes a dead holder's lock. One process at a time, or the second would remove the first one's new lock. */
+function clearDead(cwd, isDead) {
+  const { lock, guard } = paths(cwd)
+  try {
+    mkdirSync(guard)
+  } catch {
+    if ((ageOf(guard) ?? 0) > EMPTY_MS) rmSync(guard, { recursive: true, force: true })
+    return
+  }
+  try {
+    if (isDead()) rmSync(lock, { recursive: true, force: true })
+  } finally {
+    rmSync(guard, { recursive: true, force: true })
+  }
+}
+
+/**
+ * Waits for the lock and takes it. Returns `{ token, waitedS, ended, release }`; `ended` are runs of dead owners it
+ * ended first. Inside a command that already runs under the lock it returns at once and releases nothing.
+ * `timing` is `verify.lock` of the configuration.
+ */
+export async function takeLock({ label, slice = null, cwd = ROOT, onWait = () => {}, timing }) {
+  const lookMs = timing.lookSeconds * 1000
+  const { dir, lock, queue } = paths(cwd)
+  const held = lockOwner(cwd)
+  if (held && process.env[TOKEN_ENV] === held.token)
+    return { token: held.token, waitedS: 0, ended: [], release: () => {} }
+  mkdirSync(queue, { recursive: true })
+  const asked = Date.now()
+  const id = randomUUID()
+  const place = join(queue, `${id}.json`)
+  let shown = 0
+  const showLife = () => {
+    if (Date.now() - shown < beatMs(timing)) return
+    shown = Date.now()
+    writeJson(place, { id, pid: process.pid, host: hostname(), since: asked, beat: shown, label: shownCommand(label), slice, tree: ROOT })
+  }
+  const token = randomUUID()
+  const record = { token, pid: process.pid, host: hostname(), label: shownCommand(label), slice, tree: ROOT }
+  const leaveQueue = () => rmSync(place, { force: true })
+  process.once('exit', leaveQueue)
+  let told = 0
+  const isFrozen = watchBeat(timing)
+  const isLost = watchBeat(timing)
+  try {
+    for (;;) {
+      showLife()
+      const first = waitingRuns(cwd)[0]
+      if (first && first.id !== id) {
+        // Its number may belong to another program by now, and then it would stand first for ever.
+        if (isLost(first.id, first.beat)) rmSync(first.file, { force: true })
+      } else {
+        const mine = { ...record, since: new Date().toISOString(), beat: 0 }
+        if (tryTake(lock, mine)) break
+        const owner = lockOwner(cwd)
+        // A holder that shows no sign of life is gone, even if its process id is in use again.
+        const frozen = isFrozen(owner?.token, owner?.beat)
+        if (frozen || holderGone(lock)) {
+          clearDead(cwd, () => holderGone(lock) || (frozen && lockOwner(cwd)?.token === owner?.token))
+          continue
+        }
+      }
+      if (Date.now() - told >= 300_000) {
+        onWait(lockOwner(cwd))
+        told = Date.now()
+      }
+      await pause(lookMs)
+    }
+  } finally {
+    leaveQueue()
+    process.removeListener('exit', leaveQueue)
+  }
+  const isMine = () => lockOwner(cwd)?.token === token
+  let beat = 0
+  const heart = setInterval(() => {
+    const owner = lockOwner(cwd)
+    if (owner?.token !== token) return
+    try {
+      writeJson(ownerFile(lock), { ...owner, beat: ++beat })
+    } catch {
+      // The next beat writes it.
+    }
+  }, beatMs(timing))
+  heart.unref()
+  let released = false
+  const release = () => {
+    if (released) return
+    released = true
+    clearInterval(heart)
+    process.removeListener('exit', release)
+    if (isMine()) rmSync(lock, { recursive: true, force: true })
+  }
+  process.once('exit', release)
+  writeFileSync(join(dir, 'README'), 'State of research/delivery/tools: the machine lock, its queue, notes of runs and lanes.\n')
+  return { token, waitedS: Math.round((Date.now() - asked) / 1000), ended: endOrphans(cwd), release }
+}
+
+/** The environment of a command that runs under the lock. */
+export const lockEnv = (token, env = process.env) => ({ ...env, [TOKEN_ENV]: token })

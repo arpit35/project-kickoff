@@ -1,0 +1,29 @@
+{
+  "milestone": "MN",
+  "commit": "[[FILL: the commit you tested, from git rev-parse HEAD]]",
+  "testedAt": "[[FILL: YYYY-MM-DD]]",
+  "verdict": "[[FILL: go or no-go]]",
+  "report": "research/delivery/milestones/MN/report.md",
+  "evidenceIndex": "research/delivery/milestones/MN/evidence.md",
+  "defects": "research/delivery/milestones/MN/defects.json",
+  "runOfRecord": {
+    "log": "research/delivery/logs/MN/",
+    "ok": "[[FILL: true or false without quotes, from the last line of verify.mjs]]",
+    "final": "[[FILL: true or false, from the same line]]",
+    "complete": "[[FILL: true or false, from the same line]]"
+  },
+  "items": [
+    {
+      "id": 1,
+      "item": "[[FILL: the gate item, word for word; one entry for each item of the brief]]",
+      "result": "[[FILL: pass, fail or n/a]]",
+      "evidence": "[[FILL: path or link]]",
+      "note": "[[FILL: the reason when the result is fail or n/a, else empty]]"
+    }
+  ],
+  "waiting": ["[[FILL: each cell that cannot run here, and what it waits for; an empty list when there is none]]"],
+  "ownerSignOff": {
+    "required": "[[FILL: true in the last milestone of a release, else false]]",
+    "signedAt": null
+  }
+}

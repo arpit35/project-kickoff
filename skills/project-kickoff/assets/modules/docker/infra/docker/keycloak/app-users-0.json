@@ -1,0 +1,15 @@
+{
+  "realm": "app",
+  "users": [
+    {
+      "username": "dev@example.test",
+      "email": "dev@example.test",
+      "emailVerified": true,
+      "enabled": true,
+      "firstName": "Dev",
+      "lastName": "Example",
+      "credentials": [{ "type": "password", "value": "${SEED_USER_PASSWORD}", "temporary": false }],
+      "realmRoles": ["default-roles-app"]
+    }
+  ]
+}

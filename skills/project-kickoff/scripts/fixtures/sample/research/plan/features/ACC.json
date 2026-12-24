@@ -1,0 +1,49 @@
+{
+  "area": "ACC",
+  "changeLog": [
+    {
+      "date": "2026-01-15",
+      "id": "ACC-01",
+      "change": "First version of the area.",
+      "why": "Planning (K5)."
+    }
+  ],
+  "features": [
+    {
+      "id": "ACC-01",
+      "title": "Sign in with an email link",
+      "oneLiner": "No password: a link in your inbox signs you in.",
+      "origin": "owner",
+      "priority": "must",
+      "release": "MVP",
+      "dependsOn": [],
+      "what": "The sign-in page takes an email address and sends a link that is valid for 15 minutes. Using it starts a session; a first sign-in creates the person and their team.",
+      "why": "Every other feature needs to know who is asking.",
+      "simple": "Type your email, click the link we send you, and you are in.",
+      "example": "Mira types her address, opens the link on her phone and lands on the empty board of her new team.",
+      "behaviour": [
+        "The answer is the same for a known and an unknown address.",
+        "A link works once.",
+        "Signing out ends the session on the server."
+      ],
+      "states": [
+        "Sent: check your inbox, with a way to send it again after 60 seconds.",
+        "Error: an expired or used link offers a new one."
+      ],
+      "acceptance": [
+        "Given a new address, when the person uses the link, then they are signed in and own a new, empty team.",
+        "Given a link that was used once, when it is used again, then no session starts and the page offers a new link.",
+        "Given a signed-in person, when they sign out, then a request with the old session gets a 401."
+      ],
+      "observability": "Span account.sign_in with the result and never the address; counter sign_ins_total by result.",
+      "security": "Tokens are random, stored hashed, used once; five requests per address and hour; the session cookie is HttpOnly, Secure and SameSite=Lax.",
+      "risks": [],
+      "openQuestions": [],
+      "visionRefs": [
+        "§3.1"
+      ],
+      "researchRefs": [],
+      "gapRefs": []
+    }
+  ]
+}

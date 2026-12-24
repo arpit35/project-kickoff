@@ -1,0 +1,21 @@
+# Packages
+node_modules/
+.pnpm-store/
+
+# Build output
+dist/
+*.tsbuildinfo
+
+# Tests and caches
+coverage/
+test-results/
+playwright-report/
+blob-report/
+.eslintcache
+
+# Logs of the package manager
+npm-debug.log*
+pnpm-debug.log*
+
+# The scripts of the design skill
+__pycache__/

@@ -1,0 +1,37 @@
+// Where telemetry goes: the local stack. This is the one file that production replaces, with the addresses of its own
+// store (Grafana Cloud or any other that takes OTLP) and the credentials from its secret store. Only Alloy holds those;
+// no app ever does. Keep the names of the components, because pipeline.alloy and browser.alloy send to them.
+
+otelcol.exporter.otlp "traces" {
+	client {
+		endpoint = "tempo:4317"
+
+		tls {
+			insecure = true
+		}
+	}
+}
+
+otelcol.exporter.otlphttp "logs" {
+	client {
+		endpoint = "http://loki:3100/otlp"
+	}
+}
+
+otelcol.exporter.prometheus "store" {
+	include_scope_info = false
+	forward_to         = [prometheus.remote_write.metrics.receiver]
+}
+
+prometheus.remote_write "metrics" {
+	endpoint {
+		url            = "http://prometheus:9090/api/v1/write"
+		send_exemplars = true
+	}
+}
+
+loki.write "browser" {
+	endpoint {
+		url = "http://loki:3100/loki/api/v1/push"
+	}
+}

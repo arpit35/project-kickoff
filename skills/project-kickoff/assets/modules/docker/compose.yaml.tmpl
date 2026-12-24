@@ -1,0 +1,284 @@
+# The local stack of {{PROJECT_NAME}}: what production runs on, on one machine. README.md says what each service is for.
+#
+#   node infra/docker/init-env.mjs                    writes .env with random secrets (once)
+#   docker compose --profile core up -d --wait        starts the services and waits until they are healthy
+#   docker compose --profile '*' down                 stops everything and keeps the data
+#
+# Profiles: `core` is the database, the cache, the object storage and the mail catcher; `auth` is sign-in; `app` is our
+# own images, with what they need. `observability` is in infra/observability/compose.yaml.
+#
+# Rules, which infra/docker/compose-lint.mjs holds every service to:
+# - A port is published on 127.0.0.1 only and moves with its *_HOST_PORT variable. With another COMPOSE_PROJECT_NAME
+#   and other ports a second stack runs beside this one, for example in a git worktree.
+# - A service has a memory limit, and the same limit for memory and swap together, so it never swaps.
+# - A secret comes from .env. Without it nothing starts. Everything else has a default here, and .env can change it.
+# - A pulled image has a tag for people and a digest for the machine.
+name: ${COMPOSE_PROJECT_NAME:-{{PROJECT_SLUG}}}
+
+# The observability module: take the comment signs off these two lines when infra/observability/ exists.
+# include:
+#   - path: infra/observability/compose.yaml
+
+x-service: &service
+  # CI sets on-failure:3, so that a container that cannot start gives up instead of starting for ever.
+  restart: ${STACK_RESTART:-unless-stopped}
+  # A small first process that passes signals on and clears up after health checks.
+  init: true
+  # This log driver keeps a bounded number of files. Docker's default one grows until the disk is full.
+  logging: { driver: local }
+
+# Our own images need no rights at all: an ordinary user, a high port, nothing to write but /tmp.
+x-app: &app
+  <<: *service
+  profiles: [app]
+  read_only: true
+  tmpfs: [/tmp]
+  cap_drop: [ALL]
+  security_opt: ['no-new-privileges:true']
+
+x-backend: &backend
+  <<: *app
+  build:
+    context: .
+    dockerfile: infra/docker/api.Dockerfile
+  environment: &backend-env
+    DATABASE_URL: postgresql://app:${APP_DB_PASSWORD:?run node infra/docker/init-env.mjs}@postgres:5432/app
+    VALKEY_URL: redis://:${VALKEY_PASSWORD:?run node infra/docker/init-env.mjs}@valkey:6379/0
+    STORAGE_ENDPOINT: http://storage:8333
+    # The address in signed links. The browser uses it, so it is the one outside of Docker.
+    STORAGE_PUBLIC_URL: http://localhost:${STORAGE_HOST_PORT:-8333}
+    STORAGE_REGION: ${STORAGE_REGION:-us-east-1}
+    STORAGE_BUCKET: ${STORAGE_BUCKET:-app}
+    STORAGE_ACCESS_KEY_ID: ${STORAGE_ACCESS_KEY_ID:?run node infra/docker/init-env.mjs}
+    STORAGE_SECRET_ACCESS_KEY: ${STORAGE_SECRET_ACCESS_KEY:?run node infra/docker/init-env.mjs}
+    SMTP_HOST: ${SMTP_HOST:-mail}
+    SMTP_PORT: ${SMTP_PORT:-1025}
+    # The issuer is the address the browser knows, and the keys are fetched inside Docker's network.
+    OIDC_ISSUER: http://localhost:${KEYCLOAK_HOST_PORT:-8180}/realms/app
+    OIDC_JWKS_URL: http://keycloak:8080/realms/app/protocol/openid-connect/certs
+    OIDC_AUDIENCE: api
+    WEB_ORIGIN: http://localhost:${WEB_HOST_PORT:-8080}
+    # OpenTelemetry's own names. Off by default, because without the observability profile nobody listens.
+    OTEL_SDK_DISABLED: ${OTEL_SDK_DISABLED:-true}
+    OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_EXPORTER_OTLP_ENDPOINT:-http://alloy:4317}
+    OTEL_RESOURCE_ATTRIBUTES: deployment.environment.name=local
+    # The current names of the HTTP measurements, which the dashboard and the alert use.
+    OTEL_SEMCONV_STABILITY_OPT_IN: http
+
+services:
+  # The system of record. infra/docker/postgres/ makes the databases and roles on the first start of an empty volume.
+  postgres:
+    <<: *service
+    image: ${POSTGRES_IMAGE:-postgres:18.6@sha256:e3d24f6906d0760bf4da0dae872415391ededefad23fd471c47dc53b0ddf3c42}
+    profiles: [core, auth, app]
+    mem_limit: ${POSTGRES_MEMORY:-1g}
+    memswap_limit: ${POSTGRES_MEMORY:-1g}
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?run node infra/docker/init-env.mjs}
+      MIGRATOR_DB_PASSWORD: ${MIGRATOR_DB_PASSWORD:?run node infra/docker/init-env.mjs}
+      APP_DB_PASSWORD: ${APP_DB_PASSWORD:?run node infra/docker/init-env.mjs}
+      KEYCLOAK_DB_PASSWORD: ${KEYCLOAK_DB_PASSWORD:?run node infra/docker/init-env.mjs}
+    ports:
+      - 127.0.0.1:${POSTGRES_HOST_PORT:-5432}:5432
+    volumes:
+      # From version 18 on the image keeps each major in a folder of its own below this one.
+      - postgres-data:/var/lib/postgresql
+      - ./infra/docker/postgres:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      # Over the network and not the socket: during the first start a temporary server listens on the socket alone.
+      test: [CMD, pg_isready, -h, 127.0.0.1, -U, postgres]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+      start_period: 120s
+      start_interval: 1s
+
+  # Cache, queue and limits. It speaks the Redis protocol. A full one refuses writes instead of forgetting a job.
+  valkey:
+    <<: *service
+    image: ${VALKEY_IMAGE:-valkey/valkey:9.1.2-alpine@sha256:48332870af354a799964c0012ae1194a0bf2bf894eb508f945810596dc2d8d11}
+    profiles: [core, app]
+    mem_limit: ${VALKEY_MEMORY:-512m}
+    memswap_limit: ${VALKEY_MEMORY:-512m}
+    # The data gets half of the limit: a rewrite of the file needs room beside it.
+    # The image's own start script gives up root before the server runs.
+    entrypoint: [/bin/sh, -c]
+    command:
+      - >-
+        exec docker-entrypoint.sh valkey-server --requirepass "$$REDISCLI_AUTH" --appendonly yes
+        --maxmemory ${VALKEY_MAX_DATA:-256mb} --maxmemory-policy noeviction
+    environment:
+      # valkey-cli reads its password from this name too, so the health check needs none on its command line.
+      REDISCLI_AUTH: ${VALKEY_PASSWORD:?run node infra/docker/init-env.mjs}
+    ports:
+      - 127.0.0.1:${VALKEY_HOST_PORT:-6379}:6379
+    volumes:
+      - valkey-data:/data
+    healthcheck:
+      test: [CMD-SHELL, valkey-cli ping | grep -q PONG]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+      start_period: 60s
+      start_interval: 1s
+
+  # Stands in for the object storage of production, over the same S3 protocol. Only for local use and tests.
+  storage:
+    <<: *service
+    image: ${STORAGE_IMAGE:-chrislusf/seaweedfs:4.57@sha256:ac75168c58bd25cb9a01ae7e41647373c53a20894ed5696f3aa2d17f12a29e6f}
+    profiles: [core, app]
+    command: [mini, -dir=/data, -admin.ui=false]
+    mem_limit: ${STORAGE_MEMORY:-1g}
+    memswap_limit: ${STORAGE_MEMORY:-1g}
+    environment:
+      # Its one user. Without a signature made with these two, nothing can be read.
+      AWS_ACCESS_KEY_ID: ${STORAGE_ACCESS_KEY_ID:?run node infra/docker/init-env.mjs}
+      AWS_SECRET_ACCESS_KEY: ${STORAGE_SECRET_ACCESS_KEY:?run node infra/docker/init-env.mjs}
+    ports:
+      - 127.0.0.1:${STORAGE_HOST_PORT:-8333}:8333
+    volumes:
+      - storage-data:/data
+    healthcheck:
+      test: [CMD, wget, -q, -O, /dev/null, 'http://127.0.0.1:8333/healthz']
+      interval: 5s
+      timeout: 3s
+      retries: 20
+      start_period: 120s
+      start_interval: 1s
+
+  # Catches every email. None leaves this machine; read them in the browser on MAIL_HOST_PORT.
+  mail:
+    <<: *service
+    image: ${MAIL_IMAGE:-axllent/mailpit:v1.31.6@sha256:23fe39e81bde596a918000b3135c0f85dc8bb4c9ea6be274b051143f3e300387}
+    profiles: [core, auth, app, observability]
+    mem_limit: ${MAIL_MEMORY:-256m}
+    memswap_limit: ${MAIL_MEMORY:-256m}
+    environment:
+      MP_DISABLE_VERSION_CHECK: 'true'
+      MP_MAX_MESSAGES: 500
+    ports:
+      - 127.0.0.1:${MAIL_HOST_PORT:-8025}:8025
+    healthcheck:
+      test: [CMD, /mailpit, readyz]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+      start_period: 60s
+      start_interval: 1s
+
+  # Sign-in over OpenID Connect. It reads infra/docker/keycloak/ on the first start only; a later change of those files
+  # needs a new database, or the same change by hand in its console.
+  keycloak:
+    <<: *service
+    image: ${KEYCLOAK_IMAGE:-quay.io/keycloak/keycloak:26.8.4@sha256:d6fa62cdbf02f731d58ecc23d26dc90d3696a7bd839d6452189ad19b454bb165}
+    profiles: [auth]
+    command: [start-dev, --import-realm]
+    mem_limit: ${KEYCLOAK_MEMORY:-1280m}
+    memswap_limit: ${KEYCLOAK_MEMORY:-1280m}
+    environment:
+      KC_BOOTSTRAP_ADMIN_USERNAME: admin
+      KC_BOOTSTRAP_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:?run node infra/docker/init-env.mjs}
+      KC_DB: postgres
+      KC_DB_URL: jdbc:postgresql://postgres:5432/keycloak
+      KC_DB_USERNAME: keycloak
+      KC_DB_PASSWORD: ${KEYCLOAK_DB_PASSWORD:?run node infra/docker/init-env.mjs}
+      # One issuer, however it is reached: the browser's address, while containers talk to it as keycloak:8080.
+      KC_HOSTNAME: http://localhost:${KEYCLOAK_HOST_PORT:-8180}
+      KC_HOSTNAME_BACKCHANNEL_DYNAMIC: 'true'
+      KC_HEALTH_ENABLED: 'true'
+      # Without a limit Java measures the machine and not the container.
+      JAVA_OPTS_KC_HEAP: -XX:InitialHeapSize=64m -XX:MaxHeapSize=${KEYCLOAK_HEAP:-512m}
+      # What the two files in infra/docker/keycloak/ leave open.
+      WEB_ORIGIN: http://localhost:${WEB_HOST_PORT:-8080}
+      WEB_DEV_ORIGIN: http://localhost:${DEV_PORT:-5173}
+      WEB_PREVIEW_ORIGIN: http://localhost:${PREVIEW_PORT:-4173}
+      SMTP_HOST: ${SMTP_HOST:-mail}
+      SMTP_PORT: ${SMTP_PORT:-1025}
+      SEED_USER_PASSWORD: ${SEED_USER_PASSWORD:?run node infra/docker/init-env.mjs}
+    ports:
+      - 127.0.0.1:${KEYCLOAK_HOST_PORT:-8180}:8080
+    volumes:
+      - ./infra/docker/keycloak:/opt/keycloak/data/import:ro
+    depends_on:
+      postgres: { condition: service_healthy }
+    healthcheck:
+      # The image has no program that speaks HTTP, so its shell asks. Port 9000 stays inside Docker's network.
+      test:
+        - CMD
+        - bash
+        - -c
+        - >-
+          exec 3<>/dev/tcp/127.0.0.1/9000 &&
+          printf 'GET /health/ready HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n' >&3 &&
+          grep -q '"status": "UP"' <&3
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      # The first start creates a whole database, which takes minutes on a slow disk.
+      start_period: 300s
+      start_interval: 2s
+
+  # Changes the database before the app starts, with the only role that may, and makes the storage bucket. It ends.
+  migrate:
+    <<: *backend
+    command: [/app/.venv/bin/migrate]
+    restart: 'no'
+    mem_limit: ${API_MEMORY:-512m}
+    memswap_limit: ${API_MEMORY:-512m}
+    environment:
+      <<: *backend-env
+      DATABASE_URL: postgresql://migrator:${MIGRATOR_DB_PASSWORD:?run node infra/docker/init-env.mjs}@postgres:5432/app
+    depends_on:
+      postgres: { condition: service_healthy }
+      storage: { condition: service_healthy }
+    healthcheck: { disable: true }
+
+  api:
+    <<: *backend
+    mem_limit: ${API_MEMORY:-512m}
+    memswap_limit: ${API_MEMORY:-512m}
+    ports:
+      - 127.0.0.1:${API_HOST_PORT:-8000}:8000
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+      valkey: { condition: service_healthy }
+    healthcheck:
+      # Ready, and not only alive: whoever waits for this service wants to call it.
+      test: [CMD, python, -c, "import urllib.request as r; r.urlopen('http://127.0.0.1:8000/readyz', timeout=2)"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+      start_period: 60s
+      start_interval: 1s
+
+  # The image that goes to production, with one thing added: /api leads to the API of this stack.
+  web:
+    <<: *app
+    build:
+      context: .
+      dockerfile: infra/docker/web.Dockerfile
+    mem_limit: ${WEB_MEMORY:-128m}
+    memswap_limit: ${WEB_MEMORY:-128m}
+    environment:
+      WEB_ENVIRONMENT: local
+      WEB_AUTH_URL: http://localhost:${KEYCLOAK_HOST_PORT:-8180}/realms/app
+      WEB_TELEMETRY_URL: ${WEB_TELEMETRY_URL:-}
+      WEB_CSP_CONNECT_SRC: "'self' http://localhost:${KEYCLOAK_HOST_PORT:-8180} http://localhost:${STORAGE_HOST_PORT:-8333} ${WEB_TELEMETRY_URL:-}"
+      # Empty: a browser that was once told "HTTPS only" for localhost refuses every other project on it.
+      WEB_HSTS: ''
+    ports:
+      - 127.0.0.1:${WEB_HOST_PORT:-8080}:8080
+    volumes:
+      - ./infra/docker/web/local-api.conf:/etc/nginx/server.d/local-api.conf:ro
+    healthcheck:
+      test: [CMD, wget, -q, -O, /dev/null, 'http://127.0.0.1:8080/healthz']
+      interval: 10s
+      timeout: 3s
+      retries: 5
+      start_period: 30s
+      start_interval: 1s
+
+volumes:
+  postgres-data:
+  valkey-data:
+  storage-data:

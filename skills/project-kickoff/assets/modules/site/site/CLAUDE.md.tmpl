@@ -1,0 +1,91 @@
+# site/CLAUDE.md
+
+Rules for the landing site of {{PROJECT_NAME}}. Read them together with the [root rules](../CLAUDE.md). They cover the public pages: home, pricing, about, legal, docs front, changelog. Never the app's own screens.
+
+## Design tools
+
+- **Use two, and only these:** the `motionsites-web-builder` skill in [`site/.claude/skills`](.claude/skills/README.md), and the 21st.dev MCP server for references and components.
+- **Never use `ui-ux-pro-max` here**, also when your session lists it. It is the app's skill. Two design skills give two answers, and the result is neither.
+- If your session does not list the site's skill, read `site/.claude/skills/motionsites-web-builder/SKILL.md` as a file.
+- When they disagree: the `CLAUDE.md` files, then the skill, then a reference.
+- A slice works on the site or on the app, never on both.
+
+What the skill says and what we do instead:
+
+| The skill | Here |
+|---|---|
+| Starts from a design in `examples/` or a video in `media/` | Both folders are left out: their licence does not allow redistributing them. The direction is in [`docs/design/site.md`](../docs/design/site.md), further references come from 21st.dev, pictures from the product |
+| Chooses palette and typefaces by mood | The product's tokens in `src/styles/tokens.css`, which is generated |
+| Loads libraries from a CDN and fonts from Google | Pinned packages from the approved list, fonts served from here |
+| Checks the result with `scripts/shoot.py` | The site's own browser run; look at every screenshot yourself |
+| Builds the hero and stops | The whole page |
+| Suggests faces, numbers, "available now" as decoration | Only what is true and has a source |
+
+From 21st.dev take structure and behaviour, never another company's look, words, logo or pictures.
+
+## A project of its own
+
+- Own manifest, lockfile, checks and deploy. Install and run everything inside `site/`.
+- **No import from the app or the backend, and none from there to here.** A visitor must not download the app, and an app release must not break the front door.
+- Shared values arrive in one direction, never typed in by hand: the design tokens through `scripts/sync-tokens.mjs`, which the site's first slice writes, and prices and limits through an export from the product.
+- `node site/scripts/check-boundaries.mjs` guards all this and is part of `check`. A file that has to read across, such as `sync-tokens.mjs`, is listed under `mayCross` in `site/boundaries.json`, with the reason in the slice's report. A new project in the repository is named there or in `plan.folders` of the delivery settings.
+
+## Stack
+
+[[FILL: framework, styles, content and package manager with their versions, for example "Astro 7 with static output, Tailwind CSS 4, TypeScript strict, pnpm", and the number of the record in docs/adr/]]
+
+- [[FILL: keep when the site only informs: "Static files only. No server code, no secret, no environment value that is not public."; when it also takes orders, bookings or messages, name the one endpoint or service that does it, and where its secret lives]]
+- A component is HTML unless it has to react. Then it is an island that loads when it becomes visible.
+- HTML and CSS first: `<details>`, `popover`, `<dialog>`, transitions. A library only for what they cannot do, and only with the owner's yes, by name, version and licence.
+- No inline `style` attribute: the content policy blocks it.
+
+## Words
+
+- The approved text is [`docs/design/site-copy.md`](../docs/design/site-copy.md). Use it as it stands. Does it not fit? Change the layout. Is it wrong? Say so in the report.
+- **Every claim has a source there.** No invented customers, numbers, ratings, logos or quotations, not as placeholders either. No false urgency.
+- One main action, with the same words everywhere.
+- Text is text, never part of a picture.
+- [[FILL: the tone of voice in one line, with one sentence that sounds right and one that does not]]
+
+## Pictures and motion
+
+- Real screenshots of the product, taken by a script from the example project, without real persons' data. No stock photos.
+- One signature moment on the page, quiet everywhere else. Motion explains something or it goes.
+- `prefers-reduced-motion` shows the finished state. What moves by itself can be paused. Scrolling belongs to the visitor.
+- The page is complete without JavaScript. The headline and the main picture never wait for a script or fade in.
+
+## Speed, access, privacy
+
+- Budgets for the first load of the home page, compressed: [[FILL: starting values, change one only with a reason: "JavaScript 50 KB, CSS 30 KB, fonts 100 KB, largest picture 150 KB, everything before scrolling 500 KB, Lighthouse on mobile at least 90 in each category"]]. The first slice writes them into the Lighthouse configuration; from then on that file counts.
+- The accessibility standard of the [root rules](../CLAUDE.md), with contrast measured over pictures and video. Large faint type and glass surfaces are where it usually fails.
+- No request leaves the site's own origin: no font service, script CDN, embedded player or hot-linked media. An exception is a decision, stands in the privacy page and is allowed by name in the content policy.
+- No cookies. Counting visits: [[FILL: nothing, a counter hosted by us, or a named service, and what consent it needs]]
+- Published email addresses are role addresses, encoded in the HTML and made readable by a small script, with the form as the way without JavaScript. An address that the law wants in clear text stays in clear text.
+
+## Every page has
+
+A unique title and description, a canonical address, a card picture, one `h1`, headings in order, landmarks, a skip link, and structured data that says only what the page shows. Previews carry `noindex`, production never.
+
+## Tests
+
+Written with the change, run on the built site, not on the development server (the content policy is only active there):
+
+| What changed | Test |
+|---|---|
+| Something is computed: prices, dates, the address decoder, token sync | Unit |
+| A page or a section | Browser: links, keyboard, axe, no sideways scrolling at the sizes of the milestone's `matrix` and at 320 px (a page at high zoom), screenshots |
+| Any page | No JavaScript, reduced motion, requests to other origins, cookies, head data |
+| Weight or loading order | Lighthouse budgets |
+
+A test for foreign requests compares with the site's own origin; it does not list the foreign hosts, because the boundary check would report the list.
+
+## Before you say done
+
+```bash
+cd site
+[[FILL: install, check (types, lint, format, boundaries, tokens), test, build, browser tests, Lighthouse: the exact commands]]
+```
+
+Then look at each section at the smallest and the largest size, name the weakest things and fix them: one round. The slice's own check is `verify.mjs`, as in the root rules; its steps for the site are in `research/delivery/steps/`.
+
+**Publishing is the owner's yes, each time something new goes live for the first time.** The list for it is [`docs/design/site-checklist.md`](../docs/design/site-checklist.md).

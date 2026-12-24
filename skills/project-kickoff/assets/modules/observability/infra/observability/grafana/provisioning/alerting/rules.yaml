@@ -1,0 +1,46 @@
+# Alerts as code. Each one says what a person feels and names what to do about it. No dollar sign in a value here:
+# Grafana would replace it with a variable of its environment.
+apiVersion: 1
+
+groups:
+  - orgId: 1
+    name: product
+    folder: Product
+    interval: 1m
+    rules:
+      - uid: server-errors-high
+        title: ServerErrorsHigh
+        condition: high
+        data:
+          - refId: share
+            relativeTimeRange: { from: 600, to: 0 }
+            datasourceUid: prometheus
+            model:
+              refId: share
+              instant: true
+              range: false
+              # The share of requests that a service answered with an error of its own, for each service.
+              expr: >-
+                sum by (service_name) (rate(http_server_request_duration_seconds_count{http_response_status_code=~"5.."}[5m]))
+                / sum by (service_name) (rate(http_server_request_duration_seconds_count[5m]))
+          - refId: high
+            relativeTimeRange: { from: 0, to: 0 }
+            datasourceUid: __expr__
+            model:
+              refId: high
+              type: threshold
+              expression: share
+              conditions:
+                # 5% to begin with. Choose it from what the product promised, once there is real traffic.
+                - evaluator: { type: gt, params: [0.05] }
+        # Long enough that one bad minute wakes nobody.
+        for: 5m
+        # Without requests there is no share, and nothing is wrong.
+        noDataState: OK
+        execErrState: Error
+        labels:
+          severity: page
+        annotations:
+          summary: More than 5% of a service's answers are server errors
+          description: People see failures now. The label service_name says where.
+          runbook: 'infra/observability/README.md, section ServerErrorsHigh'

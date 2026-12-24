@@ -1,0 +1,17 @@
+# What every Trivy scan does (lockfiles, Dockerfiles and infrastructure code, images). A workflow step adds only what
+# differs: the target and the kind of scan.
+#
+# Red means: serious, and there is a version that fixes it. A finding without a fix would keep CI red with nothing
+# anybody could do; it turns red by itself on the day the fix is out.
+severity:
+  - HIGH
+  - CRITICAL
+exit-code: 1
+vulnerability:
+  ignore-unfixed: true
+pkg:
+  # Development dependencies run on developers' machines and in CI, which hold more secrets than the product does.
+  include-dev-deps: true
+# Trivy's own limit of five minutes is too short for a large image on a slow disk.
+timeout: 30m
+ignorefile: .github/scanners/trivyignore.yaml

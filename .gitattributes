@@ -1,0 +1,9 @@
+# Text is stored and checked out with LF on every system.
+* text=auto eol=lf
+*.png binary
+*.gif binary
+*.woff2 binary
+
+# This third-party skill keeps the bytes of its authors: it carries checksums of its own files.
+skills/project-kickoff/assets/modules/frontend-react/dot-claude/skills/** -text
+skills/project-kickoff/assets/modules/frontend-react/dot-claude/skills/** linguist-vendored

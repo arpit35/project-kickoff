@@ -1,0 +1,200 @@
+// Which slices are ready, and which of them may run at the same time? For the coordinator;
+// delivery-process.md sections 3 and 18.
+import { UsageError, isMain, readArgs, run } from './lib/cli.mjs'
+import { buildingGates, gateText } from './lib/ledger.mjs'
+import { CLOSED_SLICE, byId, inPlanOrder, loadSoundPlan } from './lib/plan.mjs'
+import { conflict } from './lib/write-sets.mjs'
+import { calibrate } from './context-budget.mjs'
+
+const USAGE = `Usage: node research/plan/next-slices.mjs [--lanes N] [--json]
+
+Prints the slices of the current milestone that are ready (everything they depend on is validated),
+the ones that most others wait for first, and the largest group that may run at once:
+write sets that do not overlap, shared code alone, at most one database migration. Nothing may start
+while a gate of the kickoff is not open, or while a milestone's pass runs. Once slices were measured it
+also says when the figures of context-budget.mjs do not fit this project.
+
+  --lanes N      how many slices at once, those in work included; without it the "lanes" setting of
+                 delivery.config.json decides: single 1; paired 1, and a second beside a validator;
+                 parallel maxAgents
+  --json         one JSON object instead of text
+  --root <dir>   another project folder
+
+Exit code: 0, 2 wrong use.`
+
+const IN_WORK = ['in_progress', 'implemented']
+/** Beyond this many ready slices only the first ones are combined; nobody runs that many lanes. */
+const MOST = 20
+
+/** Everything the coordinator needs to decide what starts next. */
+export function nextSlices(plan, wanted) {
+  const lanes = wanted ?? lanesOf(plan.config)
+  const paired = wanted === undefined && plan.config.lanes === 'paired'
+  const shut = buildingGates(plan)
+  const gates = shut.map((row) => row.step)
+  const slices = byId(plan.slices)
+  const settings = plan.config.plan
+  const milestone = plan.milestones.find((m) => m.status !== 'done') ?? null
+  if (!milestone) {
+    const advice = plan.milestones.length
+      ? 'Every milestone is done. How the next release is planned: research/plan/prompts/_shared.md'
+      : 'The plan has no milestones yet.'
+    return { milestone: null, gates, lanes, inWork: [], ready: [], group: [], leftOut: [], advice }
+  }
+
+  const mine = inPlanOrder(plan).filter((s) => s.milestone === milestone.id)
+  const inWork = plan.slices.filter((s) => IN_WORK.includes(s.status))
+  const waiters = waitersOf(plan)
+  const leftOut = []
+  const ready = []
+  for (const slice of mine) {
+    if (CLOSED_SLICE.includes(slice.status) || inWork.includes(slice)) continue
+    if (slice.status !== 'planned') {
+      leftOut.push({ id: slice.id, reason: `is ${slice.status}` })
+      continue
+    }
+    const missing = (slice.dependsOn ?? []).filter((id) => slices.get(id)?.status !== 'validated')
+    if (missing.length)
+      leftOut.push({ id: slice.id, reason: `waits for ${missing.map((id) => `${id} (${slices.get(id)?.status})`).join(', ')}` })
+    else ready.push(slice)
+  }
+  ready.sort((a, b) => waiters.get(b.id) - waiters.get(a.id)) // stable: plan order among equals
+
+  const passRuns = milestone.status === 'testing' && !milestone.goNoGo?.verdict
+  const hold = gates.length ? 'waits for the owner' : passRuns ? `waits for the pass of ${milestone.id}` : null
+  const building = inWork.some((s) => s.status === 'in_progress')
+  const most = !paired ? lanes : building ? 0 : inWork.length ? lanes : 1
+  const free = hold ? 0 : Math.max(0, most - inWork.length)
+  const fits = []
+  for (const slice of ready) {
+    const other = inWork.find((s) => conflict(slice, s, settings))
+    if (other) leftOut.push({ id: slice.id, reason: `${conflict(slice, other, settings)}; ${other.id} is in work` })
+    else fits.push(slice)
+  }
+  const group = largestGroup(fits.slice(0, MOST), free, settings)
+  for (const slice of fits)
+    if (!group.includes(slice)) leftOut.push({ id: slice.id, reason: hold ?? whyNot(slice, group, free, settings) })
+
+  const brief = (s) => ({ id: s.id, title: s.title, waiting: waiters.get(s.id), sharedCode: Boolean(s.sharedCode) })
+  return {
+    milestone: { id: milestone.id, title: milestone.title },
+    gates,
+    lanes,
+    inWork: inWork.map((s) => ({ id: s.id, title: s.title, status: s.status })),
+    ready: hold ? [] : ready.map(brief), // then they stand in leftOut, with the reason
+    group: group.map((s) => s.id),
+    leftOut,
+    advice: gates.length
+      ? gateText(shut)
+      : advise({ milestone, passRuns, mine, inWork, group, ready, lanes, paired, setting: plan.config.lanes }),
+  }
+}
+
+export const lanesOf = ({ lanes, maxAgents }) => ({ single: 1, paired: Math.min(2, maxAgents) })[lanes] ?? maxAgents
+
+/** How many slices wait for each one, directly or through others. */
+function waitersOf(plan) {
+  const direct = new Map(plan.slices.map((s) => [s.id, []]))
+  for (const s of plan.slices) for (const dep of s.dependsOn ?? []) direct.get(dep)?.push(s.id)
+  const count = (id) => {
+    const seen = new Set()
+    const visit = (from) => {
+      for (const next of direct.get(from))
+        if (!seen.has(next)) {
+          seen.add(next)
+          visit(next)
+        }
+    }
+    visit(id)
+    return seen.size
+  }
+  return new Map(plan.slices.map((s) => [s.id, count(s.id)]))
+}
+
+/**
+ * The largest set without a conflict, of at most `size` slices. The first slice is always in it, because
+ * most others wait for it: a bigger group without it would only make everything after it wait longer.
+ */
+export function largestGroup(slices, size, settings) {
+  if (size < 1 || !slices.length) return []
+  let best = [slices[0]]
+  const grow = (group, from) => {
+    if (group.length > best.length) best = group
+    if (best.length === size) return
+    for (let i = from; i < slices.length; i++)
+      if (group.every((other) => !conflict(slices[i], other, settings))) grow([...group, slices[i]], i + 1)
+  }
+  if (size > 1) grow(best, 1)
+  return best
+}
+
+function whyNot(slice, group, free, settings) {
+  if (!free) return 'no lane is free'
+  const reason = group.map((other) => conflict(slice, other, settings)).find(Boolean)
+  return reason ?? 'fits, but no lane is left'
+}
+
+/** What comes after the last slice of a milestone. */
+function adviseMilestone({ id, goNoGo }) {
+  const close = `node research/delivery/tools/record.mjs milestone ${id} --status done`
+  if (goNoGo?.verdict === 'go') return `${id} waits for the owner at its GATE. When it is signed: ${close}`
+  if (goNoGo?.verdict)
+    return [
+      `The pass of ${id} said no-go. A deferred defect without a fix slice gets one: node research/delivery/tools/record.mjs slice <file.json> --for ${id}-D1`,
+      `When all are validated, run once more what failed: node research/delivery/tools/verify.mjs --slice ${id} --full --after-fix (before a release everything: without --after-fix)`,
+      `Then that run, the evidence and the verdict go into research/delivery/milestones/${id}/gonogo.json, and: ${close}`,
+    ].join('\n')
+  return `Every slice of ${id} is closed. Next is its milestone pass, alone: node research/plan/make-milestone-brief.mjs ${id}`
+}
+
+function advise({ milestone, passRuns, mine, inWork, group, ready, lanes, paired, setting }) {
+  if (passRuns) return `The pass of ${milestone.id} is running, and nothing starts beside it.`
+  if (mine.length && mine.every((s) => CLOSED_SLICE.includes(s.status))) return adviseMilestone(milestone)
+  const building = inWork.filter((s) => s.status === 'in_progress').map((s) => s.id)
+  if (paired && building.length) return `${building.join(' and ')} is in work: the next slice starts when it goes to its validator.`
+  if (building.length && group.length)
+    return `${building.join(' and ')} still in work: open the next lanes when every agent of this round has handed back.`
+  if (group.length && (group.length > 1 || (lanes > 1 && inWork.length)))
+    return [
+      setting === 'single' && 'Worktrees need "lanes": "paired" or "parallel" in research/delivery/delivery.config.json.',
+      'Each of them gets its own worktree:',
+      ...group.flatMap((s) => [
+        `  node research/delivery/tools/worktree.mjs open ${s.id}`,
+        `  node research/plan/make-brief.mjs ${s.id} --worktree`,
+      ]),
+    ]
+      .filter(Boolean)
+      .join('\n')
+  if (group.length)
+    return `Next: node research/plan/make-brief.mjs ${group[0].id}${paired ? '\nThe next one can start in a worktree when this one goes to its validator.' : ''}`
+  if (inWork.length) return `Nothing can start beside ${inWork.map((s) => s.id).join(' and ')}.`
+  return ready.length ? 'No lane is free.' : `Nothing is ready in ${milestone.id}: look at the blocked slices first.`
+}
+
+function print(result) {
+  if (!result.milestone) return console.log(result.advice)
+  const line = (id, text) => console.log(`  ${id}  ${text}`)
+  console.log(`${result.milestone.id} ${result.milestone.title}, ${result.lanes} at once`)
+  if (result.inWork.length) console.log('In work')
+  for (const s of result.inWork) line(s.id, `${s.title} (${s.status})`)
+  console.log(`Ready${result.ready.length ? '' : ': none'}`)
+  for (const s of result.ready)
+    line(s.id, `${s.title}${s.waiting ? ` (${s.waiting} wait for it)` : ''}${s.sharedCode ? ' [shared code]' : ''}`)
+  if (result.group.length) console.log(`May start together: ${result.group.join(', ')}`)
+  if (result.leftOut.length) console.log('Not now')
+  for (const s of result.leftOut) line(s.id, s.reason)
+  console.log(result.advice)
+  if (result.sizes) console.log(result.sizes)
+}
+
+function main(argv) {
+  const { root, lanes, json } = readArgs(argv, { options: { lanes: { type: 'string' }, json: { type: 'boolean' } } })
+  if (lanes !== undefined && !/^[1-9]\d?$/.test(lanes)) throw new UsageError(`--lanes takes a whole number from 1, not "${lanes}"`)
+  const plan = loadSoundPlan(root)
+  const sizes = plan.slices.some((s) => s.status === 'planned') ? calibrate(plan) : null
+  const result = { ...nextSlices(plan, lanes ? Number(lanes) : undefined), sizes }
+  if (json) console.log(JSON.stringify(result, null, 2))
+  else print(result)
+}
+
+if (isMain(import.meta.url)) await run('next-slices', USAGE, main)

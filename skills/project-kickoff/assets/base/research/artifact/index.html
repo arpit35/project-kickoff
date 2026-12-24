@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en" data-words="project">
+  <head>
+    <meta charset="utf-8" />
+    <!-- The title is the page's name; build-data.mjs puts the project's name before it, a summary in claude:search,
+         puts the stylesheets, scripts and fonts of src/ into this page, and writes dist/. -->
+    <title>Blueprint</title>
+    <meta name="claude:search" content="The plan and the progress of a project, for its owner to review." />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <link rel="stylesheet" href="src/tokens.css" />
+    <link rel="stylesheet" href="src/page.css" />
+    <link rel="stylesheet" href="src/sheets.css" />
+  </head>
+  <body>
+    <a class="skip" href="#overview" data-act="skip">Skip to the sheet</a>
+    <header class="tb" id="tb">
+      <div class="wrap">
+        <div class="tb-row">
+          <a class="wordmark" href="#overview"><b id="wm">Project</b><span id="wm-page"></span></a>
+          <div class="tb-cells" id="tb-cells" aria-hidden="true"></div>
+          <div class="gsearch" role="search">
+            <svg width="15" height="15" viewBox="0 0 16 16" aria-hidden="true">
+              <circle cx="7" cy="7" r="5" fill="none" stroke="currentColor" stroke-width="1.6" />
+              <path d="m11 11 3.5 3.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" />
+            </svg>
+            <label class="sr" for="gq">Search the whole plan</label>
+            <input id="gq" class="input" type="search" autocomplete="off" placeholder="Search the plan ( / )" />
+            <p class="sr" id="gq-count" role="status"></p>
+            <div class="gres" id="gres" hidden></div>
+          </div>
+        </div>
+        <nav class="sheets" id="sheets" aria-label="Sheets"></nav>
+      </div>
+    </header>
+    <main id="view" class="view wrap" tabindex="-1">
+      <p class="muted">Loading the plan…</p>
+      <noscript><p>This page draws the plan with JavaScript. Turn it on to read it here, or read the Markdown files in <code>research/plan/</code>.</p></noscript>
+    </main>
+    <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+
+    <!-- data.js is the plan; progress.js is what changes while the project is built. -->
+    <script src="data.js"></script>
+    <script src="progress.js"></script>
+    <script src="src/core.js"></script>
+    <script src="src/markdown.js"></script>
+    <script src="src/review.js"></script>
+    <script src="src/overview.js"></script>
+    <script src="src/research.js"></script>
+    <script src="src/matrix.js"></script>
+    <script src="src/product.js"></script>
+    <script src="src/decisions.js"></script>
+    <script src="src/roadmap.js"></script>
+    <script src="src/process.js"></script>
+    <script src="src/app.js"></script>
+  </body>
+</html>

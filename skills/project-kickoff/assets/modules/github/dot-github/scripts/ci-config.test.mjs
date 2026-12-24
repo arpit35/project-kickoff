@@ -1,0 +1,138 @@
+import assert from 'node:assert/strict'
+import { describe, it } from 'node:test'
+
+import { joinParts, jobsOf, readConfig, touches } from './ci-config.mjs'
+import { UsageError } from './shared.mjs'
+import { deliveryTool, ownDelivery, ownSettings, tempRepo } from './testing.mjs'
+
+const general = { runner: 'linux-runner', timeoutMinutes: 15, versions: { node: '26' }, runsEverything: [] }
+const delivery = { verify: { coverage: 80, notChecked: [{ files: ['docs/**'], why: 'read by people' }] }, scan: { semgrepRules: ['p/x'] } }
+const check = { name: 'Tests', folder: 'app', exists: 'app/x', changes: ['app/**'], toolchain: 'none', run: ['make test'] }
+const { config } = joinParts(general, {}, delivery)
+const everything = () => true
+
+describe('the settings', () => {
+  it('of this repository are valid', () => {
+    assert.deepEqual(ownSettings().problems, [])
+  })
+
+  it('are joined from the general ones, the parts of the project, and what verify.mjs uses too', () => {
+    const app = { versions: { uv: '1' }, checks: [{ ...check, toolchain: 'python', run: ['test {coverage}'] }] }
+    const stack = { exists: 'compose.yaml', changes: ['compose.yaml'], profiles: ['core'] }
+    const joined = joinParts(general, { 'a.ci.json': app, 'b.ci.json': { stack } }, delivery)
+    assert.deepEqual(joined.problems, [])
+    assert.deepEqual(joined.config.versions, { node: '26', uv: '1' })
+    assert.deepEqual([joined.config.checks[0].name, joined.config.stack], ['Tests', stack])
+    assert.deepEqual([joined.config.coverage, joined.config.rules, joined.config.notChecked], [80, ['p/x'], ['docs/**']])
+  })
+
+  it('scan with the rule sets of every part, each once, as verify.mjs does with the settings of this repository', async () => {
+    const steps = { 'a.json': { scan: { semgrepRules: ['p/y', 'p/x'], files: ['**/*.y'] } }, 'b.json': { scan: { semgrepRules: ['p/y'] } } }
+    assert.deepEqual(joinParts(general, {}, delivery, steps).config.rules, ['p/x', 'p/y'])
+    assert.deepEqual(joinParts(general, {}).config.rules, ['p/default'], 'a scan without rules would find nothing')
+    const { withDefaults } = await deliveryTool('lib/config.mjs')
+    const own = ownDelivery()
+    const { scan } = withDefaults(own.delivery, Object.values(own.steps).map((data) => ({ data })))
+    assert.deepEqual(ownSettings().config.rules, scan.semgrepRules.length ? scan.semgrepRules : ['p/default'])
+  })
+
+  it('excuse the same files as verify.mjs does with the settings of this repository', async () => {
+    const { withDefaults } = await deliveryTool('lib/config.mjs')
+    const { delivery, steps } = ownDelivery()
+    const { verify } = withDefaults(delivery, Object.values(steps).map((data) => ({ data })))
+    assert.deepEqual(ownSettings().config.notChecked, verify.notChecked.flatMap(({ files }) => files))
+  })
+
+  it('excuse what a part of the project adds in its steps file, and refuse an entry that names no files', () => {
+    const steps = { 'a.json': { notChecked: [{ files: ['samples/**', '*.svg'], why: 'copied' }] } }
+    assert.deepEqual(joinParts(general, {}, delivery, steps).config.notChecked, ['docs/**', 'samples/**', '*.svg'])
+    for (const notChecked of [[{ 'docs/**': 'x' }], { 'docs/**': 'x' }]) {
+      const { problems } = joinParts(general, {}, { verify: { notChecked } }, { 'a.json': null })
+      assert.deepEqual(problems, ['research/delivery/delivery.config.json: verify.notChecked[0] needs files, a list of patterns'])
+    }
+  })
+
+  it('name every mistake at once and the file it is in, because each push to try again costs minutes', () => {
+    const bad = { ...check, toolchain: 'cobol', run: ['make {target}', 'a\nb'] }
+    const parts = { 'a.ci.json': { checks: [bad], check: [] }, 'b.ci.json': { checks: [check] }, 'c.ci.json': { checks: [check] } }
+    assert.deepEqual(joinParts({ ...general, runner: '' }, parts).problems, [
+      '.github/ci.config.json: runner is missing',
+      'a.ci.json: there is no setting check',
+      'a.ci.json: checks[0] (Tests): run: there is no {target}',
+      'a.ci.json: checks[0] (Tests): run: a command is one line',
+      'a.ci.json: checks[0] (Tests): toolchain is one of node, python, go, none',
+      'c.ci.json: Tests is in b.ci.json too',
+    ])
+  })
+
+  it('need the coverage that a command asks for', () => {
+    const { problems } = joinParts(general, { 'a.ci.json': { checks: [{ ...check, run: ['test {coverage}'] }] } })
+    assert.deepEqual(problems, ['research/delivery/delivery.config.json: verify.coverage is missing'])
+  })
+
+  it('are read from their files, and refused as a whole when one cannot be read', () => {
+    const files = {
+      '.github/ci.config.json': JSON.stringify(general),
+      'research/delivery/steps/app.ci.json': JSON.stringify({ checks: [check] }),
+      'research/delivery/steps/app.json': JSON.stringify({ notChecked: [{ files: ['samples/**'], why: 'copied' }] }),
+    }
+    const read = readConfig(tempRepo(files))
+    assert.deepEqual([read.checks, read.notChecked], [[check], ['**/*.md', 'samples/**']])
+    for (const [file, text] of [['.github/ci.config.json', '{'], ['.github/ci.config.json', '[]'], ['research/delivery/steps/x.ci.json', '{']]) {
+      assert.throws(() => readConfig(tempRepo({ ...files, [file]: text })), UsageError, text)
+    }
+    assert.throws(() => readConfig('does-not-exist'), /ci\.config\.json is missing/)
+  })
+})
+
+describe('the jobs of a check', () => {
+  it('are one for each browser and shard, with the commands filled in', () => {
+    const jobs = jobsOf({ ...check, browsers: ['a', 'b'], shards: 2, run: ['t {browser} {shard} {coverage} ${HOME}'] }, config, everything)
+    assert.deepEqual(
+      jobs.map((job) => [job.name, job.run[0]]),
+      [
+        ['Tests (a, 1 of 2)', 't a 1/2 80 ${HOME}'],
+        ['Tests (a, 2 of 2)', 't a 2/2 80 ${HOME}'],
+        ['Tests (b, 1 of 2)', 't b 1/2 80 ${HOME}'],
+        ['Tests (b, 2 of 2)', 't b 2/2 80 ${HOME}'],
+      ],
+    )
+  })
+
+  it('take the general runner and limit unless the check has its own', () => {
+    const [plain] = jobsOf(check, config, everything)
+    assert.deepEqual([plain.name, plain.runner, plain.timeoutMinutes], ['Tests', 'linux-runner', 15])
+    const [own] = jobsOf({ ...check, runner: 'mac', timeoutMinutes: 5 }, config, everything)
+    assert.deepEqual([own.runner, own.timeoutMinutes], ['mac', 5])
+  })
+
+  it("use the project's own version file once it is there", () => {
+    const pinned = { ...check, versionFile: 'app/.nvmrc' }
+    const read = (exists) => jobsOf(pinned, config, exists).map((job) => [job.versionFile, job.nodeVersion])[0]
+    assert.deepEqual(read(everything), ['app/.nvmrc', ''])
+    assert.deepEqual(
+      read(() => false),
+      ['', '26'],
+    )
+  })
+})
+
+describe('a pattern', () => {
+  it('matches a folder with everything in it, hidden files too, and one star inside a folder only', () => {
+    assert.ok(touches(['app/.nvmrc'], ['app/**']))
+    assert.ok(touches(['app/a/b.ts'], ['app/**']))
+    assert.ok(touches(['app/a/b.ts'], ['app/']))
+    assert.ok(touches(['x/y/stack.env.example', 'z'], ['**/*.env.example']))
+    assert.ok(touches(['any/thing'], ['**']))
+    assert.ok(!touches(['application/x'], ['app/**']))
+    assert.ok(!touches(['app/a/b.ts'], ['app/*']))
+    assert.ok(!touches(['composeXyaml'], ['compose.yaml']))
+  })
+
+  it('can name alternatives, one letter, and what it leaves out', () => {
+    assert.ok(touches(['app/src/a.tsx'], ['app/{src,tests}/*.ts?']))
+    assert.ok(!touches(['app/e2e/a.tsx'], ['app/{src,tests}/*.ts?']))
+    assert.ok(!touches(['docs/a.md'], ['**', '!docs/**']))
+    assert.ok(touches(['docs/a.md', 'b'], ['**', '!docs/**']))
+  })
+})

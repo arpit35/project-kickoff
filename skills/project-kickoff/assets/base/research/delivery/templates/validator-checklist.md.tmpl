@@ -1,0 +1,65 @@
+# Validator checklist
+
+One page from `research/plan/delivery-process.md`, sections 6, 7 and 15. Read a section itself only when a finding turns on its exact words.
+
+## Before you start
+
+- [ ] The report `S-NNN-validation.md` does not exist yet. If it does, continue from its first missing part.
+- [ ] You know the tier, the base commit, the write set and the criteria from your brief.
+- [ ] No large test run yet. Yours comes once, after your fixes.
+
+## Both tiers
+
+- [ ] **Diff**: every changed file is in the write set or explained; the report mentions every changed file.
+- [ ] **Older tests**: you searched them for every name, text and state the slice changed. Those files are your `--specs`.
+- [ ] **Each criterion** has a test you opened. It asserts what the user or caller gets, would fail if the feature broke, sits at the right tier, and does not mock
+      what it tests.
+- [ ] **Scope**: all of it, and nothing half-built beside it.
+- [ ] **Shortcuts**: search the changed production files for TODO, FIXME, stubs, placeholder data, disabled lint rules, type escapes, dead flags, skipped tests.
+- [ ] **Docs**: README, `CHANGELOG.md`, `docs/whats-new.md`, an ADR where a choice was made.
+- [ ] **Dependencies**: approved, pinned, with a reason.
+
+## Full tier
+
+What the slice has nothing of is `n/a`.
+
+- [ ] **Use it**: run it and do what its user does. Keep the proof: what you entered and what came back.
+<!-- only: screens -->
+      On a screen use the mouse, then the keyboard alone, and keep screenshots.
+<!-- /only -->
+- [ ] **Break it**: empty, huge, twice, two at once, cancelled half way, without what it needs.
+<!-- only: screens|server -->
+      Also with no network and with the wrong role.
+<!-- /only -->
+- [ ] **States**: every one a user can reach, and the words in it.
+<!-- only: screens -->
+- [ ] **Accessibility**: the standard in the root `CLAUDE.md`, tried without a mouse; the automated check covers every new control.
+- [ ] **Pictures**: every changed baseline opened, and the change is meant.
+- [ ] **UI slices**: one `UI tooling:` line per feature, with the skill of that part and only that one.
+<!-- /only -->
+- [ ] **Interface**: names, options, output and formats that others rely on changed only where the brief means it.
+- [ ] **Security**: input checked where it comes in; errors without internals; no secret in code, logs or anything a user downloads.
+<!-- only: server -->
+- [ ] **Access**: who may call each new route, tested per role with the refusals.
+- [ ] **Observability**: traces, metrics and logs as the brief says, without personal data; a panel or an alert with a runbook.
+- [ ] **Jobs and migrations**: a job can run twice; a migration goes up, down and up again.
+<!-- /only -->
+- [ ] **Stored data**: what the version before wrote is still read; new personal data is in `docs/data-map.md`.
+- [ ] **Outside services**: with a timeout and safe retries, behind a port, tested on the stand-in, nothing that only one provider has.
+
+## Fix, then run once
+
+1. Fix each defect inside the write set; for behaviour, the failing test first. Defer only what is too large or needs the owner.
+2. `verify.mjs --slice S-NNN --list-steps`, then `--check --specs <files>` in the background. Touch no file until its last line: a file that
+   moves, or a red cheap check, stops the run (exit code 4).
+3. Red? All failures first, then all fixes, then `--after-fix --specs <files>`. Cut off? `--resume`. One step again: `--steps`, as often as the tool allows.
+4. Done at `"ok":true` and `"final":true`. What the last line names as not installed goes into the report.
+5. A test that passed only on the second try is still a defect. An advisory blocks only when the slice brought it in; name any other for the
+   coordinator. No complete run, unless the last line asks for one because several main flows fail.
+
+## Record
+
+- [ ] The report's first line is the verdict. Section 4 answers every box by its name.
+- [ ] `S-NNN-validation-r1.json` lists every defect as fixed or deferred, the same ones as section 6.
+- [ ] `check-records.mjs --validation S-NNN` passes.
+- [ ] Your ledger row is set (shared tree only), and `machine-lock.mjs leftovers` finds nothing of yours.

@@ -1,0 +1,82 @@
+[
+  {
+    "query": "I have an idea for an app and an empty repo at ~/code/tablebook. restaurants, table reservations, no-shows. before writing any code I want competitor research, find the gaps, then a roadmap cut into slices and milestones that agents can build one after another. can you set all that up",
+    "should_trigger": true
+  },
+  {
+    "query": "kick off a new project the same way we did the last big one: research folder with the ledger, .claude agents for implement and validate, CLAUDE.md, docker, github actions, the review page. name is Lanternfish, its a CRM for freelance photographers",
+    "should_trigger": true
+  },
+  {
+    "query": "we're starting a greenfield B2B product next week (invoice reconciliation for logistics companies, 2 devs + claude). I want the repo prepared so that agents can do most of the building: rules files, delivery process, CI, plan. Where do we begin?",
+    "should_trigger": true
+  },
+  {
+    "query": "hey so ive been vibe coding for 3 months and its a mess. new product, new repo, this time i want structure. research what's out there, tell me what's missing in the market, then divide the whole thing into milestones and let subagents build. the product is a meal planner for people with kidney disease",
+    "should_trigger": true
+  },
+  {
+    "query": "Can you turn this existing repo (a Rails app, D:\\work\\depot) into one that works with a plan, slices, validators and a progress ledger? Nothing of ours may be overwritten. We want to build the next version with parallel agents.",
+    "should_trigger": true
+  },
+  {
+    "query": "I've written down 40 features for a desktop time tracker in ideas.txt. Do proper market research with several agents, tell me which of my features nobody else has, add what is missing, and give me a plan with releases and milestones plus the project skeleton to run it",
+    "should_trigger": true
+  },
+  {
+    "query": "set up the whole project scaffolding for a rust library + cli that converts CAD files: research on existing converters, decisions with recommendations, slices, claude agents, ci. no frontend",
+    "should_trigger": true
+  },
+  {
+    "query": "i want to start a startup project from zero with claude code. what I have: one paragraph. what i want at the end of today: a vision doc, a research run with spawned agents (max 5 at a time is ok), an approved plan and a repo where i can say 'start building'",
+    "should_trigger": true
+  },
+  {
+    "query": "New client project, they want a patient intake portal and a marketing site for it. Please prepare everything up to the first slice: market and compliance research, gap analysis, plan, CLAUDE.md files, a separate folder for the landing page with its own skill, docker compose",
+    "should_trigger": true
+  },
+  {
+    "query": "make this folder into a proper project before we build: vision brief, agent definitions, worktree setup so 3 slices can run at once, milestone testing, decision log. product = multiplayer crossword game, see notes.md",
+    "should_trigger": true
+  },
+  {
+    "query": "research the top 10 competitors of our CRM for freelance photographers and write me a comparison report with pricing, i need it for an investor call on thursday",
+    "should_trigger": false
+  },
+  {
+    "query": "start the next slice. S-014 is validated and committed, the ledger is up to date",
+    "should_trigger": false
+  },
+  {
+    "query": "write a CLAUDE.md for this repo, it's a normal express + postgres api, about 60 files, tests with vitest",
+    "should_trigger": false
+  },
+  {
+    "query": "scaffold a new vite react typescript app with tailwind and shadcn in ./web and make sure pnpm dev works",
+    "should_trigger": false
+  },
+  {
+    "query": "build me a landing page for my meal planner app, hero, three features, pricing, email signup. dark, nice motion. html is fine",
+    "should_trigger": false
+  },
+  {
+    "query": "I need to split this epic into tickets for two sprints, the team is 4 people and we do story points. here is the jira export: ~/Downloads/EPIC-331.csv",
+    "should_trigger": false
+  },
+  {
+    "query": "can you add a github actions workflow that runs our tests on push, and a dockerfile for the api? the repo is already set up otherwise",
+    "should_trigger": false
+  },
+  {
+    "query": "create a subagent definition in .claude/agents that reviews my sql migrations before I commit them",
+    "should_trigger": false
+  },
+  {
+    "query": "M2 is finished except for the safari run. write the milestone brief and tell me which follow-ups from research/delivery/followups.md should land in M3",
+    "should_trigger": false
+  },
+  {
+    "query": "what are the gaps in our onboarding compared to linear and notion? we already have the product, just look at the flow in src/onboarding and give me recommendations",
+    "should_trigger": false
+  }
+]

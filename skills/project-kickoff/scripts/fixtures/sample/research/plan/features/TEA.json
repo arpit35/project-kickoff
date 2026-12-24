@@ -1,0 +1,95 @@
+{
+  "area": "TEA",
+  "changeLog": [
+    {
+      "date": "2026-01-15",
+      "id": "TEA-01",
+      "change": "First version of the area.",
+      "why": "Planning (K5)."
+    }
+  ],
+  "features": [
+    {
+      "id": "TEA-01",
+      "title": "Invite people",
+      "oneLiner": "Bring a colleague in with their email address.",
+      "origin": "owner",
+      "priority": "must",
+      "release": "MVP",
+      "dependsOn": [
+        "ACC-01"
+      ],
+      "what": "The team page lists the members and takes an email address. The person gets a link that is valid for seven days and joins the team when they use it.",
+      "why": "The product is for a team; one person alone sees no value in it.",
+      "simple": "Type an email address. Your colleague gets a link and is in.",
+      "example": "Mira invites Jon. Jon opens the link, signs in and sees the board with her habits.",
+      "behaviour": [
+        "A link works once.",
+        "An invitation can be taken back while it is open.",
+        "Inviting a member again says they are already in."
+      ],
+      "states": [
+        "Empty: only you are here; invite someone.",
+        "Error: an expired link says so and offers to ask for a new one."
+      ],
+      "acceptance": [
+        "Given a team owner, when they invite jon@example.com, then an email with a link is sent and the list shows the open invitation.",
+        "Given an open invitation, when the person uses the link, then they are a member and the link no longer works.",
+        "Given a link older than seven days, when it is used, then the page says it has expired and nobody joins."
+      ],
+      "observability": "Span team.invite without the address; counter invitations_total by result.",
+      "security": "The token is random, stored hashed and used once; at most 20 invitations a day per team.",
+      "risks": [
+        "Invitations end up in the spam folder."
+      ],
+      "openQuestions": [
+        "May every member invite people, or only the team's owner?"
+      ],
+      "visionRefs": [
+        "§1.1",
+        "§3.2"
+      ],
+      "researchRefs": [
+        "reminders.md"
+      ],
+      "gapRefs": []
+    },
+    {
+      "id": "TEA-02",
+      "title": "Weekly summary",
+      "oneLiner": "One quiet summary on Monday instead of daily reminders.",
+      "origin": "gap",
+      "priority": "could",
+      "release": "V1",
+      "dependsOn": [
+        "HAB-02",
+        "TEA-01"
+      ],
+      "what": "On Monday morning the team gets one email: what was done last week and which streaks are alive. Everyone can switch it off.",
+      "why": "Daily reminders are the first thing people switch off; one summary keeps the habit in view.",
+      "simple": "One friendly email on Mondays. No daily nagging.",
+      "example": "On Monday at 8:00 Mira reads that the team kept 17 of 20 due days.",
+      "behaviour": [
+        "Sent at 8:00 in the team's time zone.",
+        "No email for a week without habits."
+      ],
+      "states": [
+        "Switched off: the team page says so and offers to switch it on."
+      ],
+      "acceptance": [
+        "Given a team with habits, when Monday 8:00 comes, then every member who has not switched it off gets one summary."
+      ],
+      "observability": "Job span summary.send; counter summaries_sent_total by result.",
+      "security": "The link that switches it off works without a session and only does that.",
+      "risks": [],
+      "openQuestions": [],
+      "visionRefs": [],
+      "researchRefs": [
+        "reminders.md"
+      ],
+      "gapRefs": [
+        "G02"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,27 @@
+{
+  "module": "backend-python",
+  "versions": { "uv": "0.13.1" },
+  "checks": [
+    {
+      "name": "Backend: lockfile, lint, format, types",
+      "folder": "backend",
+      "exists": "backend/pyproject.toml",
+      "changes": ["backend/**", "shared/**"],
+      "toolchain": "python",
+      "lockfile": "backend/uv.lock",
+      "install": ["uv lock --check", "uv sync --frozen"],
+      "run": ["uv run ruff check", "uv run ruff format --check", "uv run pyright"]
+    },
+    {
+      "name": "Backend: tests",
+      "folder": "backend",
+      "exists": "backend/pyproject.toml",
+      "changes": ["backend/**", "shared/**", "infra/docker/postgres/**"],
+      "toolchain": "python",
+      "lockfile": "backend/uv.lock",
+      "install": ["uv sync --frozen"],
+      "run": ["uv run pytest --cov --cov-report=term-missing:skip-covered --cov-fail-under={coverage}"],
+      "timeoutMinutes": 30
+    }
+  ]
+}

@@ -1,0 +1,207 @@
+# CLAUDE.md
+
+Read this file at the start of every session. It is the source of truth for how work is done in {{PROJECT_NAME}}. Nested files
+add the rules for their part of the tree; there they win, but they may not contradict this file:
+
+- [[FILL: one line, a link and a few words, for each nested file that exists (frontend, backend, site); delete this line when there is none]]
+
+Keep this file under 250 lines and a nested one under 150: every agent reads them in every session. Say a rule once, in the
+file that owns it, and link to it from elsewhere. A new rule replaces the old one; the history belongs in git.
+
+## Project
+
+**{{PROJECT_NAME}}**: {{PROJECT_TAGLINE}}
+
+[[FILL: three to five sentences: what it does, for whom, what it is not, and what exists today]]
+
+- What the owner asked for: [`research/00-vision-brief.md`](research/00-vision-brief.md)
+- The plan: [`research/plan/`](research/plan/), with the decisions in `decisions.json`, the slices and the milestones
+- Where the work stands: [`research/PROGRESS.md`](research/PROGRESS.md), the ledger
+- How to run, test and release it: [`README.md`](README.md)
+- The stack and the layout are fixed by [`docs/adr/`](docs/adr/README.md). Changing either needs a new record and the owner's yes.
+
+## Owner standing rules
+
+These hold in every session, whoever runs it. The owner changes them; agents do not.
+
+- **Production grade, no shortcuts.** Complete error handling, typed configuration, a designed answer for every state a user can reach. No TODOs,
+  stubs, placeholder data, mocks or dead flags in production paths, because the next slice builds on them.
+- **Keys come last.** Never hold a slice for an account or a key: build against a stand-in, validate what needs no key, and list
+  the real check in [`research/delivery/owner-actions.md`](research/delivery/owner-actions.md). Only a service the product stands or falls
+  with is tried early, in a spike, with a trial access from the owner.
+- **No time estimates** in briefs, reports or records. A slice is sized by its context budget (`delivery-process.md`).
+<!-- only: screens -->
+- **Accessible: [[FILL: the standard: WCAG 2.2 AA is the default for the web; a native app takes its platform's guideline, a game or a device what the owner agreed]]**, checked by tests and not by eye. The standard is named here and nowhere else.
+- **One UI skill for each part, never mixed**: [[FILL: the skill and the references each part uses (`uiSkills` in `delivery.config.json`; the defaults: `ui-ux-pro-max` with 21st.dev for the app, `motionsites-web-builder` with 21st.dev for the site)]].
+<!-- /only -->
+<!-- only: server -->
+- **Any cloud, tied to none.** What it runs on is reached through open protocols: [[FILL: the ones used]]. A provider's own SDK lives only in an
+  adapter that settings can replace.
+- **Observable.** Logs, metrics and traces through OpenTelemetry, with no personal data, secrets or user content in any of them.
+<!-- /only -->
+- [[FILL: keep when the trade prescribes how software is made (vision brief §3.8): "**Our records are evidence.**", with the standard, the records it demands from each slice, and who signs them. They are boxes of the definition of done, and no step below skips them]]
+- [[FILL: the owner's own rules from the interview, one line each with the reason: hosting, privacy, budget, languages, design, parity between UI and API; delete this line when there is none]]
+
+## Ask first, then build
+
+Clarify before non-trivial work when any of these is open: the scope (where does it stop), what the user sees and does, the shape
+of the data, where state lives, who may do what, a new setting or service. A typo, a copy tweak or a rename needs no questions.
+
+When there is a recommended option, take it and log it in
+[`decisions-log.md`](research/delivery/decisions-log.md); do not ask. Ask the owner only about: money, accounts, credentials,
+hardware, gates, a dependency outside the approved list, an exception for a security scanner, and deleting anything the
+agents did not make. An agent with a brief asks only what the brief leaves open, through its report.
+
+## Delivery: slices and milestones
+
+The product is built as **slices**: groups of closely related features that one agent session can finish with their tests. A
+**milestone** is a set of slices after which a user can do something new, end to end. A **release** ends in a gate that the owner signs.
+[`research/plan/delivery-process.md`](research/plan/delivery-process.md) has the whole process; this is the short form.
+
+| Role | Does | Never |
+|---|---|---|
+| Coordinator, the main session | Schedules, writes briefs, starts agents, keeps the ledger, commits, talks to the owner | Builds or validates a slice, passes a gate, commits half-written work |
+| `slice-implementer`, one a slice | Builds exactly the brief's scope with its tests; writes the implementation report | Works outside its write set without saying so, adds an unapproved dependency |
+| `slice-validator`, another session | Distrusts the report, checks every criterion once, fixes what it finds, runs the slice's check | Weakens a test to get green, passes a box that is not met |
+| `milestone-tester` | Runs the milestone's scenarios and every suite once, fixes what it finds, collects the evidence | Accepts a changed baseline without looking at it, runs a second round |
+| The owner | Direction, accounts, money, gates; may override any decision | |
+
+The definitions are in [`.claude/agents/`](.claude/agents/). They set no model or effort: agents inherit the session's.
+
+1. **Brief.** `node research/plan/make-brief.mjs S-NNN` renders it with the scope, the criteria and the write set.
+2. **Implement**, feature by feature. The report is a checkpoint after each feature, so an interrupted agent loses little.
+3. **Validate, once**, in a different session, at the slice's tier (`full` or `light`, never skipped). The validator fixes defects
+   itself, with a failing test first. What is too large, or needs the owner, is deferred and becomes a follow-up slice.
+4. **Commit** the validated slice (see [Commits](#commits)).
+5. **Milestone pass, once**, when each of its slices is validated or closed in another way. A release milestone then stops at its `GATE` row.
+
+After a slice or a milestone, start the next one at once. Stop only at a gate, a sign-off that this project demands, or something only the owner can give.
+The coordinator's steps, command by command, are in [`running-slices.md`](research/delivery/running-slices.md).
+
+### Agents and files
+
+- Never more agents at once than `maxAgents` in `research/delivery/delivery.config.json`, as a rolling queue. The owner may change it.
+- Several slices at once are the `lanes` setting in the same file: `single`, `paired` or `parallel`, each lane in its own git worktree
+  ([`delivery-process.md`](research/plan/delivery-process.md), section 18). Checks, searches and scripts leave the worktrees' folder (`worktrees.root`) out.
+- Every brief lists a **write set**. Two running agents never share a file. An agent that must touch another file names it, and
+  why, in its report.
+- **Hot files**, the ones that many slices touch, are changed by one slice at a time: `README.md`, every `CLAUDE.md`, lockfiles, and the
+  others that section 3 of the process lists. Generated files are regenerated, never merged by hand.
+- **Only the coordinator** edits `research/plan/*.json` and runs git commands that change state. Agents never run `add`, `commit`, `push`,
+  `checkout`, `switch`, `merge`, `rebase`, `reset`, `stash`, `branch` or `tag`, and never start agents of their own.
+
+### The ledger, and coming back after a stop
+
+[`research/PROGRESS.md`](research/PROGRESS.md) has one row per step: `ID | Step | Status | Depends on | Agent ID | Output`.
+
+- **At the start of every session**, read it. Finish what is `in_progress`, then what is `pending` with its dependencies done.
+- Every agent writes its output as it goes and continues from a partial file. Record its ID, so that it can be resumed with its context;
+  if it cannot be reached, a new one gets the same brief plus "continue from the partial report and the current diff".
+- A full context is compacted, not a reason to stop: the agent re-reads its own report and the diff, and goes on.
+- `node research/delivery/tools/watch-stuck.mjs --once` finds runs that hang and agents that a restart left behind.
+- Nothing but the owner passes a `GATE` row.
+
+## Decisions and dependencies
+
+Every open choice is an entry in `research/plan/decisions.json` with options and a recommendation. It is applied at its recommendation unless
+the owner overrides it. An architectural choice also gets a record in `docs/adr/`.
+
+**Approved dependencies.** Agents may add these without asking, at a pinned version, named with the reason in their report. Anything
+else needs the owner's yes by name, because each one is code, licence and attack surface that has to be maintained.
+
+| Group | Approved |
+|---|---|
+| [[FILL: a row for each part of the product (for example web app, API, command line) with its approved packages]] | |
+| [[FILL: a row each for what applies: services and images, tests and tools, packages used only in CI]] | |
+| Not approved, considered | [[FILL: what was looked at and rejected, with the reason in a few words, so nobody proposes it again]] |
+
+## Definition of done
+
+The validator checks each box; the full list is section 6 of [`delivery-process.md`](research/plan/delivery-process.md). In short:
+
+- **Scope**: every acceptance criterion met and shown; nothing half-built beyond it.
+- **Code and tests**: the slice's check is green; tests written with the change at the right tier; coverage of what it wrote at or above the
+  limit in `delivery.config.json` (90% by default).
+- **Security**: input checked where it comes in; errors without internals; no secret in code, logs or anything a user downloads.
+<!-- only: server -->
+  Whatever can be called checks who asks and what they may do, with a test per role.
+- **Operations**: traces and structured logs for new behaviour, an alert with a runbook where a person would act on it, timeouts on outbound
+  calls, retries only where repeating is harmless.
+<!-- /only -->
+- **Data**: changes of a stored format expand before they contract; new personal data is in [`docs/data-map.md`](docs/data-map.md).
+- **Docs**: README when running, building or configuring changed; [`CHANGELOG.md`](CHANGELOG.md) for developers and
+  [`docs/whats-new.md`](docs/whats-new.md) for users; an ADR for an architectural choice.
+- **Seen working**: the change was used the way its user would use it, with the proof in the report.
+
+## Testing
+
+Every feature and every bug fix ships with its tests, in the same slice. For a bug, write the failing test first: it proves the
+bug was there and keeps it away. The tier follows from what changed:
+
+| What changed | Tier | Where |
+|---|---|---|
+| Logic without I/O | unit | [[FILL: folder]] |
+| The shape of an answer, a file format, a command's output, a public function | contract | [[FILL: folder]] |
+| A whole flow, as a user goes through it | end to end | [[FILL: folder]] |
+| A milestone's scenarios | milestone | [[FILL: folder]] |
+| [[FILL: a row for each further tier this project has: code that talks to a database, queue or storage (integration, against the real thing in a container); how a part of the UI renders (component); a new control (accessibility); a signature element (visual)]] | | |
+
+- Name the behaviour, not the function. Assert what the user or the caller gets, not how it is made.
+- Comment why when a test holds a real constraint, or the next person deletes it.
+- **A test that fails only sometimes is a defect.** Fix the cause (wait for the state, not for a time; share nothing between tests), with the evidence.
+  A re-run that passes does not clear it, and there is no list of known flaky tests.
+- Never lower a threshold, skip a test or disable a rule to get green.
+
+## Verification
+
+**A slice tests what it changed; the milestone tests everything.** Running every suite in every slice is slow and finds little that the milestone does not find.
+One tool runs the checks, prints one JSON line per step and keeps the logs in `research/delivery/logs/` ([how it works](research/delivery/tools/README.md)):
+
+| Who | When | Command after `node research/delivery/tools/verify.mjs` | What it runs |
+|---|---|---|---|
+| Implementer | once, when the slice is built | `--slice S-NNN --own --tests <files>` | Its new and changed tests, repeated; the guard tests; static checks on what changed; the build; the secret scan |
+| Validator | once, after reviewing and fixing | `--slice S-NNN --check --specs <files>` | The tests related to the changed files, with coverage; the end-to-end tests of the slice and of the code that uses it; static and security checks. Shared code adds the main flows |
+| Milestone tester | one pass | `--slice M0 --full`, then the milestone's `matrix` | Everything: all suites, every environment in the matrix, all scanners |
+
+- After a fix, read every failure first, fix them together, then add `--after-fix`: it runs what failed and what the fix touches. A run counts when its last line says `"final":true`.
+- A run that stopped partway is finished with `--resume`, never started again. Heavy commands take the machine lock, so two agents do not disturb each other.
+- The details (guard tests, main flows, advisories, repeats) are in section 15 of [`delivery-process.md`](research/plan/delivery-process.md); the settings are in `research/delivery/delivery.config.json`.
+
+By hand, the same checks are:
+
+```bash
+[[FILL: the plain commands per part, one per line: install, type check, lint, format check, tests, build]]
+```
+
+When plan files changed, run `node research/plan/build-roadmap.mjs --strict`. When records changed, run `node research/delivery/tools/check-records.mjs`.
+
+## Commits
+
+- Only the coordinator commits, and never while an agent is still writing in that tree. The owner's standing permission: [[FILL: "yes" or "ask each time", with the date]].
+- [[FILL: keep when vision brief §3.7 lets commits go straight to the default branch: "**One commit on `{{DEFAULT_BRANCH}}` for each validated slice**, and one for each other ledger step that is done."]]
+- Look at `git status` first. Stage only that slice's files. Never a secret, a `.env` file, a session file or a large binary.
+- The form is the `commit` setting in `delivery.config.json`; the default is Conventional Commits (`feat:`, `fix:`, `docs:`, `test:`, `refactor:`, `chore:`, `ci:`, `build:`), imperative, at most 72 characters; the
+  body says why. A slice's message follows [the template](research/delivery/templates/commit-message.txt).
+- Never skip hooks (`--no-verify`) or rewrite a commit that others build on.
+- A lane's own branch and its merge belong to the `lanes` setting. Any other branch, rebase or release needs the owner's go-ahead.
+<!-- only: remote -->
+- **Pushes** need a yes of their own: [[FILL: "yes" or "ask each time", with the date]]. [[FILL: when to push; keep the one that is true: "Once per milestone and at each gate, because CI minutes are limited here." or "Each validated slice, because CI costs nothing here."]]
+- [[FILL: keep when vision brief §3.7 says that somebody must approve a change first: "**One branch and one pull request for each validated slice.**", with who approves, who merges, and that only slices which depend on it wait for the merge. Otherwise: "A pull request needs the owner's go-ahead."]]
+- Never push a slice that is not validated, and never force a push. If one is rejected, stop and ask the owner.
+- What CI finds after a push goes into [`followups.md`](research/delivery/followups.md) and is fixed before the next push. The next slice does not wait for CI, unless an approval above depends on it.
+<!-- /only -->
+
+## Keeping the documents true
+
+- `README.md` changes in the same slice that changes how the project is run, built, configured, tested or released: a command, a setting, a
+  service, a folder, a version. A refactor or a style fix leaves it alone.
+- A document nobody reads is a cost. Extend the section that exists; do not add a second place for the same fact.
+
+## What not to do
+
+- Don't add a dependency that is not approved, or a second tool for a job that already has one.
+- Don't change the repository layout without an ADR.
+- Don't generate large boilerplate or decorative comments.
+- Don't accept a changed baseline without looking at the difference.
+- Don't mock away the thing under test to avoid the tier that would test it.
+- Don't read, print or copy a secret or a `.env` file into a report, a log or a prompt.

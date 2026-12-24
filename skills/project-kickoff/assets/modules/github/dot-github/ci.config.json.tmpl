@@ -1,0 +1,25 @@
+{
+  "about": "What fits any project. The checks themselves are in research/delivery/steps/*.ci.json, one file for each part of the project. Every setting is explained in scripts/ci-config.mjs.",
+  "runner": "ubuntu-latest",
+  "timeoutMinutes": 15,
+  "versions": { "node": "{{NODE_VERSION}}" },
+  "runsEverything": [
+    ".github/workflows/**",
+    ".github/scripts/**",
+    ".github/ci.config.json",
+    "research/delivery/steps/*.ci.json"
+  ],
+  "security": {
+    "timeoutMinutes": 15,
+    "skip": ["research", "docs", ".claude"],
+    "blocks": ["ERROR", "HIGH", "CRITICAL"],
+    "exceptionDays": 90
+  },
+  "plan": "free",
+  "prices": {
+    "asOf": "2026-12",
+    "included": { "free": 12, "pro": 18, "team": 18, "enterprise": 300 },
+    "perMinute": { "linux": 0.006, "windows": 0.01, "macos": 0.062 },
+    "otherRunners": { "ubuntu-slim": 0.002, "ubuntu-*-arm": 0.005 }
+  }
+}

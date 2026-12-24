@@ -1,0 +1,139 @@
+# {{PROJECT_NAME}}
+
+{{PROJECT_TAGLINE}}
+
+[[FILL: one paragraph for somebody who has never heard of it: what it does, for whom, and what state it is in today]]
+
+This file is the one place that says how to run, build, test, configure and deploy the project. How the work is organised is in
+[`CLAUDE.md`](CLAUDE.md), the plan in [`research/plan/`](research/plan/), and where the work stands in [`research/PROGRESS.md`](research/PROGRESS.md).
+Whoever changes one of the facts below changes this file in the same slice.
+
+[[FILL: delete each section below that can never apply here (services for a library, deployment for a tool people install), with its line in the contents; then delete this line]]
+
+## Contents
+
+- [Quick start](#quick-start)
+- [Prerequisites](#prerequisites)
+- [Repository layout](#repository-layout)
+- [Stack](#stack)
+- [Scripts](#scripts)
+- [Testing](#testing)
+- [Environment variables](#environment-variables)
+- [Services and ports](#services-and-ports)
+- [Observability](#observability)
+- [Deployment](#deployment)
+<!-- only: remote -->
+- [CI](#ci)
+<!-- /only -->
+- [Upgrades](#upgrades)
+- [Troubleshooting](#troubleshooting)
+- [Conventions](#conventions)
+
+## Quick start
+
+[[FILL: the shortest path from a fresh clone to the running product, as commands that were really run. Until slice S-001 has built something, say that nothing runs yet and which slice brings it]]
+
+## Prerequisites
+
+| Tool | Version | Why |
+|---|---|---|
+| Git | any supported release | |
+| Node.js | {{NODE_VERSION}} | The delivery tools in `research/` |
+| [[FILL: a row for each further tool a developer needs, with its pinned version; or delete this row]] | | |
+
+[[FILL: what a developer has to install once, for each operating system that needs its own step; delete this line when the table says it all]]
+
+## Repository layout
+
+The reasons are in [ADR 0001](docs/adr/0001-repository-layout.md). [[FILL: one sentence: standalone projects in their own folders, or a single package at the root]]
+
+| Path | Holds |
+|---|---|
+| [[FILL: a row for each folder that holds code or infrastructure]] | |
+<!-- only: whole -->
+| `docs/` | Decision records, architecture, design, runbooks, the data map, what is new |
+| `research/` | The research, the plan, the ledger, the delivery records and their tools, the review page |
+<!-- /only -->
+<!-- only: lean -->
+| `docs/` | Decision records, the data map, what is new, and what the slices write there |
+| `research/` | The research, the plan, the ledger, the delivery records and their tools |
+<!-- /only -->
+| `.claude/` | Agent definitions and project skills |
+| `CLAUDE.md`, `CHANGELOG.md` | The working rules, the changes for developers |
+<!-- only: screens|server -->
+| `.env.example` | Every variable |
+<!-- /only -->
+
+## Stack
+
+The reasons, and what was not chosen, are in the stack's record in [`docs/adr/`](docs/adr/README.md).
+
+| Layer | Choice | Pinned in |
+|---|---|---|
+| [[FILL: a row for each layer this project has, tests and checks included]] | | |
+
+## Scripts
+
+| Where | Command | What it does |
+|---|---|---|
+| root | `node research/delivery/tools/verify.mjs --list-steps --slice S-001 --check` | Shows which checks a slice would run |
+| root | `node research/plan/build-roadmap.mjs --strict` | Checks the plan and builds its readable files |
+| [[FILL: a row for each script a developer uses, by project folder]] | | |
+
+## Testing
+
+[[FILL: a short table: how to run each kind of test, where it lives, and what it needs (a browser, a container)]]
+
+A slice runs the tests of what it changed; the milestone runs all of them, with the coverage gate from `research/delivery/delivery.config.json`. Which change needs which kind of test is in
+[`CLAUDE.md`](CLAUDE.md#testing), and which checks run when is in [its next section](CLAUDE.md#verification).
+
+## Environment variables
+
+<!-- only: screens|server -->
+`.env.example` lists every variable with a comment. Copy it to `.env`, and fill in the values marked `CHANGE_ME`.
+<!-- /only -->
+Secrets live in `.env`, which git ignores, and in the deployment's secret store, nowhere else. Whatever reaches a user's device is public.
+
+| Variable | Used by | Default | What it does |
+|---|---|---|---|
+| [[FILL: a row for each variable, grouped by service; or "none yet"]] | | | |
+
+## Services and ports
+
+| Service | Address | Started by |
+|---|---|---|
+| [[FILL: a row for each service with its port and the variable that moves it; or "none yet"]] | | |
+
+## Observability
+
+[[FILL: where logs, metrics and traces go locally and in production, how to open them, and the link to the runbooks]]
+
+## Deployment
+
+[[FILL: how a release is built and where it will run; until go-live, say that nothing is deployed and which milestone brings it]]
+
+<!-- only: remote -->
+## CI
+
+[[FILL: which workflows exist, what starts them, which check is required, and what they cost in minutes; or "none yet"]]
+
+<!-- /only -->
+## Upgrades
+
+Everything the project builds on is pinned: runtimes, packages, and whatever else it uses, such as images. An update is a change of its own and is read before it is taken; a major goes in alone, so that a
+regression points to one change. New releases wait a few days before they are taken, because a compromised release is usually found in its first days; security fixes do not wait.
+
+[[FILL: where each kind of pin lives (one row each in a small table), and who or what proposes updates: a bot, or a look at them before each release]]
+
+## Troubleshooting
+
+One entry a problem: what one sees, why, what to do.
+
+- **[[FILL: the first real problem somebody hit during the set-up, with its fix; or delete this line]]**
+
+## Conventions
+
+- [`CLAUDE.md`](CLAUDE.md): workflow, definition of done, test tiers, commits. Nested files hold the rules of each part.
+- [`docs/adr/`](docs/adr/README.md): why the architecture is as it is.
+- [`research/delivery/`](research/delivery/README.md): briefs, reports and milestone records.
+- [`CHANGELOG.md`](CHANGELOG.md) for developers, [`docs/whats-new.md`](docs/whats-new.md) for users.

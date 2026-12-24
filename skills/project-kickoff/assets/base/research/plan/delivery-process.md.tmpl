@@ -1,0 +1,477 @@
+# Delivery process of {{PROJECT_NAME}}
+
+How the plan becomes a product: who does what, in which order, what "done" means, and how work survives a crash or a
+usage limit. Code and product rules are in the `CLAUDE.md` files; this file owns the process. The steps with their
+commands are in [`running-slices.md`](../delivery/running-slices.md). Other files link to the section numbers here, so
+keep them when you edit.
+
+The work is in `research/plan/slices.json` and `milestones.json`. The ledger, `research/PROGRESS.md`, says where each
+step stands.
+
+- A **slice** is a group of closely related features that one agent session can build with its tests. It is sized by a
+  context budget (`node research/plan/context-budget.mjs`), never by hours.
+- A **milestone** is a set of slices that together let a user do something new, from start to end.
+- A **release** is a set of milestones that ends in a gate the owner signs.
+
+## 1. Roles
+
+| Role | Who | Does | Never |
+| --- | --- | --- | --- |
+| Coordinator | The main session | Picks slices, renders briefs, starts and resumes agents, keeps the ledger and the plan's statuses, commits, talks to the owner | Builds or validates a slice itself; skips a validator; commits half-written work; passes a `GATE` row |
+| Slice implementer | `slice-implementer`, one per slice | Builds exactly the brief's scope with tests; runs its own check; writes the implementation report | Changes git state; edits outside the write set without saying so; adds an unapproved dependency |
+| Slice validator | `slice-validator`, always another session | Validates once, distrusts the report, fixes the defects it finds, runs the slice's check, gives the verdict | Edits coordinator-owned files; weakens a check; passes a box that is neither met, fixed nor deferred |
+| Milestone tester | `milestone-tester` | Runs everything once for the milestone, plays its scenarios, fixes what it finds, records go or no-go | Weakens a scenario to get green; passes a gate item without evidence; starts a second round |
+| Owner | The person this is built for | Accounts, keys, money, hardware, approvals; can override any decision; signs the gates | |
+
+The coordinator does not build, because its context has to last for the whole project. The validator is a different
+session, because an author does not see their own gaps.
+
+## 2. Records
+
+| Record | Written by | What it holds |
+| --- | --- | --- |
+| `research/PROGRESS.md` | Coordinator; an agent only its own row, and only in the shared tree | One row per step: status, agent id, output |
+| `research/plan/slices.json`, `milestones.json` | Coordinator | Status of each slice and milestone |
+| `research/delivery/briefs/S-001.md`, `S-001-validator.md` | Coordinator, rendered | What the agent has to do |
+| `research/delivery/reports/S-001-implementation.md` | Implementer | What was built; first line `Status: …` |
+| `research/delivery/reports/S-001-validation.md` and `S-001-validation-r1.json` | Validator | Evidence and verdict; the defects as data |
+| `research/delivery/milestones/M0/` | Milestone tester (`brief.md`: coordinator) | `report.md`, `defects.json`, `gonogo.json`, `evidence.md` |
+| `research/delivery/followups.md`, `decisions-log.md`, `owner-actions.md`, `actuals.csv` | Coordinator | Open items, decisions applied, what waits for the owner, one line per agent run |
+| `research/delivery/logs/` | `verify.mjs` | Full logs, not in git |
+
+- Slice status: `planned` → `in_progress` (brief issued) → `implemented` → `validated`; also `blocked`, `rejected`,
+  `dropped`. `validated`, `dropped` and `rejected` are closed: nobody works on them again. Milestone status: `planned`
+  → `in_progress` → `testing` → `done`.
+- Agents put their result at the top of their report. The coordinator takes it over with
+  `node research/delivery/tools/record.mjs`, which changes ledger, plan, plan pages and `actuals.csv` together and
+  refuses a step whose report or run is not complete. `check-records.mjs` fails when plan, ledger and reports
+  disagree. Which command when: `running-slices.md`, "Keeping the records".
+- A record is written while the work happens. It is never rewritten afterwards to look better.
+
+## 3. Order, file ownership and pausing
+
+**Order.** Milestones in plan order, and M0 is `done` before any later slice starts, because its foundations are part
+of every definition of done. Inside a milestone, the ready slice that the most other slices wait for goes first;
+`node research/plan/next-slices.mjs` prints the order. A slice is ready when every slice in its `dependsOn` is
+`validated`. Spikes (small experiments that settle a doubt) run as early as they can.
+
+**One coordinator.** Only one main session at a time gives out work: two would take the same slice, or the same next
+id. When several people run agents, a slice belongs to whoever has shared its ledger row first, before the work
+starts, and one of them gives all new ids.
+
+**Work that waits for the owner.** A missing key or account does not hold a slice. Build it against the stand-in,
+validate what needs no key, list the rest under "Blocked by owner" and in `owner-actions.md`, and go on. The real
+check runs when the key arrives, at the latest in the go-live milestone.
+
+**Write sets.** Each brief lists the paths its slice may create or change. The validator treats a change outside it as
+a finding.
+
+**Hot files** are files many slices touch. Only one slice in flight owns a hot file, and its brief says so:
+
+- `README.md`, every `CLAUDE.md`, `delivery.config.json`, package manifests and lockfiles, and what defines the
+  format of stored data
+<!-- only: remote -->
+- CI workflows
+<!-- /only -->
+<!-- only: screens -->
+- design tokens and the shell of the app
+<!-- /only -->
+<!-- only: server -->
+- `.env.example`, container files, generated API documents and clients, database migrations
+<!-- /only -->
+
+**How many slices at once.** `lanes` in `research/delivery/delivery.config.json` sets it: `single` (one slice at a
+time), `paired` (a validator and the next implementer) or `parallel` (several implementers). Never more agents than
+`maxAgents` in the same file. Section 18 has the rules for more than one slice.
+
+**One machine.** Two test suites on one computer make each other fail. So every heavy command goes through the machine
+lock (`verify.mjs` takes it by itself), and a milestone pass or a tooling step runs alone.
+
+**Pausing.** When the owner needs the machine, the coordinator tells every running agent to pause. Each ends its own
+runs, brings its report up to date with the exact next command, sets its row to `paused` and hands back. Nothing
+starts until the owner says go on. Then the same agents are resumed with their context.
+
+## 4. The life of a slice
+
+1. **Brief.** The coordinator renders it (section 5), starts a `slice-implementer` and records it at once with its id,
+   because that id is what makes the work resumable. The slice is `in_progress`.
+2. **Implement.** Feature by feature, one report section after each. Then the agent's own check. The report starts
+   with `Status: implemented`. A slice that cannot be built ends as `Status: blocked: <reason>`.
+3. **Validate, one pass.** The coordinator records the result, renders the validator's brief and starts a
+   `slice-validator` (never the implementer's session). It checks at the slice's tier (section 7), fixes the defects
+   itself, runs the slice's check once and gives a verdict. There is no way back to the implementer: passing work back
+   and forth between two agents costs more than the fix.
+4. **Verdict.**
+   - `PASS`: every criterion is met, or its defect is deferred with a reason. The coordinator reads the diff, records
+     the slice as `validated`, commits it, and then commits the records (section 13).
+   - `REJECT`: only when a criterion cannot be met at all, for example because a decision contradicts it. The slice
+     stays `rejected`. Other slices with new ids take over its criteria, or the owner narrows them, and every
+     `dependsOn` that named it then names those. `build-roadmap.mjs --strict` says which criterion has no slice.
+5. **Deferred defects** become follow-up slices of the same milestone (section 9).
+6. **Next.** The coordinator starts the next slice at once. It stops only for a gate, a sign-off that this
+   project demands, or something that only the owner can do.
+
+## 5. Briefs
+
+```bash
+node research/plan/make-brief.mjs S-001 --write "<paths; separated>" --hot "<files>" --notes "<text>"
+node research/plan/make-validator-brief.mjs S-001 --base <commit> --notes "<text>"
+node research/plan/make-milestone-brief.mjs M0 --notes "<text>"
+```
+
+- A brief is complete: goal, scope in and out, write set, each feature's text and criteria, tests, decisions that
+  apply, risks, and the standing rules (`research/delivery/templates/standing-rules-digest.md`). Section 6 is the one
+  part of this file its agent reads. It does not open the plan.
+- An open question in a feature is answered before the brief goes out (`--open "AAA-01 #2: <answer>"`). An agent that
+  has to guess builds the wrong thing well.
+- `--base` is the commit before the slice's work, so that the validator sees the slice and nothing else.
+- `--notes` carries what earlier slices taught: a trap, a helper to reuse, a file that moved.
+- No brief carries an estimate of any kind (section 17).
+
+## 6. Definition of done
+
+A slice is done when every box holds. The validator answers each one by its name: `met`, `n/a` with the reason why
+this slice has nothing the box speaks about, or `deferred` with the defect's id. Commands and code rules are in the
+`CLAUDE.md` files. To add, drop or rename a box, edit this list: the checks read the names from here.
+
+- **Criteria.** Every acceptance criterion of the slice is met, and its evidence is in the report.
+- **Scope.** Everything in scope is complete, nothing out of scope is half built, and every changed file is in the
+  write set or explained in the report.
+- **Production code.** Complete error handling, typed configuration, no TODO, stub, placeholder data, mock or dead
+  flag in a production path, no escape from the type checker or the linter.
+- **States.** Whatever a user sees or calls has its empty, its waiting and its error case, in words that say what to
+  do next.
+- **Tests.** They came with the change, at the tier the "Testing" table of `CLAUDE.md` gives. A bug fix started with a
+  test that failed.
+- **Green run.** The validator's run ends with `ok: true` and `final: true`.
+- **Coverage.** What the slice wrote is at or above `coverage` in `delivery.config.json` (90% by default), in every
+  measure the tool gives.
+- **No flaky test.** One that failed only sometimes is fixed at the root with proof, or recorded as a defect.
+<!-- only: screens -->
+- **Accessibility.** New controls meet the standard that the root `CLAUDE.md` names, shown by the automated check
+  without a finding and by using them without a mouse.
+- **Pictures.** Screenshots of the change are in the report. Every changed baseline picture was looked at and is
+  intended.
+<!-- /only -->
+- **Used.** The change was used the way its user would use it, and the report has the proof.
+- **Interface.** What others rely on (names, options, output, formats) changes only on purpose, and a breaking change
+  is versioned. An action offered in more than one place behaves the same in each.
+<!-- only: server -->
+  Generated API documents and clients are regenerated.
+- **Telemetry.** New endpoints, jobs and important user actions emit the traces, metrics and structured logs the brief
+  names, without secrets, personal data or user content.
+- **Alerts.** New behaviour that can fail in production has a dashboard panel or an alert, kept as code, and each
+  alert links to a runbook.
+<!-- /only -->
+- **Input.** Whatever comes from outside is checked where it comes in. Errors do not show internals.
+<!-- only: server -->
+- **Access.** Every new route checks who asks and what they may do, with a test per role, refusals included.
+<!-- /only -->
+- **Secrets.** None is in the code, the logs or anything a user downloads. The scans show no new high or critical
+  finding. An exception in a scanner's configuration needs the owner.
+- **Dependencies.** New ones are on the approved list, pinned, and recorded in the report with the reason.
+- **Outside services.** Calls to them have a timeout, and a retry only where a repeat is safe. They sit behind a port
+  with a local stand-in; tests use the stand-in by default and the real service by one switch.
+<!-- only: server -->
+- **Jobs and migrations.** Jobs and side effects can run twice without harm. A migration passes up, down and up again.
+<!-- /only -->
+- **Stored data.** A changed format expands first and contracts later, and is tested with data of the version before.
+  New personal data is in `docs/data-map.md` with its retention and how it is deleted.
+- **Docs.** README, `CHANGELOG.md`, `docs/whats-new.md` and ADRs are updated where the change needs it.
+<!-- only: server -->
+  So are `.env.example` and the runbooks.
+<!-- /only -->
+- **Records.** The reports are complete: `check-records.mjs --implementation` and `--validation` pass.
+
+[[FILL: keep when §3.8 of the vision brief names rules of the trade: one more box, named like those above, for each record or review it prescribes; who signs, and that this happens between the verdict and the commit]]
+
+## 7. Validation
+
+The validator assumes the slice is not done until it has seen proof. Tiers, set by `validationTier`:
+
+- **full**: everything with runtime code, and anything about security, data or money. All boxes.
+- **light**: documents or plain configuration only. The boxes Criteria, Scope, Tests, Green run, Dependencies, Docs
+  and Records; one line `the rest` is `n/a`. If the diff turns out to hold runtime code, validate at full depth and
+  say so.
+
+No slice skips validation. The order of work:
+
+1. **Diff.** `git status --porcelain` and `git diff --stat <base>`: files outside the write set, files the report does
+   not mention.
+2. **The implementer's run.** Read its result lines, not its claims. Search the older tests for every name, text or
+   state the slice changed: the implementer ran only its own.
+3. **Acceptance, feature by feature.** For each criterion open the test. Does it assert what the user gets? Is it at
+   the right tier? Does it mock away the thing it tests? Then the boxes of section 6.
+4. **Fix.** Each defect gets an id (`S-001-R1-1`). Fix it inside the write set, a behaviour defect with a failing test
+   first. Defer it only when it is too large for this session or needs the owner.
+5. **Run once.** When all fixes are in: `verify.mjs --slice S-001 --check --specs <older tests you suspect>`. Change
+   nothing while it runs. If it is red, read every failure, fix them together, then `--after-fix`.
+6. **Record.** The report, the JSON record, `check-records.mjs --validation S-001`, the verdict.
+
+Judge against the criteria and the evidence, not against everything that could be true. A green automated step is
+proof and is not checked again by hand.
+
+## 8. The milestone pass and the gate
+
+When every slice of a milestone is closed (section 2), the coordinator sets it to `testing` and starts one
+`milestone-tester`. Nothing else that tests runs beside it. No slice ran the whole suite, so this is the first time
+everything runs together. The order:
+
+1. **Known problems first.** Open follow-ups and advisories for this milestone are settled, those in shared code
+   before all others, because a later fix there would repeat everything.
+2. **Everything, once.** `verify.mjs --slice M0 --full`. Read every failure before the first fix: one cause often
+   breaks several tests. Then fix them together.
+3. **Scenarios.** Each `e2eScenarios` entry becomes an automated test that does what the user does, with no state
+   planted inside the steps. Each checkpoint leaves its proof: what was entered and what came back.
+4. **Wide run, proofs, matrix.**
+<!-- only: screens -->
+   Every browser test in the matrix's other browsers.
+<!-- /only -->
+   New and repaired tests many times (`prove.mjs`). Then the scenarios in every cell of the milestone's `matrix`,
+   which names what this product's users have. A cell that cannot run is reported, never hidden.
+5. **After-fix runs** (section 15).
+<!-- only: server -->
+   Last of all the tests against the live local stack, because they change its data.
+<!-- /only -->
+6. **Gate.** Every `releaseGate` item gets `pass`, `fail` or `n/a` with evidence in `gonogo.json`. The verdict is `go`
+   when every scenario passes in every cell, every item passes and nothing is deferred.
+
+**One pass.** The tester fixes what it finds, in the union of the milestone's write sets plus the scenario files, a
+product defect with a failing test first. What runs again after a fix is in section 15. Each defect goes to
+`defects.json` (`M0-D1`), fixed or deferred. A deferred one becomes a fix slice, and the milestone stays `testing`
+until it is validated. That validator runs the failed cells again. After the last fix slice the coordinator runs once
+more what failed (`verify.mjs --slice M0 --full --after-fix`), and that run has to be final. It goes into
+`gonogo.json` as the run of record, with the validators' results among the `items`, one for each repaired defect where
+no gate item covers it, and the new verdict. There is no second round.
+
+The coordinator records the verdict with `record.mjs done M0`, also a `no-go`, before any fix slice is made. On a `go`
+the milestone is `done`; after fix slices or the owner's signature it is `record.mjs milestone M0 --status done`. Then
+the next milestone starts.
+<!-- only: remote -->
+Before it comes the push (section 13).
+<!-- /only -->
+
+**Release milestones** end with a `GATE` row. There a `go` is a recommendation: the milestone stays `testing` until
+the owner signs. Their words go into the row, the date into `ownerSignOff.signedAt`. No resume and no agent passes a
+gate, and the scripts start nothing that waits for one, nor a slice of the next release.
+
+**Going live comes last.** Every release is proven locally, with stand-ins. The plan's last milestone brings the
+product to the place where its users get it, which the owner picks. Every test of a real service runs there, and it
+has its own gate, which includes the way back to the version before.
+<!-- only: server -->
+For a hosted product the gate covers deployment, backups and alerts too.
+<!-- /only -->
+
+## 9. Follow-ups and changes to the plan
+
+- An item outside the raising slice's write set goes to `followups.md` with the slice it lands in. Remove the line
+  when it has landed. Before a milestone's pass the coordinator settles its items, or gives what is left to the tester
+  in the brief.
+- A deferred defect, a split or new work becomes a slice with the next free id (`record.mjs slice`; the fields are in
+  `README.md` beside this file), `kind: "fix"` where it is one. Its id goes into the defect's `followUp`. Ids are
+  never reused or renumbered, because reports and commits name them.
+- Work on the delivery tools themselves is a **tooling step**: ledger id `T1`, a brief written by hand from
+  `templates/tooling-brief.md`, run alone. The coordinator starts one without asking and tells the owner.
+- A feature's text is not changed to make a slice pass. If a criterion is wrong, the coordinator proposes the change
+  to the owner and records it in the feature's `changeLog`.
+
+**A new area or the next release** is planned like the first one, by agents, with the briefs in `prompts/` beside this
+file. The coordinator's steps, from the owner's new wishes to their yes, are at the top of `prompts/_shared.md`.
+
+## 10. Decisions
+
+Every decision in `decisions.json` applies at its recommendation unless the owner overrides it. The coordinator does
+not ask about something it can recommend: it takes the recommendation, writes one line in `decisions-log.md` and
+reports it. When the owner overrides one, the decision's `status` and `ownerAnswer` change, and follow-up slices undo
+what was built on it.
+
+Ask the owner only about: money, accounts and credentials, hardware, gates, a dependency outside the approved list, an
+exception in a security scanner, a change of the stack or the repository's layout, and deleting anything the agents
+did not make.
+
+## 11. Owner actions
+
+`owner-actions.md` lists what only the owner can do, with what each unblocks. A row goes under the heading that says
+when it is needed, and moves up when its time comes. Raise things that take weeks (the verification of an account, a
+legal review) as soon as the plan shows them: they are needed now. Before each gate, read the list to the owner. No
+slice waits for a review that nobody demands; commit it and list it here.
+
+## 12. Interface work
+
+Names, words and errors follow the pattern the product already has, so look for a similar place first. The owner
+approves a new pattern on an example before slices build on it.
+<!-- only: screens -->
+For the look of a screen, that example is a set of screenshots.
+
+A slice with `uiTooling` follows the part it names, one of the keys of `plan.folders` in `delivery.config.json`. The
+part's own `CLAUDE.md` names the skill and the references it uses, and two parts are never mixed in one slice.
+Precedence: `CLAUDE.md`, then the design documents in `docs/design/`, then the part's skill, then outside references,
+rebuilt on the project's own components. The report has one **UI tooling** line per UI feature: which skill, which
+searches, what changed because of them.
+<!-- /only -->
+
+## 13. Commits
+
+- Building needs commits on this machine; the owner's yes to them stands in the root `CLAUDE.md`.
+- Only the coordinator commits, on `{{DEFAULT_BRANCH}}`, and never while an agent is still writing in that tree. One
+  commit per validated slice, message from `templates/commit-message.txt`; records follow as `chore(delivery): …`.
+  Check a message with `check-records.mjs --message <file>`.
+- With lanes, a slice that is built and not yet validated is committed too, with "validation pending" in its subject,
+  because the next lane has to start from it.
+- Look at `git status` first. Stage the slice's files by name. Never commit secrets, `.env` files, logs or large
+  binaries.
+- Never skip hooks, and never rewrite a commit: briefs and reports name it.
+- **Before a release the complete check runs once in a fresh clone**, on this machine or another. A file that nobody
+  committed is missing there and not here.
+<!-- only: remote -->
+- **Push when the root `CLAUDE.md` says**, and with the owner's yes to it. The usual way is once per milestone, after its pass and the fix slices it
+  raised, and at every gate: only proven work leaves this machine, and limited CI minutes are used once. Between
+  pushes `verify.mjs` runs the same checks here.
+- [[FILL: keep when §3.7 of the vision brief asks for an approval: "**Pull requests.** Each validated slice becomes a branch and a pull request. That replaces the commit on `{{DEFAULT_BRANCH}}` after `PASS` in section 4, the push in section 8 and the merge of rule 4 in section 18. A slice that depends on it starts when the request is merged; others do not wait."]]
+- Never push a slice that is not validated, and never force a push. If one is rejected, stop and ask the owner.
+- After a push, start the next slice without waiting for CI. A red job goes to `followups.md` and is fixed before the
+  next push.
+<!-- /only -->
+
+## 14. Ledger, checkpoints and resuming
+
+The ledger is how work survives a crash, a restart or a usage limit. `research/PROGRESS.md` has the protocol; in
+short:
+
+- Start every session by reading it. Resume what is `in_progress`, then start what is ready.
+- An interrupted agent is continued by its id (`SendMessage`), which keeps its context. If it cannot be reached, a new
+  agent gets the same brief plus "continue from the partial report and the current diff".
+- After a restart the background runs of agents are gone, and an agent may wait for ever on one.
+  `node research/delivery/tools/watch-stuck.mjs --once` names such agents.
+- Update a row when the step changes state, not later. The coordinator commits the ledger with the records.
+- While an agent's check runs in the shared tree, the coordinator changes nothing there but the ledger and the
+  delivery records: a code, test, plan or document file that moves stops the run.
+- When a milestone is `done`, its slice rows are folded into its own row, so that the file stays short (`records.fold`
+  in `delivery.config.json`).
+
+## 15. Which tests run where
+
+**A slice tests what it changed. The milestone tests everything.** Running the whole suite in every slice makes slices
+slow and finds little that the milestone does not find. This section is the home of these rules; `verify.mjs` carries
+them out. Every number and list is a setting under `verify` in `research/delivery/delivery.config.json`; the names in
+`code type` below are those settings. A small project sets less, a critical one more.
+
+| | Implementer: `--own --tests <files>` | Validator: `--check --specs <files>` | Milestone tester: `--slice M0 --full`, then the matrix |
+| --- | --- | --- | --- |
+| When | Once, when the slice is built | Once, after reviewing and fixing | One pass, when every slice is closed |
+| Tests | The ones it added or changed, each `repeats` times (5 by default); by name, older ones it may have broken; the guard tests | Those related to the changed files; a suite whose tool cannot tell which these are runs whole when the slice changed what it reads; the guard tests | Every test of every kind |
+| Coverage | No | `coverage` (90% by default) over what the slice wrote | The same limit over the repository |
+| Scenarios | No | No | Each one in every cell of the matrix, with its proof |
+<!-- only: screens -->
+| Browser | Its own, in the slice `browsers` of the step (one is enough); the first-load size | Its own, the older ones it names, those of code that uses what changed; the same `browsers`, one screen size | Every test in the full `browsers`; pictures on every system |
+<!-- /only -->
+| Static | Types whole; lint and format on changed files; the build | The same | The whole repository |
+| Security | Secret scan on changed files | Also static analysis on changed files; any other scan when the slice changed what it reads | Every scanner, and every finding blocks |
+<!-- only: server -->
+| Containers, migrations | Only when the slice changed what they read | The same | Every one |
+<!-- /only -->
+| Speed, load, other systems | Only what the slice's own goal is about | The same | Every one the project has |
+
+- **Guard tests** are the quick ones that hold the repository's lists to its code (exports, flags, settings). They
+  always run, because a slice breaks them without opening them.
+- **Shared code** (`sharedCode`) is what most of the product uses, for example the stored data format, the entry
+  point, the code every feature calls, dependencies, the build. A slice that changes it gets the same check plus the
+  **main flows** (`mainFlows`): the few tests that prove the product still opens, does its main job, saves and brings
+  it back. Choose them for this product, and add one when a break got past them. A change of dependencies, build or
+  test configuration also brings that part's quick suites whole. It is not a complete run. Only when several main
+  flows fail (`wideFailure`) does the tool ask for one, after the shared cause is fixed.
+- **While building**, after a fix only the failed tests and those of the code the fix touched run again.
+- **After a red run**: read every failure first, fix them together, then `--after-fix`. It runs the failed tests, the
+  tests of the code the fix changed and the quick checks it can affect, and adds them to the run. One failed step may
+  be run again alone (`--steps`), at most `maxReruns` times on the same tree, because more tries only hope.
+- **A run counts when its last line says `final: true`.** It does not while an owed step has no result, a named test
+  did not run, coverage was not judged, or no step read a changed file. The line names what is missing and which tool
+  is not installed; that goes into the report.
+- **A run that was cut off** (crash, pause, restart) is finished with `--resume`, never repeated.
+- **Cheap checks run first.** A red one, or a file that changes during the run, stops the run at once with exit code 4
+  (0 is green, 1 red, 2 wrong use). `--list-steps` shows what a run would do and runs nothing.
+- **Advisories.** One blocks a slice only when the slice brought in what it is about. Any other goes to `followups.md`
+  and is settled before the milestone's pass, where all of them block.
+- **A test that fails only sometimes is a defect.** Whoever finds it fixes the cause and proves it with `prove.mjs`
+  (`proofRuns` runs, 20 by default), or records it for the coordinator. A passing re-run does not clear it. There is
+  no list of known flaky tests, because such a list only grows.
+- **At the milestone**, after a late fix only the tests it changed and the failed ones run again, and the whole run
+  only after a fix in shared code. The last run before a release gate is always a complete one.
+<!-- only: remote -->
+- **CI** runs everything on each push. Nobody waits for it (section 13).
+<!-- /only -->
+
+<!-- only: whole -->
+## 16. Measured time, and the review page
+<!-- /only -->
+<!-- only: lean -->
+## 16. Measured time, and the outline
+<!-- /only -->
+
+- `record.mjs done` adds one line per agent run to `actuals.csv`: slice, role, agent id, start, end, minutes, tokens,
+  tool uses, verdict, compactions. A `T1` or kickoff step uses its ledger id.
+- A forecast is made only from these measurements, only when the owner asks, and is never shown to an agent. Compare
+  the context budgets with the measured tokens after each milestone, using runs without a compaction, and correct the
+  model.
+<!-- only: whole -->
+- The review page (`research/artifact/dist/`) is rebuilt **only when the owner asks**, with all changes at once:
+  `node research/artifact/build-data.mjs`, or `--progress-only` when the plan did not change. The local page is the
+  main one; a published copy is made from it unchanged, and only with the owner's yes.
+<!-- /only -->
+<!-- only: lean -->
+- The owner reads the plan in the chat: `node research/plan/build-roadmap.mjs --outline` prints it in short. Show it
+  **when the owner asks**, and before each gate.
+<!-- /only -->
+
+## 17. Context, and no estimates
+
+- **Agents never see an estimate.** Not in a brief, a report, a ledger row or a `CLAUDE.md`. An agent that sees one
+  works to fill it. Agents do not open `slices.json`, `milestones.json`, `roadmap.json` or `actuals.csv`; their brief
+  has what they need.
+- **Search, then read.** Read the lines you need, not whole files. Take fields from JSON with a one-line script. Read
+  results through `verify.mjs`'s JSON lines and open a log only at its failing lines.
+- **Do not poll.** Every step re-reads the whole conversation, so a status check every few minutes costs more than the
+  work. Start long commands in the background and end the turn.
+- **A full context is not a stop.** The harness compacts it and the agent carries on. The report is the checkpoint:
+  read it and the diff after a compaction. Start a fresh agent only when the old one cannot be reached or has clearly
+  lost its way, for example by redoing finished work.
+- **The coordinator's context lasts longest when it stays small**: it reads the first lines of a report and the result
+  of `check-records.mjs`, not the whole report, and gives reading across many files to an agent.
+
+## 18. Several slices at once, in git worktrees
+
+A worktree is a second working folder of the same repository, on its own branch. Each extra slice gets one, so two
+agents never change the same files. Its folder is `.claude/worktrees/S-002` (`worktrees.root` in
+`delivery.config.json`), which git and the tools leave out. The steps of a round, with their commands, are in
+`running-slices.md`, "Several slices at once"; these are the rules behind them.
+
+| `lanes` | At the same time | Choose it when |
+| --- | --- | --- |
+| `single` | One agent | The foundations, a small plan, a weak machine |
+| `paired` | The validator of the last slice in the shared tree, and the implementer of the next in a worktree | The usual way once a milestone has two independent slices |
+| `parallel` | Several implementers, a worktree each, up to `maxAgents` | A milestone with many independent slices and light tests |
+
+**Which slices may run together:** all dependencies `validated`; write sets that do not overlap; no hot file in
+common; a slice with `sharedCode` runs alone until it is validated; at most one that changes the format of stored data
+(a migration). `node research/plan/next-slices.mjs` prints the largest group that fits, and why the others wait.
+
+1. Lanes open together and close together. Nothing new starts until all agents of the round have handed back.
+2. The coordinator opens each worktree from the **local** `{{DEFAULT_BRANCH}}` with `worktree.mjs open S-002`.
+<!-- only: remote -->
+   One made from the remote branch lacks the commits that are not pushed yet.
+<!-- /only -->
+3. An agent in a worktree installs its dependencies there, uses its lane's own settings from the brief, writes only
+   there, and never edits the ledger or `research/plan/**`. Its reply carries the status.
+4. **Merging, one lane at a time.** Commit the shared tree's validated slice first. Then commit the lane on its
+   branch, merge `{{DEFAULT_BRANCH}}` into it, and merge the lane into `{{DEFAULT_BRANCH}}` with `--no-ff` and the
+   words "validation pending" in the subject. The slice is now `implemented`, not `validated`.
+5. **What overlaps** is solved in the lane. Where nothing else decides it, the validated side stays, and the
+   validator's brief names the place, so that the slice's change is put back there.
+6. **Validating, one slice at a time**, in the shared tree, after the merge. The next lane is merged when that
+   validator has handed back.
+7. `worktree.mjs check S-002` comes before a merge, `close S-002` after it. A worktree with unmerged work is never
+   removed.
+8. The last slices of a milestone are validated before its pass starts.
+<!-- only: remote -->
+   A merged slice that is not validated is never pushed.
+<!-- /only -->

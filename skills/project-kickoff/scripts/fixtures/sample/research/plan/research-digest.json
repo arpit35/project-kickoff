@@ -1,0 +1,122 @@
+{
+  "headline": {
+    "whiteSpace": "Habit apps are made for one person; those for teams feel like time tracking.",
+    "positioning": "The habit tracker a small team keeps without a manager.",
+    "simple": "Other apps count what you miss. Tidepool helps a small team show up.",
+    "topChanges": [
+      {
+        "area": "Streaks",
+        "ownerPlan": "A streak per habit",
+        "recommended": "A streak that forgives one missed day",
+        "why": "A broken streak is the most common reason to leave."
+      },
+      {
+        "area": "Reminders",
+        "ownerPlan": "Not mentioned",
+        "recommended": "One weekly summary, no daily reminders",
+        "why": "Daily reminders are switched off first."
+      }
+    ]
+  },
+  "topics": [
+    {
+      "id": "demand",
+      "title": "Demand and pricing",
+      "notesFile": "research/research_notes/demand.md",
+      "verdict": "feasible",
+      "simple": "Small teams do this today, in a spreadsheet.",
+      "summary": "Teams of two to eight share habits in spreadsheets; the apps for teams are sold per person to large companies.",
+      "recommendation": "Start free for one team; look at a price per team for V1.",
+      "keyFindings": [
+        {
+          "finding": "Team habits live in spreadsheets today.",
+          "confidence": "reported",
+          "source": "https://example.com/survey"
+        },
+        {
+          "finding": "The paid competitors charge per person.",
+          "confidence": "verified",
+          "source": "https://example.com/prices"
+        }
+      ],
+      "risks": [
+        "A spreadsheet is free and good enough for some."
+      ],
+      "openQuestions": [
+        "Would a team pay per team instead of per person?"
+      ]
+    },
+    {
+      "id": "reminders",
+      "title": "Reminders by email",
+      "notesFile": "research/research_notes/reminders.md",
+      "verdict": "feasible-with-changes",
+      "simple": "One email a week, not one a day.",
+      "summary": "Sending email is simple through any SMTP provider; daily reminders drive people away.",
+      "recommendation": "One weekly summary that is easy to switch off.",
+      "keyFindings": [
+        {
+          "finding": "Daily reminders are the first setting people switch off.",
+          "confidence": "reported",
+          "source": "https://example.com/survey"
+        }
+      ],
+      "risks": [
+        "Mail that lands in spam breaks sign-in too."
+      ],
+      "openQuestions": []
+    }
+  ],
+  "competitors": [
+    {
+      "id": "habit-a",
+      "name": "Habit A",
+      "category": "For one person",
+      "status": "active",
+      "whatItDoes": "A daily list with streaks on the phone.",
+      "pricing": "Free, 4 a month for more than three habits",
+      "strengths": [
+        "Very fast to check off"
+      ],
+      "weaknesses": [
+        "No teams",
+        "A missed day ends the streak"
+      ],
+      "lesson": "Checking off must take one click.",
+      "url": "https://example.com/habit-a"
+    },
+    {
+      "id": "habit-b",
+      "name": "Habit B",
+      "category": "For companies",
+      "status": "active",
+      "whatItDoes": "Challenges and rankings for large teams.",
+      "pricing": "6 per person and month",
+      "strengths": [
+        "Reports for managers"
+      ],
+      "weaknesses": [
+        "Feels like surveillance",
+        "Takes a week to set up"
+      ],
+      "lesson": "No rankings; a team of three wants quiet.",
+      "url": "https://example.com/habit-b"
+    },
+    {
+      "id": "habit-c",
+      "name": "Habit C",
+      "category": "Spreadsheet template",
+      "status": "active",
+      "whatItDoes": "A shared sheet with formulas for streaks.",
+      "pricing": "Free",
+      "strengths": [
+        "Everyone knows how it works"
+      ],
+      "weaknesses": [
+        "Hard to use on a phone"
+      ],
+      "lesson": "The week as a grid is a picture people already have.",
+      "url": "https://example.com/habit-c"
+    }
+  ]
+}

@@ -1,0 +1,24 @@
+# Packages
+node_modules/
+.pnpm-store/
+
+# Build output. Name any other output folder with its path (/backend/build/): a bare name also hides a source folder called that.
+dist/
+dist-ssr/
+*.tsbuildinfo
+
+# Tests and caches. Approved screenshots (e2e/**/__screenshots__) are committed.
+coverage/
+test-results/
+playwright-report/
+blob-report/
+.playwright/
+.eslintcache
+.vite/
+
+# Logs of the package manager
+npm-debug.log*
+pnpm-debug.log*
+
+# The search script of the design skill
+__pycache__/

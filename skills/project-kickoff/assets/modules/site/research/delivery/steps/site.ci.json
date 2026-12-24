@@ -1,0 +1,29 @@
+{
+  "module": "site",
+  "quick": [
+    {
+      "name": "The site and the app are kept apart",
+      "exists": "site/scripts/check-boundaries.mjs",
+      "changes": ["site/scripts/**"],
+      "run": ["node --test \"site/scripts/*.test.mjs\"", "node site/scripts/check-boundaries.mjs"]
+    }
+  ],
+  "checks": [
+    {
+      "name": "Landing site",
+      "folder": "site",
+      "exists": "site/package.json",
+      "changes": ["site/**"],
+      "alsoOn": ["frontend/src/index.css"],
+      "toolchain": "node",
+      "packageManager": "pnpm",
+      "lockfile": "site/pnpm-lock.yaml",
+      "cache": "~/.cache/ms-playwright",
+      "install": ["pnpm install --frozen-lockfile", "pnpm exec playwright install --with-deps {browser}"],
+      "run": ["pnpm check", "pnpm build", "pnpm test", "pnpm test:e2e --project='{browser}*'"],
+      "browsers": ["chromium"],
+      "timeoutMinutes": 20,
+      "keepOnFailure": ["site/playwright-report", "site/test-results"]
+    }
+  ]
+}

@@ -1,0 +1,7 @@
+{
+  "environment": "${WEB_ENVIRONMENT}",
+  "apiUrl": "${WEB_API_URL}",
+  "authUrl": "${WEB_AUTH_URL}",
+  "authClientId": "${WEB_AUTH_CLIENT_ID}",
+  "telemetryUrl": "${WEB_TELEMETRY_URL}"
+}

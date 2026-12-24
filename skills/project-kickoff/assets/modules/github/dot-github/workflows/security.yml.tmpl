@@ -1,0 +1,158 @@
+# The security checks that ci.yml runs on every push and pull request. The images are scanned in images.yml, where they
+# are built.
+#
+#   policy         the CI scripts' own tests, pinned actions and images, least privilege, accepted risks, the `quick`
+#                  checks of the project's parts, the plan and the delivery records, Renovate's settings, and a scan of
+#                  the whole history for secrets
+#   code           Semgrep: risky patterns in our own code
+#   dependencies   Trivy: known holes in every lockfile, and risky settings in Dockerfiles and infrastructure code
+#
+# An exception from a scanner needs the owner's yes. The rule is in .github/scanners/trivyignore.yaml and gitleaks.toml.
+name: Security
+
+on:
+  workflow_call:
+    inputs:
+      settings:
+        description: The settings, as JSON (ci-changes.mjs writes it)
+        type: string
+        required: true
+
+permissions: {}
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  GITLEAKS_IMAGE: ghcr.io/gitleaks/gitleaks:v8.30.1@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f
+  SEMGREP_IMAGE: semgrep/semgrep:1.181.0@sha256:81474464c1f07483ba0682a44787fd93c91397419762a04abe2bafaae396304b
+  TRIVY_IMAGE: aquasec/trivy:0.76.0@sha256:2416d1f74045b57274df1a340eee6b510cacd73c66a6ccb8da092b117eb7d222
+
+jobs:
+  policy:
+    name: Secrets, pins, permissions, records
+    runs-on: ${{ fromJSON(inputs.settings).runner }}
+    timeout-minutes: ${{ fromJSON(inputs.settings).security.timeoutMinutes }}
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # A secret stays in the history after the file is gone, so all of it is scanned.
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: ${{ fromJSON(inputs.settings).node }}
+      # Every check runs, whatever the one before it said: one push shows everything there is to fix.
+      - name: No secret in the history
+        run: |
+          docker run --rm -v "$PWD:/repo:ro" "$GITLEAKS_IMAGE" git /repo \
+            --config /repo/.github/scanners/gitleaks.toml --redact --no-banner --verbose
+      - name: The CI scripts' own tests
+        if: ${{ !cancelled() }}
+        run: node --test ".github/scripts/*.test.mjs"
+      <!-- only: whole -->
+      - name: The delivery tools' own tests
+        if: ${{ !cancelled() && hashFiles('research/**/*.test.mjs') != '' }}
+        run: node --test "research/**/*.test.mjs"
+      <!-- /only -->
+      - name: Actions are pinned to commits
+        if: ${{ !cancelled() }}
+        run: node .github/scripts/actions-pinned.mjs
+      - name: Images are pinned to digests
+        if: ${{ !cancelled() }}
+        run: node .github/scripts/images-pinned.mjs
+      - name: No job holds a permission it does not use
+        if: ${{ !cancelled() }}
+        run: node .github/scripts/workflow-permissions.mjs
+      - name: Every accepted risk has a reason and an end
+        if: ${{ !cancelled() }}
+        run: node .github/scripts/scanner-exceptions.mjs
+      # What a part of the project has to check on every push and needs only Node for, for example the Compose rules.
+      - name: The quick checks of the parts
+        if: ${{ !cancelled() && fromJSON(inputs.settings).quick[0] }}
+        env:
+          COMMANDS: ${{ toJSON(fromJSON(inputs.settings).quick) }}
+        run: bash "$GITHUB_WORKSPACE/.github/scripts/run-commands.sh" all
+      - name: The delivery records are complete
+        if: ${{ !cancelled() && hashFiles('research/delivery/tools/check-records.mjs') != '' }}
+        run: node research/delivery/tools/check-records.mjs
+      - name: The plan is valid and its built files are current
+        if: ${{ !cancelled() && hashFiles('research/plan/roadmap.json') != '' }}
+        run: node research/plan/build-roadmap.mjs --strict --check --quiet
+      - name: Renovate can read its settings
+        if: ${{ !cancelled() }}
+        uses: docker://ghcr.io/renovatebot/renovate:44.164.6@sha256:a77b3f9602ddc451425e35b28e1784e56102c41149d467f1e573f891fd3556ad
+        with:
+          entrypoint: renovate-config-validator
+          args: --strict --no-global .github/renovate.json
+
+  code:
+    name: Risky code
+    runs-on: ${{ fromJSON(inputs.settings).runner }}
+    timeout-minutes: ${{ fromJSON(inputs.settings).security.timeoutMinutes }}
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # `--metrics off` keeps the project's address and findings on this runner. The rule sets are the ones that
+      # verify.mjs uses: `scan` in research/delivery/delivery.config.json and in research/delivery/steps/.
+      - name: Semgrep
+        env:
+          SETTINGS: ${{ inputs.settings }}
+        run: |
+          list="$(jq -r '.security | (.rules[] | "--config", .), (.skip[] | "--exclude", .)' <<< "$SETTINGS")"
+          mapfile -t options <<< "$list"
+          docker run --rm -v "$PWD:/src" -w /src -e SEMGREP_ENABLE_VERSION_CHECK=0 "$SEMGREP_IMAGE" \
+            semgrep scan --metrics off --timeout 60 --json-output semgrep.json "${options[@]}"
+      # The severities under `security.blocks` block; the rest is listed, to be read. A scan that could not finish
+      # blocks too, because it proves nothing. A finding that is safe is marked where it is,
+      # `nosemgrep: <rule id>` with the reason, after the owner's yes.
+      - name: Nothing blocks
+        env:
+          SETTINGS: ${{ inputs.settings }}
+        run: |
+          {
+            jq -r '.results[] | "\(.extra.severity) \(.path):\(.start.line) \(.check_id)"' semgrep.json
+            jq -r '.errors[] | select(.level == "error") | "scan error: \(.message)"' semgrep.json
+          } | tee findings.txt
+          { echo '### Semgrep'; echo '```'; cat findings.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          jq -e --argjson settings "$SETTINGS" \
+            '([.results[] | select(.extra.severity as $severity | $settings.security.blocks | index($severity))]
+              + [.errors[] | select(.level == "error")]) | length == 0' semgrep.json
+
+  dependencies:
+    name: Dependencies and settings
+    runs-on: ${{ fromJSON(inputs.settings).runner }}
+    timeout-minutes: ${{ fromJSON(inputs.settings).security.timeoutMinutes }}
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Today
+        id: day
+        run: echo "day=$(date -u +%F)" >> "$GITHUB_OUTPUT"
+      - name: Cache the scanner's database
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/trivy
+          key: trivy-${{ steps.day.outputs.day }}
+          restore-keys: trivy-
+      - name: Known holes in the lockfiles
+        run: |
+          mkdir -p ~/.cache/trivy
+          docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/repo:ro" -w /repo \
+            -v "$HOME/.cache/trivy:/cache" "$TRIVY_IMAGE" \
+            fs --cache-dir /cache --config .github/scanners/trivy.yaml --scanners vuln .
+      - name: Risky settings in Dockerfiles and infrastructure code
+        if: ${{ !cancelled() }}
+        run: |
+          docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/repo:ro" -w /repo \
+            -v "$HOME/.cache/trivy:/cache" "$TRIVY_IMAGE" \
+            config --cache-dir /cache --config .github/scanners/trivy.yaml .

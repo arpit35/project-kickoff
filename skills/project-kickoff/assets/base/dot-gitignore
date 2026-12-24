@@ -1,0 +1,26 @@
+# Secrets and local settings. Only the documented examples are committed, at any depth.
+.env*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+
+# Claude Code: session state and personal settings
+.claude/*.lock
+.claude/settings.local.json
+CLAUDE.local.md
+
+# Editors and systems
+.vscode/*
+!.vscode/extensions.json
+!.vscode/settings.json
+.idea/
+.DS_Store
+Thumbs.db
+*.swp
+*.swo
+
+# Delivery: raw logs of the checks, and git worktrees of slices that run side by side (each is a whole checkout)
+research/delivery/logs/
+.claude/worktrees/

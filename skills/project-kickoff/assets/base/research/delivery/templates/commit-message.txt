@@ -1,0 +1,14 @@
+feat([[FILL: area]]): S-NNN [[FILL: what it does, imperative; the whole line at most 72 characters]]
+
+[[FILL: the slice's goal in one line, from the user's side]]
+
+Definition of done:
+- Acceptance: [[FILL: n of n criteria, feature ids]]
+- Tests: [[FILL: added per tier; coverage of what the slice wrote]]
+- Observability and security: [[FILL: one line, or "not touched"]]
+- Dependencies: [[FILL: name@version, or "none"]]
+
+Validation: research/delivery/reports/S-NNN-validation.md
+[[FILL: tier; defects fixed by the validator; deferred to which slices]]
+
+[[FILL: the attribution trailer this session requires; delete this line when there is none]]

@@ -1,0 +1,14 @@
+# Dashboards are files in git. Grafana shows them and refuses to save a change, so try something out in a copy, then
+# export its JSON into grafana/dashboards/.
+apiVersion: 1
+
+providers:
+  - name: repository
+    folder: Product
+    folderUid: product
+    type: file
+    disableDeletion: true
+    allowUiUpdates: false
+    updateIntervalSeconds: 30
+    options:
+      path: /etc/grafana/dashboards

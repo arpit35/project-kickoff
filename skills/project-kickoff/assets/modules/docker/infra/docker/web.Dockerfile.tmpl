@@ -1,0 +1,58 @@
+# syntax=docker/dockerfile:1.28.0@sha256:bb22d9815c728170f72750f4e5b0d672e06176142e1d602c7e66c050100b7e5b
+
+# The web app of {{PROJECT_NAME}}: files that never change, served by nginx as an ordinary user.
+#
+#   docker build --file infra/docker/web.Dockerfile --tag {{PROJECT_SLUG}}-web .
+#   docker run --rm --read-only --tmpfs /tmp --publish 127.0.0.1:8080:8080 {{PROJECT_SLUG}}-web
+#
+# It is built from the repository's root; .dockerignore lets in only the project folders. What differs between
+# environments comes in when the container starts (WEB_* below), so the image that was tested is the one that runs.
+# An example until K6 sets it: the Node version that the project pins, with the digest of that tag, looked up then
+# (docker buildx imagetools inspect node:<version>-alpine). The two belong together: never change only one.
+ARG NODE_IMAGE=node:26.12.0-alpine@sha256:6f08a523443ddedf52941874c203475b0ad503e859ad70cb26ab8be9a517dbd5
+ARG NGINX_IMAGE=nginx/nginx-unprivileged:1.30.9-alpine-slim@sha256:68069c02fe0c6c463c156022a2f082488504adef547c2423e94e01e1d92646fd
+
+FROM ${NODE_IMAGE} AS build
+# The folder of the web app, and the one its build writes to.
+ARG APP_DIR=frontend
+ARG OUT_DIR=dist
+# Newer Node images come without corepack, which provides the pnpm version that package.json names.
+# renovate: datasource=npm depName=corepack
+ARG COREPACK_VERSION=0.36.0
+ENV COREPACK_ENABLE_DOWNLOAD_PROMPT=0
+RUN npm install --global corepack@${COREPACK_VERSION} && corepack enable pnpm
+WORKDIR /src/${APP_DIR}
+
+# The lockfile first: a change of the code then reuses the installed packages. In brackets or with a star, a file that
+# the project does not have (yet) is no error.
+COPY ${APP_DIR}/package.json ${APP_DIR}/pnpm-lock.yaml ${APP_DIR}/pnpm-workspace.yaml* ./
+COPY share[d] /src/shared/
+# The store has its own folder, because pnpm cannot link files across the border of the cache mount.
+RUN --mount=type=cache,id=pnpm-store,target=/pnpm/store pnpm install --frozen-lockfile --store-dir /pnpm/store
+
+COPY ${APP_DIR} ./
+# The commit, for error reports. .git is not in the build, so whoever builds passes it.
+ARG GIT_SHA=dev
+ENV GIT_SHA=${GIT_SHA} NODE_ENV=production
+# Source maps show the whole source. They belong to the error tracker, never to the public server.
+RUN pnpm build && find "${OUT_DIR}" -name '*.map' -delete && mv "${OUT_DIR}" /out
+
+FROM ${NGINX_IMAGE} AS runtime
+COPY infra/docker/web/default.conf /etc/nginx/conf.d/default.conf
+COPY infra/docker/web/templates /etc/nginx/templates
+COPY --from=build /out /usr/share/nginx/html
+# When the container starts, nginx's image fills the WEB_* values into the templates and writes the results to /tmp,
+# the one place that can be written to. The defaults are production's.
+ENV NGINX_ENVSUBST_OUTPUT_DIR=/tmp \
+    NGINX_ENVSUBST_FILTER=^WEB_ \
+    WEB_ENVIRONMENT=production \
+    WEB_API_URL=/api \
+    WEB_AUTH_URL= \
+    WEB_AUTH_CLIENT_ID=web \
+    WEB_TELEMETRY_URL= \
+    WEB_CSP_CONNECT_SRC="'self'" \
+    WEB_HSTS=max-age=31536000
+USER 101
+EXPOSE 8080
+HEALTHCHECK --interval=30s --timeout=5s --start-period=10s \
+    CMD ["wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/healthz"]

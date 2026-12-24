@@ -1,0 +1,35 @@
+name: Something is broken
+description: It does something other than it should
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        A security problem does not belong here, because an issue can be read by others. Tell the owner directly.
+        Leave out passwords, tokens and other people's data, also in screenshots and logs.
+  - type: textarea
+    id: steps
+    attributes:
+      label: What did you do?
+      description: The steps from the start, so that somebody else can see it too.
+      placeholder: |
+        1. Open …
+        2. Press …
+    validations:
+      required: true
+  - type: textarea
+    id: seen
+    attributes:
+      label: What happened, and what did you expect?
+    validations:
+      required: true
+  - type: input
+    id: where
+    attributes:
+      label: Where?
+      description: Version or commit, operating system, and the browser with its version if there is one.
+  - type: textarea
+    id: log
+    attributes:
+      label: The error message or trace id
+      render: text

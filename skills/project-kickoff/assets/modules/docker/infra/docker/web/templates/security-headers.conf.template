@@ -1,0 +1,17 @@
+# The security headers of every answer. Start as closed as this, and open one source at a time, each with its reason.
+#
+# - script-src has no 'unsafe-inline' and no 'unsafe-eval': injected script does not run, which is what this policy is for.
+# - style-src needs 'unsafe-inline' as long as a library writes <style> elements while the page runs.
+# - connect-src is a setting (WEB_CSP_CONNECT_SRC), because the addresses of the API, of sign-in, of the storage and of
+#   telemetry differ between environments.
+# - frame-ancestors 'none' keeps the app out of other sites' frames. Renewing a sign-in in a hidden frame needs 'self'
+#   here and in X-Frame-Options, and the sign-in address in frame-src.
+# - A header whose value is empty is not sent.
+add_header Content-Security-Policy "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src ${WEB_CSP_CONNECT_SRC}; worker-src 'self'; manifest-src 'self'; frame-src 'none'; frame-ancestors 'none'; form-action 'self'; base-uri 'none'; object-src 'none'" always;
+add_header Strict-Transport-Security "${WEB_HSTS}" always;
+add_header X-Content-Type-Options "nosniff" always;
+add_header X-Frame-Options "DENY" always;
+add_header Referrer-Policy "strict-origin-when-cross-origin" always;
+add_header Cross-Origin-Opener-Policy "same-origin" always;
+add_header Cross-Origin-Resource-Policy "same-origin" always;
+add_header Permissions-Policy "camera=(), microphone=(), geolocation=(), payment=(), usb=()" always;

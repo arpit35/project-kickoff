@@ -1,0 +1,214 @@
+# CI for {{PROJECT_NAME}}. How it is meant to be used (pushes in batches, minutes, a red run) is in README.md, "CI".
+#
+# - What runs is in research/delivery/steps/*.ci.json and .github/ci.config.json: folders, languages, commands, browsers,
+#   shards, time limits. This file only says how. scripts/ci-config.mjs explains every setting.
+# - `changes` finds out what changed since the last green push. A check runs only when its project exists and its files
+#   changed, so CI is green from the first commit on, before there is any code.
+# - `ci-gate` is the one check that branch protection requires. It is red when a job that had to run was skipped, and
+#   when a changed file is read by no check.
+# - Every job can read the code and nothing more, unless it says so. It has a time limit, and leaves no token on disk.
+#   Every action is pinned to a commit and every image to a digest. Renovate keeps the pins and their comments current.
+name: CI
+
+on:
+  push:
+    branches: ['{{DEFAULT_BRANCH}}']
+  pull_request:
+    branches: ['{{DEFAULT_BRANCH}}']
+  workflow_dispatch:
+
+# A new push to a pull request replaces the run before it. A run on the default branch always finishes, because it is
+# the record of that push.
+concurrency:
+  group: ci-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions: {}
+
+env:
+  # Only for the two small jobs that run before or without the settings.
+  NODE_VERSION: '{{NODE_VERSION}}'
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  changes:
+    name: What runs
+    # The settings are not read yet. Without GitHub's runners, set the repository variable CI_RUNNER.
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      # To ask which push was green last.
+      actions: read
+    outputs:
+      checks: ${{ steps.plan.outputs.checks }}
+      check_list: ${{ steps.plan.outputs.check_list }}
+      stack: ${{ steps.plan.outputs.stack }}
+      images: ${{ steps.plan.outputs.images }}
+      image_list: ${{ steps.plan.outputs.image_list }}
+      unread: ${{ steps.plan.outputs.unread }}
+      publish: ${{ steps.plan.outputs.publish }}
+      settings: ${{ steps.plan.outputs.settings }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # The whole history: the last green commit of the branch has to be in the clone.
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      - name: Compare what changed with the settings
+        id: plan
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          GITHUB_TOKEN: ${{ github.token }}
+          # A repository variable. Images are published only after the owner has set it to true.
+          PUBLISH_IMAGES: ${{ vars.PUBLISH_IMAGES }}
+        run: node .github/scripts/ci-changes.mjs
+
+  security:
+    name: Security
+    needs: changes
+    uses: ./.github/workflows/security.yml
+    permissions:
+      contents: read
+    with:
+      settings: ${{ needs.changes.outputs.settings }}
+
+  # One job for each check of the settings. GitHub rounds a job up to a whole minute and every job repeats the set-up,
+  # so short checks share one.
+  checks:
+    name: ${{ matrix.name }}
+    needs: changes
+    if: needs.changes.outputs.checks == 'true'
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: ${{ matrix.timeoutMinutes }}
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.changes.outputs.check_list) }}
+    defaults:
+      run:
+        working-directory: ${{ matrix.folder }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # The toolchains. A language that is not here is set up by the check's `install` commands (`toolchain: none`), or
+      # gets its set-up action here and in e2e-matrix.yml.
+      - if: matrix.packageManager == 'pnpm'
+        uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+        with:
+          package_json_file: ${{ matrix.folder }}/package.json
+      - if: matrix.toolchain == 'node'
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: ${{ matrix.nodeVersion }}
+          node-version-file: ${{ matrix.versionFile }}
+          cache: ${{ matrix.packageManager }}
+          cache-dependency-path: ${{ matrix.lockfile }}
+      - if: matrix.toolchain == 'python'
+        uses: astral-sh/setup-uv@1c37ad07a6a961277cf70c0d37d6f313000f5884 # v10.3.0
+        with:
+          version: ${{ matrix.uvVersion }}
+          working-directory: ${{ matrix.folder }}
+          enable-cache: true
+          cache-dependency-glob: ${{ matrix.lockfile }}
+      - if: matrix.toolchain == 'go'
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: ${{ matrix.versionFile }}
+          cache-dependency-path: ${{ matrix.lockfile }}
+      - name: Cache the tools
+        if: matrix.cache != ''
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ matrix.cache }}
+          key: ${{ matrix.cacheName }}-${{ runner.os }}-${{ hashFiles(matrix.lockfile) }}
+
+      - name: Install
+        env:
+          COMMANDS: ${{ toJSON(matrix.install) }}
+        run: bash "$GITHUB_WORKSPACE/.github/scripts/run-commands.sh" each
+      # Every command runs, whatever the one before it said: one push shows everything there is to fix.
+      - name: Check
+        env:
+          COMMANDS: ${{ toJSON(matrix.run) }}
+        run: bash "$GITHUB_WORKSPACE/.github/scripts/run-commands.sh" all
+      # A report helps to find the cause; that it could not be uploaded is never a reason for a red run.
+      - name: Keep the report of a failure
+        if: failure() && matrix.keep != ''
+        continue-on-error: true
+        timeout-minutes: 5
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: check-${{ strategy.job-index }}
+          path: ${{ matrix.keep }}
+          if-no-files-found: ignore
+          retention-days: 7
+
+  compose-smoke:
+    name: Local stack
+    needs: changes
+    if: needs.changes.outputs.stack == 'true'
+    uses: ./.github/workflows/compose-smoke.yml
+    permissions:
+      contents: read
+    with:
+      settings: ${{ needs.changes.outputs.settings }}
+
+  # A pull request, a manual run, and every push until publishing is turned on: build, try and scan the images.
+  images:
+    name: Images
+    needs: changes
+    if: needs.changes.outputs.images == 'true' && needs.changes.outputs.publish != 'true'
+    uses: ./.github/workflows/images.yml
+    permissions:
+      contents: read
+    with:
+      images: ${{ needs.changes.outputs.image_list }}
+      settings: ${{ needs.changes.outputs.settings }}
+
+  # A push once publishing is on: the same checks, then sign and tag. Only after everything else has passed.
+  images-publish:
+    name: Images (publish)
+    needs: [changes, security, checks, compose-smoke]
+    if: >-
+      !cancelled() && !failure() && needs.changes.outputs.images == 'true' &&
+      needs.changes.outputs.publish == 'true'
+    uses: ./.github/workflows/images.yml
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+    with:
+      images: ${{ needs.changes.outputs.image_list }}
+      settings: ${{ needs.changes.outputs.settings }}
+      publish: true
+
+  ci-gate:
+    name: ci-gate
+    needs: [changes, security, checks, compose-smoke, images, images-publish]
+    if: always()
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      - name: Every job that had to run passed
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+        run: node .github/scripts/ci-gate.mjs

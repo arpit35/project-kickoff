@@ -1,0 +1,104 @@
+{
+  "project": { "name": "{{PROJECT_NAME}}", "slug": "{{PROJECT_SLUG}}", "tagline": "{{PROJECT_TAGLINE}}" },
+  "maxAgents": {{MAX_AGENTS}},
+  "lanes": "single",
+  "defaultBranch": "{{DEFAULT_BRANCH}}",
+  "worktrees": { "root": ".claude/worktrees", "portBase": 20000, "portStep": 100 },
+  "uiSkills": { "app": "ui-ux-pro-max", "site": "motionsites-web-builder" },
+  "plan": {
+    "folders": { "app": "frontend", "site": "site" },
+    "sizing": {
+      "scale": 1, "session": 300000, "perFeature": 15000, "perCriterion": 20000, "perLine": 150, "perFileToRead": 5000,
+      "limit": 700000, "maxCriteria": 11, "maxLines": 1500, "maxFeatures": 5
+    }
+  },
+  "records": { "fold": true, "format": null },
+  "commit": {
+    "pattern": "^(feat|fix|docs|test|refactor|perf|style|chore|ci|build|revert)(\\([^)]+\\))?!?: \\S",
+    "maxSubject": 72, "recordsPrefix": "chore(delivery): "
+  },
+  "defectAreas": [
+    "acceptance", "scope", "production", "interface", "a11y", "tests", "observability", "security", "data", "deps",
+    "docs", "process"
+  ],
+  "scan": { "semgrepRules": ["p/default"] },
+  "verify": {
+    "repeats": 5,
+    "proofRuns": 20,
+    "maxReruns": 2,
+    "wideFailure": 3,
+    "hubLimit": 12,
+    "coverage": 90,
+    "parallel": 2,
+    "env": { "CI": "true", "NO_COLOR": "1" },
+    "records": [
+      "research/PROGRESS.md", "research/delivery/actuals.csv", "research/delivery/followups.md",
+      "research/delivery/decisions-log.md", "research/delivery/owner-actions.md", "research/delivery/reports/**",
+      "research/delivery/briefs/**", "research/delivery/milestones/**"
+    ],
+    "notChecked": [
+      { "files": ["**/*.md", "docs/**"], "why": "documents: people read them" },
+<!-- only: whole -->
+      {
+        "files": ["research/**", "!research/**/*.mjs"],
+        "why": "research, plan and records: the steps plan and records hold them at the milestone"
+      },
+<!-- /only -->
+<!-- only: lean -->
+      {
+        "files": ["research/**"],
+        "why": "research, plan and records: the steps plan and records hold them at the milestone. The delivery tools come from the kickoff, tested there"
+      },
+<!-- /only -->
+      { "files": [".claude/**"], "why": "agents and skills: they work on the next run, not in the product" },
+      {
+        "files": [".editorconfig", ".gitattributes", "**/.*ignore", "**/.gitkeep", "LICENSE*", ".env.example"],
+        "why": "settings of git and of editors, licences, examples"
+      }
+    ],
+    "steps": [
+      {
+        "id": "conflict-markers", "kind": "static",
+        "command": ["node", "research/delivery/tools/conflict-markers.mjs", "--base", "{base}"]
+      },
+      {
+        "id": "secrets", "kind": "scan", "modes": ["own", "check", "full"], "cheap": true, "ifMissing": "note",
+        "argsIf": { ".github/scanners/gitleaks.toml": ["--config", "{root}/.github/scanners/gitleaks.toml"] },
+        "command": ["gitleaks", "git", ".", "--redact", "--no-banner", "--verbose"],
+        "scoped": ["gitleaks", "dir", "{changedDir}", "--redact", "--no-banner", "--verbose"]
+      },
+<!-- only: whole -->
+      {
+        "id": "delivery-tools", "kind": "custom", "modes": ["own", "check", "full"],
+        "inputs": [
+          "research/**/*.mjs", "research/delivery/delivery.config.json", "research/delivery/steps/*.json",
+          "research/artifact/src/**"
+        ],
+        "command": ["node", "--test", "research/**/*.test.mjs"]
+      },
+<!-- /only -->
+      {
+        "id": "plan", "kind": "static", "modes": ["full"],
+        "command": ["node", "research/plan/build-roadmap.mjs", "--strict", "--check", "--quiet"]
+      },
+      {
+        "id": "static-analysis", "kind": "scan", "ifMissing": "note",
+        "files": [
+          "**/*.{js,jsx,mjs,cjs,ts,tsx,mts,cts,vue,svelte,py,go,rs,java,kt,kts,scala,swift,cs,rb,php,c,cc,cpp,h,hpp,sh,tf,yml,yaml}",
+          "**/*Dockerfile", "!research/**", "!docs/**", "!.claude/**"
+        ],
+        "command": [
+          "semgrep", "scan", "--metrics", "off", "--error", "--severity", "ERROR", "--config={rule}",
+          "--exclude=research", "--exclude=docs", "--exclude=.claude", "."
+        ],
+        "scoped": [
+          "semgrep", "scan", "--metrics", "off", "--error", "--severity", "ERROR", "--config={rule}", "{file}"
+        ]
+      },
+      {
+        "id": "records", "kind": "custom", "modes": ["full"], "order": 9, "lock": false,
+        "command": ["node", "research/delivery/tools/check-records.mjs"]
+      }
+    ]
+  }
+}

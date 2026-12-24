@@ -1,0 +1,12 @@
+# Text is stored and checked out with LF, so that Windows checkouts and worktrees match what the formatters expect.
+* text=auto eol=lf
+
+# Windows command files need CRLF.
+*.bat text eol=crlf
+*.cmd text eol=crlf
+
+# Third-party skills keep the bytes of their authors: some carry checksums of their own files.
+.claude/skills/** -text
+
+# Generated files: folded in diffs. Regenerate them, never merge them by hand.
+research/plan/roadmap.json linguist-generated=true

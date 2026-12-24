@@ -1,0 +1,179 @@
+{
+  "releases": [
+    {
+      "id": "MVP",
+      "title": "First usable version",
+      "goal": "One small team keeps its habits in Tidepool for a week."
+    },
+    {
+      "id": "V1",
+      "title": "Worth paying for",
+      "goal": "Teams stay longer than a month and some of them pay."
+    }
+  ],
+  "milestones": [
+    {
+      "id": "M0",
+      "title": "Foundations",
+      "release": "MVP",
+      "goal": "A person signs in to a running, observed and tested app.",
+      "sliceIds": [
+        "S-001",
+        "S-002"
+      ],
+      "e2eScenarios": [
+        {
+          "id": "M0-1",
+          "title": "A new person signs in",
+          "steps": [
+            "Open the app without a session.",
+            "Type mira@example.com and send the link.",
+            "Open the link from the local mailbox.",
+            "Reload the page, then sign out."
+          ],
+          "expected": [
+            "The sign-in page appears.",
+            "The page says to check the inbox.",
+            "The empty board of a new team appears.",
+            "The session survives the reload and ends with the sign-out."
+          ]
+        },
+        {
+          "id": "M0-2",
+          "title": "The database is down",
+          "steps": [
+            "Stop the database.",
+            "Open the app.",
+            "Start the database and press Retry."
+          ],
+          "expected": [
+            "Nothing hangs.",
+            "The page says the service is unavailable.",
+            "The app recovers without a reload."
+          ]
+        }
+      ],
+      "matrix": {
+        "browsers": [
+          "chromium",
+          "firefox",
+          "webkit"
+        ],
+        "os": [
+          "linux"
+        ],
+        "viewports": [
+          {
+            "name": "phone",
+            "width": 390,
+            "height": 844
+          },
+          {
+            "name": "tablet",
+            "width": 820,
+            "height": 1180
+          },
+          {
+            "name": "laptop",
+            "width": 1280,
+            "height": 720
+          },
+          {
+            "name": "desktop",
+            "width": 1440,
+            "height": 900
+          }
+        ],
+        "policy": "Every scenario in every browser at the desktop size, and in Chromium at every size."
+      },
+      "releaseGate": [],
+      "status": "planned",
+      "goNoGo": null
+    },
+    {
+      "id": "M1",
+      "title": "First usable board",
+      "release": "MVP",
+      "goal": "Two people of one team keep their habits on one board.",
+      "sliceIds": [
+        "S-003",
+        "S-004"
+      ],
+      "e2eScenarios": [
+        {
+          "id": "M1-1",
+          "title": "A first habit",
+          "steps": [
+            "Sign in as Mira.",
+            "Add \"Ten-minute tidy\" for Monday to Friday.",
+            "Click today.",
+            "Reload."
+          ],
+          "expected": [
+            "The empty board invites her to add a habit.",
+            "The row appears with five open days.",
+            "The day is marked at once.",
+            "The day is still marked."
+          ]
+        },
+        {
+          "id": "M1-2",
+          "title": "A colleague joins",
+          "steps": [
+            "As Mira, invite jon@example.com.",
+            "As Jon, open the link and sign in.",
+            "As Jon, check off today.",
+            "Look at Mira's board."
+          ],
+          "expected": [
+            "The invitation is listed as open.",
+            "Jon sees the board with the habit.",
+            "The day is marked for Jon.",
+            "Within ten seconds Mira's board shows it."
+          ]
+        }
+      ],
+      "matrix": {
+        "browsers": [
+          "chromium",
+          "firefox",
+          "webkit"
+        ],
+        "os": [
+          "linux"
+        ],
+        "viewports": [
+          {
+            "name": "phone",
+            "width": 390,
+            "height": 844
+          },
+          {
+            "name": "tablet",
+            "width": 820,
+            "height": 1180
+          },
+          {
+            "name": "laptop",
+            "width": 1280,
+            "height": 720
+          },
+          {
+            "name": "desktop",
+            "width": 1440,
+            "height": 900
+          }
+        ],
+        "policy": "Every scenario in every browser at the desktop size, and in Chromium at every size."
+      },
+      "releaseGate": [
+        "Every slice of the release is validated and its report is linked.",
+        "Every scenario of M0 and M1 passes in the whole matrix.",
+        "No open defect of severity blocker or major.",
+        "The owner has tried both scenarios and signed the GATE row."
+      ],
+      "status": "planned",
+      "goNoGo": null
+    }
+  ]
+}

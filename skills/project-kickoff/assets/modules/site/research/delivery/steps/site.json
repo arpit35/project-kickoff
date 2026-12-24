@@ -1,0 +1,63 @@
+{
+  "module": "site",
+  "about": "What verify.mjs checks of the landing site in site/. The app's token file starts its steps too, because the site takes its colours from it.",
+  "scan": { "semgrepRules": ["p/typescript"], "files": ["**/*.{js,jsx,mjs,cjs,ts,tsx,mts,cts}"] },
+  "leftovers": ["playwright"],
+  "steps": [
+    {
+      "id": "site-boundaries", "kind": "static", "proves": false, "onlyIf": ["site/scripts/check-boundaries.mjs"],
+      "inputs": ["site/**", "frontend/**", "backend/**", ".claude/skills/**"],
+      "command": ["node", "site/scripts/check-boundaries.mjs"]
+    },
+    {
+      "id": "site-scripts", "kind": "static", "onlyIf": ["site/scripts"],
+      "inputs": ["site/scripts/**"],
+      "command": ["node", "--test", "site/scripts/*.test.mjs"]
+    },
+    {
+      "id": "site-install", "kind": "static", "cwd": "site", "onlyIf": ["site/pnpm-lock.yaml"],
+      "runIfMissing": "site/node_modules",
+      "inputs": ["site/{package.json,pnpm-lock.yaml,pnpm-workspace.yaml}"],
+      "command": ["pnpm", "install", "--frozen-lockfile"]
+    },
+    {
+      "id": "site-check", "kind": "static", "cwd": "site", "onlyIf": ["site/package.json"],
+      "needs": ["site-install"],
+      "inputs": ["site/**", "frontend/src/index.css"],
+      "command": ["pnpm", "check"]
+    },
+    {
+      "id": "site-build", "kind": "build", "cwd": "site", "onlyIf": ["site/package.json"],
+      "needs": ["site-install"],
+      "inputs": ["site/**", "frontend/src/index.css"],
+      "command": ["pnpm", "build"]
+    },
+    {
+      "id": "site-tests", "kind": "unit", "cwd": "site", "onlyIf": ["site/package.json"], "needs": ["site-install"],
+      "inputs": ["site/**", "frontend/src/index.css"],
+      "tests": ["site/**/*.test.{js,mjs,ts,tsx}", "!site/scripts/**"],
+      "command": ["pnpm", "test"]
+    },
+    {
+      "id": "site-e2e", "kind": "custom", "cwd": "site", "onlyIf": ["site/package.json"], "needs": ["site-build"],
+      "browsers": { "slice": ["chromium*"], "full": ["*"] },
+      "inputs": ["site/**", "frontend/src/index.css"],
+      "env": { "PLAYWRIGHT_JUNIT_OUTPUT_FILE": "{report}" },
+      "tests": ["site/**/*.spec.{js,mjs,ts,tsx}"],
+      "command": [
+        "pnpm", "test:e2e", "--project={browser}", "--retries=0", "--forbid-only", "--reporter=line,junit"
+      ]
+    },
+    {
+      "id": "site-audit", "kind": "scan", "program": "trivy", "ifMissing": "note",
+      "onlyIf": ["site/pnpm-lock.yaml"],
+      "inputs": ["site/pnpm-lock.yaml"],
+      "argsIf": { ".github/scanners/trivy.yaml": ["--config", ".github/scanners/trivy.yaml"] },
+      "command": [
+        "node", "research/delivery/tools/advisories.mjs", "--format", "trivy", "--base", "{base}", "--lockfile",
+        "site/pnpm-lock.yaml", "--notes", "{logs}/advisories.md", "--", "trivy", "fs", "site/pnpm-lock.yaml",
+        "--format", "json", "--quiet", "--scanners", "vuln"
+      ]
+    }
+  ]
+}

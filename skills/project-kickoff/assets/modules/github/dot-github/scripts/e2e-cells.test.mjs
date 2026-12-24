@@ -1,0 +1,76 @@
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { describe, it } from 'node:test'
+
+import { cellsOf, main } from './e2e-cells.mjs'
+import { UsageError } from './shared.mjs'
+import { capture, tempRepo } from './testing.mjs'
+
+const config = {
+  runner: 'linux-runner',
+  timeoutMinutes: 10,
+  versions: { node: '26' },
+  scenarios: {
+    folder: 'app',
+    toolchain: 'none',
+    run: ['play {milestone} {browser} {shard}'],
+    runners: { linux: 'linux-runner', macos: 'mac-runner' },
+    shards: 2,
+    timeoutMinutes: 30,
+  },
+}
+const matrix = (os, browsers) => ({ milestones: [{ id: 'M0', matrix: { os, browsers } }] })
+const cells = (options, plan = matrix(['linux', 'macos'], ['chromium', 'webkit'])) =>
+  cellsOf({ milestone: 'M0', ...options }, plan, config, () => true)
+
+describe('the jobs of a milestone', () => {
+  it("are its matrix's systems and browsers, in shards", () => {
+    const all = cells({})
+    assert.equal(all.length, 2 * 2 * 2)
+    assert.deepEqual([all[0].name, all[0].runner, all[0].run[0]], ['linux, chromium (1 of 2)', 'linux-runner', 'play M0 chromium 1/2'])
+    assert.equal(all.at(-1).runner, 'mac-runner')
+  })
+
+  it('can be narrowed to some systems and browsers, but never to one the milestone does not name', () => {
+    assert.deepEqual(
+      cells({ systems: 'macos', browsers: 'webkit' }).map((cell) => cell.run[0]),
+      ['play M0 webkit 1/2', 'play M0 webkit 2/2'],
+    )
+    assert.throws(() => cells({ systems: 'windows' }), /windows is not one of the systems/)
+    assert.throws(() => cells({ browsers: 'opera' }), /opera is not one of the browsers/)
+  })
+
+  it('are one for each system when the product has no browser, for example a command line tool', () => {
+    const tool = { ...config, scenarios: { ...config.scenarios, shards: 1, run: ['play {milestone}'] } }
+    const plan = matrix(['linux', 'macos'], [])
+    const all = cellsOf({ milestone: 'M0' }, plan, tool, () => true)
+    assert.deepEqual(all.map((cell) => [cell.name, cell.run[0]]), [['linux', 'play M0'], ['macos', 'play M0']])
+    // A command that asks for a browser would run with none, and could be green without a test.
+    assert.throws(() => cells({}, plan), /use \{browser\}, but the matrix of M0 names none/)
+  })
+
+  it('need a known milestone, a runner for each system, and scenarios in the settings', () => {
+    assert.throws(() => cells({ milestone: 'M9' }), UsageError)
+    assert.throws(() => cells({}, matrix(['beos'], ['chromium'])), /no runner for beos/)
+    assert.throws(() => cellsOf({ milestone: 'M0' }, matrix([], []), {}, () => true), /no file .* has scenarios/)
+  })
+})
+
+describe('the command', () => {
+  it('writes the matrix for the workflow and the limits for people', async () => {
+    const root = tempRepo({ 'research/plan/milestones.json': JSON.stringify(matrix(['linux'], ['chromium'])), out: '' })
+    const env = { GITHUB_OUTPUT: join(root, 'out') }
+    const { code, out } = await capture(() => main(['--milestone', 'M0', '--systems', ''], { root, env, config }))
+    assert.equal(code, 0)
+    assert.match(out, /M0: 2 jobs[\s\S]*\| linux, chromium \(1 of 2\) \| linux-runner \| 30 \|/)
+    assert.equal(JSON.parse(readFileSync(env.GITHUB_OUTPUT, 'utf8').slice('cells='.length)).length, 2)
+  })
+
+  it('refuses a call without a milestone, and an empty matrix', () => {
+    const root = tempRepo({ 'research/plan/milestones.json': JSON.stringify(matrix([], [])) })
+    assert.throws(() => main([], { root, config }), /--milestone is missing/)
+    assert.throws(() => main(['--all', 'x'], { root, config }), UsageError)
+    assert.throws(() => main(['--milestone', 'M0'], { root, config }), /names no system/)
+  })
+})

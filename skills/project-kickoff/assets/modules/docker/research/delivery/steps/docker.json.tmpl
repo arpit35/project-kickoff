@@ -1,0 +1,72 @@
+{
+  "module": "docker",
+  "about": "What verify.mjs checks of the images and of the local stack. Every setting is explained in research/delivery/tools/README.md.",
+  "scan": { "semgrepRules": ["p/dockerfile", "p/javascript"], "files": ["**/*Dockerfile*", "**/*.mjs"] },
+  "ports": [
+    "WEB_HOST_PORT", "API_HOST_PORT", "POSTGRES_HOST_PORT", "VALKEY_HOST_PORT", "STORAGE_HOST_PORT",
+    "MAIL_HOST_PORT", "KEYCLOAK_HOST_PORT"
+  ],
+  "notChecked": [
+    {
+      "files": ["infra/docker/{postgres,keycloak}/**"],
+      "why": "read when the stack starts: by the tests that use it, and by the smoke test of CI"
+    }
+  ],
+  "steps": [
+    {
+      "id": "compose-rules", "kind": "static", "program": "docker", "ifMissing": "note", "onlyIf": ["compose.yaml"],
+      "inputs": ["compose.yaml", "infra/**/compose*.yaml", "infra/**/env.example", ".env.example"],
+      "command": ["node", "infra/docker/compose-lint.mjs"]
+    },
+    {
+      "id": "stack-scripts", "kind": "static", "onlyIf": ["infra/docker"],
+      "inputs": ["infra/docker/*.mjs", "infra/**/env.example"],
+      "command": ["node", "--test", "infra/docker/*.test.mjs"]
+    },
+    {
+      "id": "image-api", "kind": "docker", "modes": ["own", "check", "full"], "ifMissing": "note",
+      "onlyIf": ["infra/docker/api.Dockerfile", "backend/pyproject.toml"],
+      "inputs": ["infra/docker/api.Dockerfile", ".dockerignore", "backend/**/pyproject.toml", "backend/uv.lock"],
+      "command": [
+        "docker", "build", "--file", "infra/docker/api.Dockerfile", "--tag", "{{PROJECT_SLUG}}-api:check", "."
+      ]
+    },
+    {
+      "id": "image-web", "kind": "docker", "modes": ["own", "check", "full"], "ifMissing": "note",
+      "onlyIf": ["infra/docker/web.Dockerfile", "frontend/package.json"],
+      "inputs": [
+        "infra/docker/web.Dockerfile", "infra/docker/web/**", ".dockerignore",
+        "frontend/{package.json,pnpm-lock.yaml}"
+      ],
+      "command": [
+        "docker", "build", "--file", "infra/docker/web.Dockerfile", "--tag", "{{PROJECT_SLUG}}-web:check", "."
+      ]
+    },
+    {
+      "id": "image-api-audit", "kind": "scan", "program": "trivy", "ifMissing": "note",
+      "onlyIf": ["infra/docker/api.Dockerfile", "backend/pyproject.toml"], "needs": ["image-api"],
+      "inputs": ["infra/docker/api.Dockerfile", ".dockerignore", "backend/**/pyproject.toml", "backend/uv.lock"],
+      "argsIf": { ".github/scanners/trivy.yaml": ["--config", ".github/scanners/trivy.yaml"] },
+      "command": [
+        "node", "research/delivery/tools/advisories.mjs", "--format", "trivy", "--base", "{base}", "--lockfile",
+        "backend/uv.lock", "--image", "infra/docker/api.Dockerfile", "--notes", "{logs}/advisories.md", "--",
+        "trivy", "image", "{{PROJECT_SLUG}}-api:check", "--format", "json", "--quiet", "--scanners", "vuln"
+      ]
+    },
+    {
+      "id": "image-web-audit", "kind": "scan", "program": "trivy", "ifMissing": "note",
+      "onlyIf": ["infra/docker/web.Dockerfile", "frontend/package.json"], "needs": ["image-web"],
+      "inputs": [
+        "infra/docker/web.Dockerfile", "infra/docker/web/**", ".dockerignore",
+        "frontend/{package.json,pnpm-lock.yaml}"
+      ],
+      "argsIf": { ".github/scanners/trivy.yaml": ["--config", ".github/scanners/trivy.yaml"] },
+      "command": [
+        "node", "research/delivery/tools/advisories.mjs", "--format", "trivy", "--base", "{base}", "--lockfile",
+        "frontend/pnpm-lock.yaml", "--image", "infra/docker/web.Dockerfile", "--image", "infra/docker/web/**",
+        "--notes", "{logs}/advisories.md", "--", "trivy", "image", "{{PROJECT_SLUG}}-web:check", "--format", "json",
+        "--quiet", "--scanners", "vuln"
+      ]
+    }
+  ]
+}

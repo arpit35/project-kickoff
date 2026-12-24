@@ -1,0 +1,14 @@
+{
+  "name": "arpit35",
+  "owner": { "name": "arpit35", "url": "https://github.com/arpit35" },
+  "description": "Skills for Claude Code by arpit35",
+  "plugins": [
+    {
+      "name": "project-kickoff",
+      "source": "./",
+      "description": "Researches the market for your idea, tells you whether it is worth building, plans it, and sets up a repository in which Claude Code agents can build it.",
+      "category": "productivity",
+      "keywords": ["project-planning", "market-research", "roadmap", "scaffolding", "multi-agent"]
+    }
+  ]
+}

@@ -1,0 +1,156 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+
+import { loadPlan } from './lib/plan.mjs'
+import { file, ledger, make, projectWith, script } from './lib/testing.mjs'
+import { lanesOf, nextSlices } from './next-slices.mjs'
+
+/** A plan whose first milestone holds the given slices. `config` goes into delivery.config.json. */
+function next(t, slices, { lanes, config = {}, milestones, progress } = {}) {
+  const root = projectWith(t, (docs) => {
+    docs['CHANGELOG.md'] = '# Changes\n'
+    if (progress) docs['research/PROGRESS.md'] = progress
+    file(docs, 'slices.json').slices = slices
+    file(docs, 'milestones.json').milestones = milestones ?? [make.milestone('M0', slices.map((s) => s.id))]
+    Object.assign(docs['research/delivery/delivery.config.json'], config)
+  })
+  return nextSlices(loadPlan(root), lanes)
+}
+const slice = (n, more) => make.slice(`S-00${n}`, 'M0', more)
+const reasonFor = (result, id) => result.leftOut.find((s) => s.id === id)?.reason
+
+test('a slice is ready when everything it depends on is validated; the most awaited goes first', (t) => {
+  const result = next(t, [
+    slice(1, { status: 'validated' }),
+    slice(2, { dependsOn: ['S-001'] }),
+    slice(3, { dependsOn: ['S-001'] }),
+    slice(4, { dependsOn: ['S-003'] }),
+  ])
+  assert.deepEqual(result.ready.map((s) => [s.id, s.waiting]), [['S-003', 1], ['S-002', 0]])
+  assert.deepEqual(result.group, ['S-003'])
+  assert.equal(reasonFor(result, 'S-004'), 'waits for S-003 (planned)')
+  assert.equal(result.advice, 'Next: node research/plan/make-brief.mjs S-003')
+})
+
+test('the largest group shares no path, and says why each other slice waits', (t) => {
+  const result = next(
+    t,
+    [
+      slice(1, { writeSet: ['src/a/**', 'CHANGELOG.md'] }),
+      slice(2, { writeSet: ['src/a/x.ts', 'src/b/**'] }),
+      slice(3, { writeSet: ['src/c/**', 'CHANGELOG.md'] }),
+      slice(4, { writeSet: ['src/d/**'] }),
+      slice(5, { writeSet: ['src/e/**'] }),
+    ],
+    { lanes: 3 },
+  )
+  assert.deepEqual(result.group, ['S-001', 'S-003', 'S-004'])
+  assert.match(reasonFor(result, 'S-002'), /writes src\/a\/x\.ts, which S-001 writes too/)
+  assert.equal(reasonFor(result, 'S-005'), 'fits, but no lane is left')
+  assert.match(result.advice, /^Worktrees need "lanes"/)
+  assert.match(result.advice, /worktree\.mjs open S-001\n.*make-brief\.mjs S-001 --worktree/)
+})
+
+test('a slice of shared code runs alone', (t) => {
+  const first = next(t, [slice(1, { sharedCode: true }), slice(2), slice(3)], { lanes: 3 })
+  assert.deepEqual(first.group, ['S-001'])
+  assert.match(reasonFor(first, 'S-002'), /S-001 changes code most of the product uses/)
+  const later = next(t, [slice(1), slice(2, { sharedCode: true }), slice(3)], { lanes: 3 })
+  assert.deepEqual(later.group, ['S-001', 'S-003'])
+})
+
+test('two migrations at once would follow the same last one', (t) => {
+  const migrations = (folder, config) =>
+    next(t, [slice(1, { writeSet: [`src/a/${folder}/1.sql`] }), slice(2, { writeSet: [`src/b/${folder}/2.sql`] })], { lanes: 2, config }).group
+  assert.deepEqual(migrations('migrations'), ['S-001'])
+  assert.deepEqual(migrations('changes'), ['S-001', 'S-002'])
+  assert.deepEqual(migrations('changes', { plan: { migrationFolders: ['changes'] } }), ['S-001'])
+})
+
+test('a slice in work takes a lane, and keeps what it writes', (t) => {
+  const result = next(
+    t,
+    [slice(1, { status: 'implemented', writeSet: ['src/a/**'] }), slice(2, { writeSet: ['src/a/x.ts'] }), slice(3), slice(4)],
+    { lanes: 2 },
+  )
+  assert.deepEqual(result.inWork.map((s) => s.id), ['S-001'])
+  assert.deepEqual(result.group, ['S-003'])
+  assert.match(reasonFor(result, 'S-002'), /which S-001 writes too; S-001 is in work/)
+  assert.match(result.advice, /worktree\.mjs open S-003/)
+  assert.equal(next(t, [slice(1, { status: 'in_progress' }), slice(2)], { lanes: 1 }).group.length, 0)
+})
+
+test('the number of lanes follows the settings', () => {
+  assert.equal(lanesOf({ lanes: 'single', maxAgents: 5 }), 1)
+  assert.equal(lanesOf({ lanes: 'paired', maxAgents: 5 }), 2)
+  assert.equal(lanesOf({ lanes: 'paired', maxAgents: 1 }), 1)
+  assert.equal(lanesOf({ lanes: 'parallel', maxAgents: 5 }), 5)
+})
+
+test('in pairs the second lane opens when the first slice goes to its validator', (t) => {
+  const pair = (status, options) => next(t, [slice(1, { status }), slice(2)], { config: { lanes: 'paired' }, ...options })
+  const first = pair('planned')
+  assert.deepEqual(first.group, ['S-001'])
+  assert.match(first.advice, /^Next: node research\/plan\/make-brief\.mjs S-001\n.*goes to its validator/)
+  const building = pair('in_progress')
+  assert.deepEqual(building.group, [])
+  assert.match(building.advice, /S-001 is in work: .*goes to its validator/)
+  const validating = pair('implemented')
+  assert.deepEqual(validating.group, ['S-002'])
+  assert.match(validating.advice, /worktree\.mjs open S-002/)
+  assert.deepEqual(pair('planned', { lanes: 2 }).group, ['S-001', 'S-002'], '--lanes asks for them all at once')
+})
+
+test('nothing starts before the owner has opened the gates of the kickoff', (t) => {
+  const shut = next(t, [slice(1)], { progress: ledger('done', 'GATE') })
+  assert.deepEqual([shut.group, shut.gates], [[], ['Plan']])
+  assert.match(shut.advice, /GATE "Plan" in research\/PROGRESS\.md is not open/)
+  assert.equal(reasonFor(shut, 'S-001'), 'waits for the owner')
+  assert.deepEqual(shut.ready, [], 'a slice is ready or it waits, never both')
+  assert.deepEqual(next(t, [slice(1)], { progress: ledger('done', 'done') }).group, ['S-001'])
+})
+
+test('a rejected slice holds the milestone up no longer than a dropped one', (t) => {
+  assert.match(next(t, [slice(1, { status: 'validated' }), slice(2, { status: 'rejected' })]).advice, /Next is its milestone pass/)
+})
+
+test('while the pass of a milestone runs nothing starts, and its verdict says what comes next', (t) => {
+  const testing = (goNoGo, more = []) =>
+    next(t, [slice(1, { status: 'validated' }), ...more], {
+      milestones: [make.milestone('M0', ['S-001', ...more.map((s) => s.id)], { status: 'testing', goNoGo })],
+    })
+  const record = 'research/delivery/milestones/M0/gonogo.json'
+  const running = testing(null, [slice(2)])
+  assert.deepEqual(running.group, [])
+  assert.match(running.advice, /The pass of M0 is running/)
+  assert.equal(reasonFor(running, 'S-002'), 'waits for the pass of M0')
+  assert.deepEqual(running.ready, [])
+  const no = { verdict: 'no-go', record }
+  assert.match(testing(no).advice, /no-go.*--for M0-D1[^]*milestone M0 --status done/)
+  assert.deepEqual(testing(no, [slice(2, { kind: 'fix' })]).group, ['S-002'])
+  assert.match(testing({ verdict: 'go', record }).advice, /M0 waits for the owner at its GATE[^]*milestone M0 --status done/)
+})
+
+test('a milestone is finished before the next one begins', (t) => {
+  const slices = [slice(1, { status: 'validated' }), make.slice('S-002', 'M1')]
+  const milestones = (status) => [make.milestone('M0', ['S-001'], { status }), make.milestone('M1', ['S-002'])]
+  const waiting = next(t, slices, { milestones: milestones('in_progress') })
+  assert.deepEqual(waiting.ready, [])
+  assert.match(waiting.advice, /Every slice of M0 is closed\. Next is its milestone pass, alone/)
+  assert.deepEqual(next(t, slices, { milestones: milestones('done') }).group, ['S-002'])
+  const last = next(t, slices.slice(0, 1), { milestones: milestones('done').slice(0, 1) })
+  assert.match(last.advice, /^Every milestone is done\. .*research\/plan\/prompts\/_shared\.md/)
+})
+
+test('a blocked slice is named and never started', (t) => {
+  const result = next(t, [slice(1, { status: 'blocked' })])
+  assert.equal(reasonFor(result, 'S-001'), 'is blocked')
+  assert.match(result.advice, /look at the blocked slices first/)
+})
+
+test('the command prints text or JSON, and refuses a wrong number of lanes', (t) => {
+  const root = projectWith(t)
+  assert.match(script('next-slices.mjs', root).stdout, /May start together: S-001/)
+  assert.deepEqual(JSON.parse(script('next-slices.mjs', root, '--json', '--lanes', '2').stdout).group, ['S-001'])
+  for (const lanes of ['0', 'two', '1.5']) assert.equal(script('next-slices.mjs', root, '--lanes', lanes).status, 2)
+})

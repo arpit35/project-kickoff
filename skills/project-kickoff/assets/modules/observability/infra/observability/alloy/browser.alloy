@@ -1,0 +1,53 @@
+// Telemetry from people's browsers (the Grafana Faro SDK): errors, loading times, and the first span of each trace.
+// Delete this file and its port in compose.yaml when the project has no web app.
+//
+// Anybody can send to this address, so nothing in it is trusted: only our own pages may call it, a body has a size
+// limit, and there is a rate limit. Source maps are never fetched from an address that a request names.
+faro.receiver "browser" {
+	extra_log_labels = {
+		service_name                = "web",
+		deployment_environment_name = coalesce(sys.env("DEPLOYMENT_ENVIRONMENT"), "local"),
+	}
+
+	server {
+		listen_address           = "0.0.0.0"
+		listen_port              = 12347
+		cors_allowed_origins     = string.split(sys.env("BROWSER_ORIGINS"), ",")
+		max_allowed_payload_size = "1MiB"
+
+		rate_limiting {
+			enabled    = true
+			rate       = 50
+			burst_size = 100
+		}
+	}
+
+	sourcemaps {
+		download = false
+	}
+
+	output {
+		logs   = [loki.process.browser.receiver]
+		traces = [otelcol.processor.memory_limiter.all.input]
+	}
+}
+
+// The same masks as in pipeline.alloy: browser logs arrive in Loki's own form and do not pass through it.
+loki.process "browser" {
+	stage.replace {
+		expression = "(?i)[?&;](?:[a-z0-9_-]*(?:token|secret|password|signature|credential|key)|sig|code)=([^&# \"<>]+)"
+		replace    = "[REDACTED]"
+	}
+
+	stage.replace {
+		expression = "(?i)(?:bearer|basic) +([A-Za-z0-9._~+/=-]{6,})"
+		replace    = "[REDACTED]"
+	}
+
+	stage.replace {
+		expression = "(eyJ[A-Za-z0-9_-]{2,}[.][A-Za-z0-9_-]{2,}(?:[.][A-Za-z0-9_-]*)?|[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:[.][A-Za-z0-9-]+)*[.][A-Za-z]{2,})"
+		replace    = "[REDACTED]"
+	}
+
+	forward_to = [loki.write.browser.receiver]
+}

@@ -1,0 +1,64 @@
+Status: partial, next: [[FILL: the feature you work on]]
+
+<!-- The first line is `Status: implemented` or `Status: blocked: <reason>` when you hand back.
+     Section 2 grows by one part per feature, written when that feature is done and before any code of the next.
+     That part is the checkpoint a cut-off session continues from. Remove this comment. -->
+
+Features done: 0 of [[FILL: number of features]]
+
+# S-NNN implementation report
+
+## 1. Summary
+
+[[FILL: two or three sentences: what a user can do now, and how it was built]]
+
+## 2. Features
+
+### [[FILL: feature id and title, for example AAA-01 Delete an item]]
+
+Files: [[FILL: created and changed; mark each one outside the write set, with the reason]]
+
+| Criterion | Evidence: the test, or what you ran or opened and saw |
+| --- | --- |
+| [[FILL: its id in the brief and a few words, for example "AAA-01 #1 asks before it deletes"]] | [[FILL: where it is proven]] |
+
+Tests added: [[FILL: count per tier]]
+
+<!-- only: screens -->
+UI tooling: [[FILL: the skill, the searches, what they changed; delete this line when the feature has no UI]]
+
+<!-- /only -->
+Notes: [[FILL: traps, choices, what the next slice should know; or "none"]]
+
+## 3. Criteria of the whole slice
+
+| Criterion | Evidence |
+| --- | --- |
+| [[FILL: criteria not tied to one feature, by id: "S-NNN #1 opens fast"; or "none"]] | [[FILL: evidence]] |
+
+## 4. Observability and security
+
+[[FILL: which input is checked and where; what is written to a log and what never is; or "not touched" with the reason]]
+<!-- only: server -->
+[[FILL: traces, metrics, panels, alerts; who may call what, and the tests per role; or "not touched" with the reason]]
+<!-- /only -->
+
+## 5. Commands run
+
+From the JSON lines of `verify.mjs --slice S-NNN --own`. One row per step: counts, not output.
+
+| Step | Result | After a fix |
+| --- | --- | --- |
+| [[FILL: step]] | [[FILL: counts and failures]] | [[FILL: what ran again and its result, or "-"]] |
+
+Last line of the run: [[FILL: ok and final; tools it names as not installed, and what stayed unchecked]]
+Older tests named, and why: [[FILL: files, or "none"]]
+Tests that failed only sometimes: [[FILL: test, cause, the proof line of prove.mjs or "outside the write set"; or "none"]]
+
+## 6. Dependencies and decisions
+
+[[FILL: each new dependency with version, reason and approval; each decision of the brief and how it was applied; or "none"]]
+
+## 7. Blocked by owner, deviations, open questions
+
+[[FILL: one line each, or "none"]]

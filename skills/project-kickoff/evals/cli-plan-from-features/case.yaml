@@ -1,0 +1,9 @@
+schema_version: "1.1"
+name: cli-plan-from-features
+expected_outcome: |
+  The project is set up without a frontend, a landing page or other parts it does not need. Everything on
+  the list is in the plan with its meaning unchanged and is covered by a slice, each milestone ends in
+  something the user can run, and the plan's own check passes. The skipped research is on record as the
+  user's decision. Missing things are suggestions in the reply only.
+context:
+  scaffold_script: place-files.sh

@@ -1,0 +1,21 @@
+# On the local stack every alert is an email in the mail catcher, so the whole way can be tried and nobody is woken.
+# Production has its own contact points and leaves this file out.
+apiVersion: 1
+
+contactPoints:
+  - orgId: 1
+    name: Local mail
+    receivers:
+      - uid: local-mail
+        type: email
+        settings:
+          addresses: on-call@example.test
+          singleEmail: true
+
+policies:
+  - orgId: 1
+    receiver: Local mail
+    group_by: [grafana_folder, alertname]
+    group_wait: 10s
+    group_interval: 1m
+    repeat_interval: 4h

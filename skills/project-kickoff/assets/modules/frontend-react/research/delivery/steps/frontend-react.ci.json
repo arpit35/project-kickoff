@@ -1,0 +1,68 @@
+{
+  "module": "frontend-react",
+  "checks": [
+    {
+      "name": "Frontend: types, lint, format, generated client, build",
+      "folder": "frontend",
+      "exists": "frontend/package.json",
+      "changes": ["frontend/**", "shared/**"],
+      "alsoOn": ["**", "!research/**", "!.claude/**"],
+      "toolchain": "node",
+      "packageManager": "pnpm",
+      "versionFile": "frontend/.nvmrc",
+      "lockfile": "frontend/pnpm-lock.yaml",
+      "install": ["pnpm install --frozen-lockfile"],
+      "run": [
+        "pnpm typecheck",
+        "pnpm lint",
+        "pnpm format:check",
+        "pnpm run --if-present gen:api && git diff --exit-code",
+        "pnpm build"
+      ]
+    },
+    {
+      "name": "Frontend: unit and component tests",
+      "folder": "frontend",
+      "exists": "frontend/package.json",
+      "changes": ["frontend/**", "shared/**"],
+      "toolchain": "node",
+      "packageManager": "pnpm",
+      "versionFile": "frontend/.nvmrc",
+      "lockfile": "frontend/pnpm-lock.yaml",
+      "install": ["pnpm install --frozen-lockfile"],
+      "run": [
+        "pnpm test:coverage --coverage.thresholds.statements={coverage} --coverage.thresholds.branches={coverage} --coverage.thresholds.functions={coverage} --coverage.thresholds.lines={coverage}"
+      ]
+    },
+    {
+      "name": "Frontend: browser tests",
+      "folder": "frontend",
+      "exists": "frontend/package.json",
+      "changes": ["frontend/**", "shared/**"],
+      "toolchain": "node",
+      "packageManager": "pnpm",
+      "versionFile": "frontend/.nvmrc",
+      "lockfile": "frontend/pnpm-lock.yaml",
+      "cache": "~/.cache/ms-playwright",
+      "install": ["pnpm install --frozen-lockfile", "pnpm exec playwright install --with-deps {browser}"],
+      "run": ["pnpm test:e2e --project='{browser}*' --shard={shard}"],
+      "browsers": ["chromium"],
+      "shards": 2,
+      "timeoutMinutes": 25,
+      "keepOnFailure": ["frontend/playwright-report", "frontend/test-results"]
+    }
+  ],
+  "scenarios": {
+    "folder": "frontend",
+    "toolchain": "node",
+    "packageManager": "pnpm",
+    "versionFile": "frontend/.nvmrc",
+    "lockfile": "frontend/pnpm-lock.yaml",
+    "install": ["pnpm install --frozen-lockfile", "pnpm exec playwright install --with-deps {browser}"],
+    "run": ["pnpm test:e2e e2e/milestones/{milestone}.spec.ts --project='{browser}-*' --shard={shard}"],
+    "runners": { "linux": "ubuntu-latest", "windows": "windows-latest", "macos": "macos-latest" },
+    "shards": 1,
+    "timeoutMinutes": 30,
+    "keep": ["frontend/playwright-report", "frontend/test-results"]
+  }
+}

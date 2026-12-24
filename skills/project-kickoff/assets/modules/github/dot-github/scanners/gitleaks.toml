@@ -1,0 +1,26 @@
+# gitleaks looks for secrets in the whole git history with its own rules. Nothing is added or taken away here at the
+# start. What it finds is one of two things.
+#
+# - A real secret. It is burnt, also when the commit was never pushed: tell the owner at once, who revokes it where it
+#   was made and makes a new one. Taking it out of the file is not enough, because the history keeps it.
+# - Something that only looks like one: a made-up value in a test, an advisory's number, a word after "key". First try
+#   to write it differently (build the made-up value when the test runs, turn the sentence round). Only when that is
+#   not possible, ask the owner for an exception.
+#
+# An exception needs the owner's yes, for that one value in that one file. No agent adds one by itself: whoever can
+# loosen a scanner alone has no scanner. It extends one rule, needs file and value together (condition = "AND"), so a
+# real secret in the same file still fails, and says what the value is, why it is no secret and who agreed. Never allow
+# a whole file or folder: that would switch every rule off there.
+#
+#   [[rules]]
+#   id = "generic-api-key"
+#
+#   [[rules.allowlists]]
+#   description = "Made-up key in the sign-in test, no secret. Agreed by the owner on YYYY-MM-DD"
+#   condition = "AND"
+#   paths = ['''(^|/)backend/tests/unit/test_sign_in\.py$''']
+#   regexes = ['''^the-exact-value$''']
+title = "Secret scan"
+
+[extend]
+useDefault = true

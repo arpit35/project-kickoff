@@ -1,0 +1,67 @@
+{
+  "examples": [
+    {
+      "id": "A",
+      "title": "Mira starts a team",
+      "persona": {
+        "who": "Mira, runs a studio of three",
+        "goal": "Keep the studio tidy without nagging",
+        "experience": "Uses a spreadsheet today"
+      },
+      "steps": [
+        {
+          "n": 1,
+          "title": "Sign in",
+          "what": "She types her email address and uses the link.",
+          "featureIds": [
+            "ACC-01"
+          ]
+        },
+        {
+          "n": 2,
+          "title": "First habit",
+          "what": "She adds \"Ten-minute tidy\" for Monday to Friday and checks off today.",
+          "featureIds": [
+            "HAB-01",
+            "HAB-02"
+          ]
+        },
+        {
+          "n": 3,
+          "title": "Bring Jon in",
+          "what": "She invites Jon, who joins from his phone.",
+          "featureIds": [
+            "TEA-01"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "B",
+      "title": "Jon misses a day",
+      "persona": {
+        "who": "Jon, Mira's colleague",
+        "goal": "Take part without pressure",
+        "experience": "Gave up two habit apps after a broken streak"
+      },
+      "steps": [
+        {
+          "n": 1,
+          "title": "A missed Thursday",
+          "what": "On Friday his streak is paused, not gone, and the row says so in words.",
+          "featureIds": [
+            "HAB-03"
+          ]
+        },
+        {
+          "n": 2,
+          "title": "Monday",
+          "what": "One email sums up the week.",
+          "featureIds": [
+            "TEA-02"
+          ]
+        }
+      ]
+    }
+  ]
+}

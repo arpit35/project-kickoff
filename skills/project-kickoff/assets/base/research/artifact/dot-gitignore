@@ -1,0 +1,2 @@
+# The built page. Everything in it comes from the records: node research/artifact/build-data.mjs builds it again.
+dist/

@@ -1,0 +1,14 @@
+# Who must review a change to these files, once branch protection asks for a review by code owners. They are the files
+# that decide how everything else is checked, built and run. The owner has to be a real GitHub account or team.
+#
+# With one person who pushes to the default branch themselves, this has no effect on their own pushes. It still marks
+# every pull request that touches these files, also those of an update bot.
+/.github/          @{{GITHUB_OWNER}}
+/infra/            @{{GITHUB_OWNER}}
+/compose.yaml      @{{GITHUB_OWNER}}
+# What is checked, and what is excused from it.
+/research/delivery/steps/                 @{{GITHUB_OWNER}}
+/research/delivery/delivery.config.json   @{{GITHUB_OWNER}}
+/.claude/          @{{GITHUB_OWNER}}
+# The rules that agents are judged by, in every folder.
+CLAUDE.md          @{{GITHUB_OWNER}}

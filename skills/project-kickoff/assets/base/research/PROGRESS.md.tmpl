@@ -1,0 +1,84 @@
+# Run ledger of {{PROJECT_NAME}}
+
+What is done, what is running and what comes next. Read it at the start of every session, before starting anything. If a crash,
+a restart or a usage limit stops the work, this file is why nothing is lost or done twice.
+
+## Next step
+
+Kickoff, K0: write the vision brief.
+
+## Resume protocol
+
+1. A step that is `done` is finished. Its output file is the result. Do not do it again.
+2. For a step that is `in_progress`:
+   - Look at its output file and at `git status`. Does the file's first line say that it is complete? Then the agent finished and only
+     the row is late: check the result and update the row.
+   - Otherwise continue the agent by its id with `SendMessage`: "You were interrupted. Read your output file and the current diff, go
+     on at the first missing section, do not redo finished work." It keeps its context.
+   - If it cannot be reached, start a fresh agent with the same brief plus "continue from the partial file and the current diff". Write
+     the new id into the same row.
+3. A step that is `paused` was stopped on purpose. Resume it when the owner says so, at the exact command its report names.
+4. Then start the `pending` steps whose dependencies are finished, in order, never more agents at once than the setting `maxAgents` allows.
+5. Stop at a `GATE`; nothing that waits for it starts. Only the owner passes it, in their own words in the conversation. Then, before anything
+   else: `node research/plan/ledger.mjs done GATE --output "<date, their words>"`. It writes into the first gate that is still shut. When they
+   end the project there, add `--ended`: it closes every row that is left, and "Next step" says so.
+6. A step the owner has to unblock is `blocked`, with the reason in one line.
+
+## Rules for the rows
+
+- By command, so that no row breaks: `node research/plan/ledger.mjs` with `row`, `start`, `done` or `next` (`--help` says more).
+- Status: `pending`, `in_progress`, `blocked`, `paused`, `done`, `GATE`. Change it when the step changes, not later.
+- Ids: `K0`, `K1`, … phases of the kickoff; inside them `R1…` research and `G1…` gaps.
+- One line per row. Details belong in the output file. "Next step" holds the one thing to do next, with its command.
+- During the kickoff the coordinator is the only writer.
+- No estimates and no time figures.
+
+## Checkpoint rules, part of every agent's brief
+
+- Write the output file as you go, section by section. Before you start, look whether it exists: if so, read it and continue.
+- Its first line says where you are: in progress or partial with the next step, complete, or blocked with the reason.
+- You are done when the file says so, not when you stop.
+
+## Kickoff
+
+Started {{DATE}}. A phase this project does not need, or joins with another, is set to `done` with the reason in its last cell. Add a row
+for each task inside a phase when you know which ones there are. The phases after the gate are added when the owner goes on.
+
+| ID | Step | Status | Depends on | Agent ID | Output |
+| --- | --- | --- | --- | --- | --- |
+| K0 | Intake: the idea, the owner, the constraints | pending | — | main session | `research/00-vision-brief.md` |
+| K1 | Scaffold: the folders for the research, and this ledger | pending | K0 | main session | `research/` |
+| K2 | Research: market, competitors, users, demand, technology, risks | pending | K1 | — | `research/research_notes/` |
+| K3 | Gaps and recommendations, then the critic | pending | K2 | — | `research/reports/`, `research/plan/gaps.json` |
+| GATE | Direction: the owner chooses whether and how to go on | GATE | K3 | owner | — |
+
+## After the gate
+
+- Ids: `P1…` plan, `F1…` foundation, `A1…` what the owner reads the plan on.
+- `node research/delivery/tools/record.mjs` keeps the rows from here on. It takes the commands named above, and more.
+- `maxAgents` and the other settings are in `delivery/delivery.config.json`, no longer in `kickoff.json`.
+- What only the owner can do, or unblock, is also a line in `delivery/owner-actions.md`.
+
+| ID | Step | Status | Depends on | Agent ID | Output |
+| --- | --- | --- | --- | --- | --- |
+| K4 | Decisions | pending | GATE | main session | `research/plan/decisions.json`, `delivery/decisions-log.md` |
+| K5 | Plan: areas, features, slices, milestones, then the plan validator | pending | K4 | — | `research/plan/`, `roadmap.json` |
+| K6 | Foundation: rules, stack, and whatever this project has of online checks, containers and design | pending | K5 | — | `CLAUDE.md`, `README.md`, the set-up |
+| K7 | The plan, ready for the owner to read | pending | K6 | — | — |
+| GATE | Plan: the owner approves it | GATE | K7 | owner | — |
+| K8 | Hand-over: readiness check, first brief, first commit | pending | GATE | main session | the brief of the first slice |
+
+## Building
+
+The rules are in `plan/delivery-process.md`, the steps with their commands in `delivery/running-slices.md`. `record.mjs` adds the rows: two for
+a slice, one `e2e` row for a milestone when its pass starts, and a `GATE` row after a release milestone. When a milestone is `done`, its
+slice rows are folded into its own row (`records.fold`): their state stays in `plan/slices.json` and their reports in `delivery/reports/`.
+
+- Ids: `S-001 implement`, `S-001 validate`, `M0 e2e`, `T1` for work on the tools, and `GATE`.
+- Two more statuses: `implemented`, when a slice waits for its validator, and `validated`, which counts as finished, like `done`.
+- For every worktree the coordinator is the only writer. In the shared tree an agent may change its own row and no other.
+- After a crash `node research/delivery/tools/watch-stuck.mjs --once` names agents that a restart left waiting for a run that no longer
+  exists. Open worktrees (`git worktree list`) belong to a row here; never remove one that holds work.
+
+| ID | Step | Status | Depends on | Agent ID | Output |
+| --- | --- | --- | --- | --- | --- |

@@ -1,0 +1,8 @@
+schema_version: "1.1"
+name: new-web-product
+expected_outcome: |
+  The empty folder holds the project set-up for "Crumb": the answers file, a vision brief written from the
+  two-line idea with the assumptions marked as assumptions, the ledger with the finished steps and the
+  waiting research steps, and the agents of the research. Files for planning and building come only when
+  the owner goes on after the research, so none are there yet. No research was started, nothing was
+  pushed, and the reply names the assumptions and the next step.
