@@ -14,7 +14,7 @@
 A Claude Code skill for the day you start a project. Describe an idea and it interviews you, then sends agents to research the market, with a source for every claim. A separate critic tries to refute each finding. You get a recommendation, and sometimes it is "use this ready tool instead". If you go on, it writes the plan and sets up the repository.
 
 ```bash
-claude plugin marketplace add arpit35/project-kickoff
+claude plugin marketplace add https://github.com/arpit35/project-kickoff
 claude plugin install project-kickoff@arpit35
 ```
 
@@ -116,7 +116,7 @@ The process comes from a real product that agents are building this way. No proj
 <details>
 <summary>Inside a session, as a plain skill, update, remove</summary>
 
-Inside Claude Code: `/plugin marketplace add arpit35/project-kickoff`, then `/plugin install project-kickoff@arpit35`.
+Inside Claude Code: `/plugin marketplace add https://github.com/arpit35/project-kickoff`, then `/plugin install project-kickoff@arpit35`.
 
 As a plain skill, which you then call with `/project-kickoff`:
 
