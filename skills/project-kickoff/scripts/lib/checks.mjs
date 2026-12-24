@@ -7,6 +7,7 @@ import { count } from './cli.mjs';
 import { countLines, lineAt } from './files.mjs';
 import { isLeftOut } from './forms.mjs';
 import { agentProblems, findAnchors, findLinks, isRelativeLink, readFrontmatter, splitLink } from './markdown.mjs';
+import { checkOldAnswers } from './old-answers.mjs';
 import { hasMarks } from './parts.mjs';
 import { CORE, EXPECTED, EXPECTED_OF_RESEARCH, budgetOf } from './required.mjs';
 import { findSecrets } from './secrets.mjs';
@@ -36,6 +37,8 @@ function checkKickoff(project) {
   problems.push(...unknown.map((name) => `unknown module "${name}"`), ...unmetNeeds(project.modules));
   if (problems.length > 0)
     return verdict(problems, { bad: 'some answers are not valid', fix: 'Correct research/kickoff.json.' });
+  const old = checkOldAnswers(project);
+  if (old.status !== 'ok') return old;
   if (project.scope.isResearch) return ok('what the research needs; the rest comes after the gate');
   // Without a known repository the templates say OWNER; a project that is not on GitHub has none.
   const unowned = project.scaffolded.filter((file) => !isCode(file) && /\bOWNER\b/.test(project.text(file) ?? ''));
@@ -108,6 +111,10 @@ function checkRequired(project) {
   });
 }
 
+/** The text without its open markers, which are a check of their own: a link in one is only offered yet. */
+const withoutMarkers = (text) =>
+  findFillMarkers(text).reduce((rest, { 0: marker }) => rest.replace(marker, () => ''), text);
+
 function checkLinks(project) {
   const known = new Set(project.files);
   const mine = new Set([
@@ -121,7 +128,7 @@ function checkLinks(project) {
   const items = [];
   let checked = 0;
   for (const file of files) {
-    for (const { target, line } of findLinks(project.text(file) ?? '')) {
+    for (const { target, line } of findLinks(withoutMarkers(project.text(file) ?? ''))) {
       if (!isRelativeLink(target)) continue;
       checked += 1;
       const link = splitLink(target);

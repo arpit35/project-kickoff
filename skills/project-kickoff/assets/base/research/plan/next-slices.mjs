@@ -1,5 +1,7 @@
 // Which slices are ready, and which of them may run at the same time? For the coordinator;
 // delivery-process.md sections 3 and 18.
+import { spawnSync } from 'node:child_process'
+
 import { UsageError, isMain, readArgs, run } from './lib/cli.mjs'
 import { buildingGates, gateText } from './lib/ledger.mjs'
 import { CLOSED_SLICE, byId, inPlanOrder, loadSoundPlan } from './lib/plan.mjs'
@@ -10,7 +12,8 @@ const USAGE = `Usage: node research/plan/next-slices.mjs [--lanes N] [--json]
 
 Prints the slices of the current milestone that are ready (everything they depend on is validated),
 the ones that most others wait for first, and the largest group that may run at once:
-write sets that do not overlap, shared code alone, at most one database migration. Nothing may start
+write sets that do not overlap, shared code alone, at most one database migration. A slice with a branch
+slice/s-... on a remote is held by somebody and not ready; it asks no network, so fetch first. Nothing may start
 while a gate of the kickoff is not open, or while a milestone's pass runs. Once slices were measured it
 also says when the figures of context-budget.mjs do not fit this project.
 
@@ -26,8 +29,11 @@ const IN_WORK = ['in_progress', 'implemented']
 /** Beyond this many ready slices only the first ones are combined; nobody runs that many lanes. */
 const MOST = 20
 
-/** Everything the coordinator needs to decide what starts next. */
-export function nextSlices(plan, wanted) {
+/**
+ * Everything the coordinator needs to decide what starts next. `taken`: the slices that somebody holds on a remote,
+ * `[{ id, branch, author }]`. They keep what they write, but use no lane of this computer.
+ */
+export function nextSlices(plan, wanted, taken = []) {
   const lanes = wanted ?? lanesOf(plan.config)
   const paired = wanted === undefined && plan.config.lanes === 'paired'
   const shut = buildingGates(plan)
@@ -44,11 +50,18 @@ export function nextSlices(plan, wanted) {
 
   const mine = inPlanOrder(plan).filter((s) => s.milestone === milestone.id)
   const inWork = plan.slices.filter((s) => IN_WORK.includes(s.status))
+  const isOpen = (s) => !CLOSED_SLICE.includes(s.status)
+  const held = plan.slices.filter((s) => isOpen(s) && !inWork.includes(s) && taken.some(({ id }) => id === s.id))
   const waiters = waitersOf(plan)
   const leftOut = []
   const ready = []
   for (const slice of mine) {
-    if (CLOSED_SLICE.includes(slice.status) || inWork.includes(slice)) continue
+    if (!isOpen(slice) || inWork.includes(slice)) continue
+    if (held.includes(slice)) {
+      const { branch, author } = taken.find(({ id }) => id === slice.id)
+      leftOut.push({ id: slice.id, reason: `taken: ${branch}, ${author}` })
+      continue
+    }
     if (slice.status !== 'planned') {
       leftOut.push({ id: slice.id, reason: `is ${slice.status}` })
       continue
@@ -67,7 +80,7 @@ export function nextSlices(plan, wanted) {
   const free = hold ? 0 : Math.max(0, most - inWork.length)
   const fits = []
   for (const slice of ready) {
-    const other = inWork.find((s) => conflict(slice, s, settings))
+    const other = [...inWork, ...held].find((s) => conflict(slice, s, settings))
     if (other) leftOut.push({ id: slice.id, reason: `${conflict(slice, other, settings)}; ${other.id} is in work` })
     else fits.push(slice)
   }
@@ -84,9 +97,11 @@ export function nextSlices(plan, wanted) {
     ready: hold ? [] : ready.map(brief), // then they stand in leftOut, with the reason
     group: group.map((s) => s.id),
     leftOut,
+    chain: longestChain(mine.filter(isOpen)),
+    open: mine.filter(isOpen).length,
     advice: gates.length
       ? gateText(shut)
-      : advise({ milestone, passRuns, mine, inWork, group, ready, lanes, paired, setting: plan.config.lanes }),
+      : advise({ milestone, passRuns, mine, inWork, held, group, ready, lanes, paired, setting: plan.config.lanes }),
   }
 }
 
@@ -109,6 +124,22 @@ function waitersOf(plan) {
     return seen.size
   }
   return new Map(plan.slices.map((s) => [s.id, count(s.id)]))
+}
+
+const longest = (lists) => lists.reduce((best, each) => (each.length > best.length ? each : best), [])
+
+/** The ids of the longest row of slices in which each one waits for the one before: the rounds it takes at least. */
+function longestChain(slices) {
+  const open = byId(slices)
+  const found = new Map()
+  const endingAt = ({ id, dependsOn = [] }) => {
+    if (!found.has(id)) {
+      found.set(id, []) // a circle, which a sound plan never has, ends here
+      found.set(id, [...longest(dependsOn.filter((other) => open.has(other)).map((other) => endingAt(open.get(other)))), id])
+    }
+    return found.get(id)
+  }
+  return longest(slices.map(endingAt))
 }
 
 /**
@@ -147,7 +178,7 @@ function adviseMilestone({ id, goNoGo }) {
   return `Every slice of ${id} is closed. Next is its milestone pass, alone: node research/plan/make-milestone-brief.mjs ${id}`
 }
 
-function advise({ milestone, passRuns, mine, inWork, group, ready, lanes, paired, setting }) {
+function advise({ milestone, passRuns, mine, inWork, held, group, ready, lanes, paired, setting }) {
   if (passRuns) return `The pass of ${milestone.id} is running, and nothing starts beside it.`
   if (mine.length && mine.every((s) => CLOSED_SLICE.includes(s.status))) return adviseMilestone(milestone)
   const building = inWork.filter((s) => s.status === 'in_progress').map((s) => s.id)
@@ -167,8 +198,24 @@ function advise({ milestone, passRuns, mine, inWork, group, ready, lanes, paired
       .join('\n')
   if (group.length)
     return `Next: node research/plan/make-brief.mjs ${group[0].id}${paired ? '\nThe next one can start in a worktree when this one goes to its validator.' : ''}`
-  if (inWork.length) return `Nothing can start beside ${inWork.map((s) => s.id).join(' and ')}.`
+  const names = (some) => some.map((s) => s.id).join(' and ')
+  if (inWork.length || (held.length && ready.length)) return `Nothing can start beside ${names([...inWork, ...held])}.`
+  if (held.length) return `Nothing is free in ${milestone.id}: ${names(held)} ${held.length > 1 ? 'are' : 'is'} taken.`
   return ready.length ? 'No lane is free.' : `Nothing is ready in ${milestone.id}: look at the blocked slices first.`
+}
+
+/** The branches slice/s-... that git saw on a remote when it last fetched, except the one that is checked out here. */
+function takenOnRemotes(root) {
+  const git = (...args) => {
+    const { status, stdout } = spawnSync('git', ['-C', root, ...args], { encoding: 'utf8', windowsHide: true })
+    return status === 0 ? stdout.trim() : ''
+  }
+  const own = git('symbolic-ref', '--short', 'HEAD')
+  return git('for-each-ref', '--format=%(refname:lstrip=2)%09%(authorname)', 'refs/remotes/*/slice/*')
+    .split('\n')
+    .map((line) => /^([^/]+\/(slice\/(s-\d{3,})))\t(.*)$/i.exec(line.trim()))
+    .filter((found) => found && found[2] !== own)
+    .map(([, branch, , id, author]) => ({ id: id.toUpperCase(), branch, author }))
 }
 
 function print(result) {
@@ -183,6 +230,9 @@ function print(result) {
   if (result.group.length) console.log(`May start together: ${result.group.join(', ')}`)
   if (result.leftOut.length) console.log('Not now')
   for (const s of result.leftOut) line(s.id, s.reason)
+  const { chain, open } = result
+  if (chain.length > 1)
+    console.log(`Longest chain: ${chain.join(', ')} (${chain.length} of ${open} open slices, so ${chain.length} rounds at least)`)
   console.log(result.advice)
   if (result.sizes) console.log(result.sizes)
 }
@@ -192,7 +242,7 @@ function main(argv) {
   if (lanes !== undefined && !/^[1-9]\d?$/.test(lanes)) throw new UsageError(`--lanes takes a whole number from 1, not "${lanes}"`)
   const plan = loadSoundPlan(root)
   const sizes = plan.slices.some((s) => s.status === 'planned') ? calibrate(plan) : null
-  const result = { ...nextSlices(plan, lanes ? Number(lanes) : undefined), sizes }
+  const result = { ...nextSlices(plan, lanes ? Number(lanes) : undefined, takenOnRemotes(root)), sizes }
   if (json) console.log(JSON.stringify(result, null, 2))
   else print(result)
 }

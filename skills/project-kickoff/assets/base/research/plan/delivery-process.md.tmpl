@@ -55,9 +55,8 @@ of every definition of done. Inside a milestone, the ready slice that the most o
 `node research/plan/next-slices.mjs` prints the order. A slice is ready when every slice in its `dependsOn` is
 `validated`. Spikes (small experiments that settle a doubt) run as early as they can.
 
-**One coordinator.** Only one main session at a time gives out work: two would take the same slice, or the same next
-id. When several people run agents, a slice belongs to whoever has shared its ledger row first, before the work
-starts, and one of them gives all new ids.
+**One coordinator.** Only one main session at a time gives out work in a clone: two would take the same slice, or the
+same next id.
 
 **Work that waits for the owner.** A missing key or account does not hold a slice. Build it against the stand-in,
 validate what needs no key, list the rest under "Blocked by owner" and in `owner-actions.md`, and go on. The real
@@ -313,9 +312,9 @@ searches, what changed because of them.
 ## 13. Commits
 
 - Building needs commits on this machine; the owner's yes to them stands in the root `CLAUDE.md`.
-- Only the coordinator commits, on `{{DEFAULT_BRANCH}}`, and never while an agent is still writing in that tree. One
-  commit per validated slice, message from `templates/commit-message.txt`; records follow as `chore(delivery): …`.
-  Check a message with `check-records.mjs --message <file>`.
+- Only the coordinator commits, and never while an agent is still writing in that tree: on `{{DEFAULT_BRANCH}}`, unless
+  a rule below names a branch. One commit per validated slice, message from `templates/commit-message.txt`; records
+  follow as `chore(delivery): …`. Check a message with `check-records.mjs --message <file>`.
 - With lanes, a slice that is built and not yet validated is committed too, with "validation pending" in its subject,
   because the next lane has to start from it.
 - Look at `git status` first. Stage the slice's files by name. Never commit secrets, `.env` files, logs or large
@@ -324,10 +323,11 @@ searches, what changed because of them.
 - **Before a release the complete check runs once in a fresh clone**, on this machine or another. A file that nobody
   committed is missing there and not here.
 <!-- only: remote -->
-- **Push when the root `CLAUDE.md` says**, and with the owner's yes to it. The usual way is once per milestone, after its pass and the fix slices it
-  raised, and at every gate: only proven work leaves this machine, and limited CI minutes are used once. Between
-  pushes `verify.mjs` runs the same checks here.
-- [[FILL: keep when §3.7 of the vision brief asks for an approval: "**Pull requests.** Each validated slice becomes a branch and a pull request. That replaces the commit on `{{DEFAULT_BRANCH}}` after `PASS` in section 4, the push in section 8 and the merge of rule 4 in section 18. A slice that depends on it starts when the request is merged; others do not wait."]]
+- **Push when the root `CLAUDE.md` says**, and with the owner's yes to it. For work that goes straight to
+  `{{DEFAULT_BRANCH}}` that is usually once per milestone, after its pass and the fix slices it raised, and at every gate:
+  only proven work leaves this machine, and limited CI minutes are used once. Between pushes `verify.mjs` runs the same
+  checks here.
+- [[FILL: keep when §3.7 of the vision brief names an approver or several people: "**Pull requests.** Each slice is a branch and a pull request, from the moment somebody takes it: [`pull-requests.md`](../delivery/pull-requests.md). That page takes the place of the pushes here and in section 8 and of all of section 18, and the commits above go to the slice's branch."]]
 - Never push a slice that is not validated, and never force a push. If one is rejected, stop and ask the owner.
 - After a push, start the next slice without waiting for CI. A red job goes to `followups.md` and is fixed before the
   next push.
@@ -410,7 +410,7 @@ them out. Every number and list is a setting under `verify` in `research/deliver
 
 - `record.mjs done` adds one line per agent run to `actuals.csv`: slice, role, agent id, start, end, minutes, tokens,
   tool uses, verdict, compactions. A `T1` or kickoff step uses its ledger id.
-- A forecast is made only from these measurements, only when the owner asks, and is never shown to an agent. Compare
+- A forecast is made only from these measurements, only when the owner asks or has a date, and is never shown to an agent. Compare
   the context budgets with the measured tokens after each milestone, using runs without a compaction, and correct the
   model.
 <!-- only: whole -->

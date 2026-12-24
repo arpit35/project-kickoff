@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { execFileSync } from 'node:child_process'
 import { test } from 'node:test'
 
 import { loadPlan } from './lib/plan.mjs'
@@ -6,7 +7,7 @@ import { file, ledger, make, projectWith, script } from './lib/testing.mjs'
 import { lanesOf, nextSlices } from './next-slices.mjs'
 
 /** A plan whose first milestone holds the given slices. `config` goes into delivery.config.json. */
-function next(t, slices, { lanes, config = {}, milestones, progress } = {}) {
+function next(t, slices, { lanes, config = {}, milestones, progress, taken } = {}) {
   const root = projectWith(t, (docs) => {
     docs['CHANGELOG.md'] = '# Changes\n'
     if (progress) docs['research/PROGRESS.md'] = progress
@@ -14,7 +15,7 @@ function next(t, slices, { lanes, config = {}, milestones, progress } = {}) {
     file(docs, 'milestones.json').milestones = milestones ?? [make.milestone('M0', slices.map((s) => s.id))]
     Object.assign(docs['research/delivery/delivery.config.json'], config)
   })
-  return nextSlices(loadPlan(root), lanes)
+  return nextSlices(loadPlan(root), lanes, taken)
 }
 const slice = (n, more) => make.slice(`S-00${n}`, 'M0', more)
 const reasonFor = (result, id) => result.leftOut.find((s) => s.id === id)?.reason
@@ -140,6 +141,49 @@ test('a milestone is finished before the next one begins', (t) => {
   assert.deepEqual(next(t, slices, { milestones: milestones('done') }).group, ['S-002'])
   const last = next(t, slices.slice(0, 1), { milestones: milestones('done').slice(0, 1) })
   assert.match(last.advice, /^Every milestone is done\. .*research\/plan\/prompts\/_shared\.md/)
+})
+
+test('a slice that somebody holds on the remote is not ready, keeps what it writes, and takes no lane here', (t) => {
+  const slices = [
+    slice(1, { writeSet: ['src/a/**'] }),
+    slice(2, { writeSet: ['src/a/x.ts'] }),
+    slice(3, { writeSet: ['src/c/**'] }),
+    slice(4, { status: 'validated' }),
+  ]
+  const taken = [
+    { id: 'S-001', branch: 'origin/slice/s-001', author: 'Some Body' },
+    { id: 'S-004', branch: 'origin/slice/s-004', author: 'Some Body' },
+  ]
+  const result = next(t, slices, { taken })
+  assert.equal(reasonFor(result, 'S-001'), 'taken: origin/slice/s-001, Some Body')
+  assert.match(reasonFor(result, 'S-002'), /writes src\/a\/x\.ts, which S-001 writes too; S-001 is in work/)
+  assert.deepEqual(result.group, ['S-003'])
+  assert.deepEqual(result.inWork, [])
+  assert.equal(reasonFor(result, 'S-004'), undefined, 'a branch that nobody deleted after the merge holds nothing')
+  assert.match(next(t, slices.slice(0, 2), { taken: taken.slice(0, 1) }).advice, /^Nothing can start beside S-001\./)
+  assert.match(next(t, slices.slice(0, 1), { taken: taken.slice(0, 1) }).advice, /^Nothing is free in M0: S-001 is taken\./)
+})
+
+test('the longest chain says how many rounds a milestone takes at least', (t) => {
+  const slices = [slice(1), slice(2, { dependsOn: ['S-001'] }), slice(3), slice(4, { dependsOn: ['S-002', 'S-003'] })]
+  assert.deepEqual(next(t, slices).chain, ['S-001', 'S-002', 'S-004'])
+  const begun = [slice(1, { status: 'validated' }), ...slices.slice(1)]
+  assert.deepEqual(next(t, begun).chain, ['S-002', 'S-004'], 'what is closed needs no round')
+})
+
+test('the command knows the slices on the remote from what git fetched last, except the one of this branch', (t) => {
+  const root = projectWith(t, (docs) => {
+    file(docs, 'slices.json').slices = [slice(1), slice(2), slice(3, { dependsOn: ['S-001'] })]
+    file(docs, 'milestones.json').milestones = [make.milestone('M0', ['S-001', 'S-002', 'S-003'])]
+  })
+  const git = (...args) => execFileSync('git', args, { cwd: root, encoding: 'utf8', stdio: 'pipe' })
+  git('init', '-q', '-b', 'slice/s-001')
+  git('-c', 'user.name=Some Body', '-c', 'user.email=somebody@example.com', '-c', 'commit.gpgsign=false', 'commit', '-q', '--allow-empty', '-m', 'x')
+  for (const name of ['origin/slice/s-001', 'origin/slice/s-002', 'origin/slice/notes', 'origin/main']) git('update-ref', `refs/remotes/${name}`, 'HEAD')
+  const { stdout } = script('next-slices.mjs', root)
+  assert.match(stdout, /May start together: S-001\n/)
+  assert.match(stdout, /S-002 {2}taken: origin\/slice\/s-002, Some Body/)
+  assert.match(stdout, /Longest chain: S-001, S-003 \(2 of 3 open slices, so 2 rounds at least\)/)
 })
 
 test('a blocked slice is named and never started', (t) => {

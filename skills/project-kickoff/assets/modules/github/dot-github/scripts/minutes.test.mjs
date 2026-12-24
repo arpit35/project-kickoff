@@ -10,7 +10,7 @@ const prices = {
   asOf: '2030-01',
   included: { free: 12, pro: 18, team: 18 },
   perMinute: { linux: 0.006, windows: 0.01, macos: 0.062 },
-  otherRunners: { 'ubuntu-*-arm': 0.005 },
+  otherRunners: { 'ubuntu-*-arm': 0.005, 'macos-*-large': 0.077, 'our-mac': 0 },
 }
 const now = new Date('2030-01-20T10:00:00Z')
 const parseArgs = (argv) => parse(argv, { prices, now })
@@ -60,9 +60,23 @@ describe('what a job costs', () => {
     assert.equal(costOf(job(0, 'ubuntu-latest', { completed_at: null }), prices, then).minutes, 4)
   })
 
-  it('says when a runner is not a standard one, because its price is not known here', () => {
-    assert.match(costOf(job(60, 'macos-latest-xlarge'), prices).note, /not a standard runner/)
-    assert.match(costOf(job(60, 'our-big-runner'), prices).note, /not a standard runner/)
+  it('knows every form of a standard name, a Mac called after its Xcode too', () => {
+    const cost = (label) => costOf(job(60, label), prices)
+    for (const label of ['ubuntu-26.04', 'ubuntu-slim']) assert.deepEqual([cost(label).system, cost(label).dollars], ['linux', 0.006], label)
+    for (const label of ['windows-2025-vs2026', 'windows-11-arm', 'windows-11-vs2026-arm'])
+      assert.deepEqual([cost(label).system, cost(label).dollars], ['windows', 0.01], label)
+    for (const label of ['macos-26', 'macos-15-intel', 'xcode-27'])
+      assert.deepEqual([cost(label).system, cost(label).dollars], ['macos', 0.062], label)
+  })
+
+  it('takes a price that the settings give a runner, and nothing for a machine of your own', () => {
+    near(costOf(job(60, 'macos-latest-large'), prices).dollars, 0.077)
+    assert.deepEqual(costOf(job(61, 'our-mac'), prices), { system: 'our-mac', minutes: 2, dollars: 0, unknown: false })
+  })
+
+  it('never guesses the price of a runner it does not know, and least of all the cheapest', () => {
+    for (const label of ['macos-latest-xlarge', 'windows-latest-8-cores', 'ubuntu-big', 'our-big-runner'])
+      assert.deepEqual(costOf(job(60, label), prices), { system: label, minutes: 1, dollars: 0, unknown: true }, label)
   })
 })
 
@@ -82,6 +96,28 @@ describe('the month', () => {
     const result = count(parseArgs(since), github({ 1: [job(6000)] }, { visibility: 'public' }))
     assert.equal(result.used, 0)
     assert.match(result.notes[0], /is public/)
+  })
+
+  it('is not whole when a runner has no price: what is used is the least, and nothing is said to fit', () => {
+    const ask = github({ 1: [job(60), job(180, 'xcode-27-xlarge'), job(60, 'xcode-27-xlarge')] })
+    const result = count(parseArgs([...since, '--add', 'linux=1']), ask)
+    near(result.used, 0.006)
+    assert.deepEqual(result.minutes, { linux: 1, 'xcode-27-xlarge': 4 })
+    assert.equal(result.fits, false)
+    assert.match(report(result), /xcode-27-xlarge 4 min/)
+    assert.match(report(result), /used at least \$0\.01 of/)
+    assert.match(report(result), /planned: \$0\.01, .*nobody can say whether it fits/, 'what was named is known exactly')
+    const about = result.notes.filter((note) => note.includes('xcode-27-xlarge'))
+    assert.equal(about.length, 1)
+    assert.match(about[0], /prices\.otherRunners in \.github\/ci\.config\.json/)
+    assert.equal(count(parseArgs(since), ask).fits, true, 'nothing is planned')
+  })
+
+  it('does not say that a planned push fits when one like it used a runner without a price', () => {
+    const recent = (args) => (args.some((arg) => arg.includes('/actions/runs?')) ? '' : github({ 1: [job(60, 'our-big-runner')] })(args))
+    const result = count(parseArgs(['--like', 'ci.yml']), recent)
+    assert.equal(result.fits, false)
+    assert.match(report(result), /planned: at least \$0\.00.*nobody can say whether it fits/)
   })
 
   it('is not whole when GitHub lists only the first thousand runs, and then nothing is said to fit', () => {
@@ -122,6 +158,18 @@ describe('what is planned', () => {
     const result = count(parseArgs(['--like', 'ci.yml']), github({}))
     assert.equal(result.planned, 0)
     assert.match(result.notes[0], /no finished run yet/)
+  })
+})
+
+describe('the settings that come with this', () => {
+  const { prices: own } = JSON.parse(ownConfig())
+  it('know the price of every Mac that GitHub offers: the standard one, and the two larger sizes', () => {
+    const cost = (label) => costOf(job(60, label), own)
+    const standard = cost('macos-latest').dollars
+    for (const label of ['macos-26-large', 'macos-latest-xlarge', 'xcode-27-xlarge']) {
+      assert.equal(cost(label).unknown, false, label)
+      assert.ok(cost(label).dollars > standard, label)
+    }
   })
 })
 

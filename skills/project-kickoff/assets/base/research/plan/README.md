@@ -25,7 +25,7 @@ Each one has `--help`.
 | `node research/plan/build-roadmap.mjs --strict` | Checks everything and writes the generated files. Run it after every change. With `--check` it writes nothing and fails when a generated file is out of date |
 | `node research/plan/build-roadmap.mjs --outline` | Prints the plan in short, for an owner who reads it in a chat: what each stage brings, what is not in it, what only they can answer. It takes titles, goals and the first sentence of `simple`, and writes nothing |
 | `node research/plan/context-budget.mjs --write` | Works out how large each planned slice is, and stores it. Run it first when a slice changed. Once slices are validated, it compares its figures with the measured ones and names the setting to change |
-| `node research/plan/next-slices.mjs` | Which slices are ready, which of them may run at the same time, and whether the sizes still fit what was measured |
+| `node research/plan/next-slices.mjs` | Which slices are ready or taken on the remote, which may run at the same time, the longest chain of the milestone, and whether the sizes still fit what was measured |
 | `node research/plan/make-brief.mjs S-001` | The implementer's brief. `make-validator-brief.mjs` and `make-milestone-brief.mjs` write the other two. A brief that was changed by hand is written over only with `--force` |
 | `node research/plan/check-research.mjs` | Checks the three research files |
 | `node research/plan/ledger.mjs` | Kept the ledger during the research. Now it only passes its commands on to `record.mjs` ([delivery tools](../delivery/tools/README.md#record-keeping)) |
@@ -168,7 +168,7 @@ Under `plan` in `research/delivery/delivery.config.json`. Every one has a defaul
 
 | Setting | Default | What it does |
 | --- | --- | --- |
-| `folders` | `{ "app": "frontend", "site": "site" }` | The parts with a user interface and design rules of their own, any number, each with its folder; `"."` is the whole repository. A slice with `uiTooling` for one may not write in another. `uiSkills`, beside `plan`, names the design skill of each. When `docs/design/<part>.md` has a section "Notes for a brief", every brief of that part brings its notes |
+| `folders` | `{ "app": "frontend", "site": "site" }` | The parts with a user interface and design rules of their own, any number, each with its folder; `"."` is the whole repository. A part is one design, not one program: two native apps that look the same are one, with the folder above both. A slice with `uiTooling` for one may not write in another. `uiSkills`, beside `plan`, names the design skill of each. When `docs/design/<part>.md` has a section "Notes for a brief", every brief of that part brings its notes |
 | `kinds` | `infra`, `frontend`, `backend`, `fullstack`, `product`, `docs`, `tooling` | What a slice mostly is. `product` fits a tool, a library or a game. `docs` needs no tests, and `fix` always exists |
 | `language` | `en` | The language of the plan's texts. Another one switches off the checks for "Given … when … then …" and for vague words, which know English only |
 | `appendOnly` | those of `CHANGELOG.md`, `docs/whats-new.md` and `docs/data-map.md` that are there | Records every slice adds a line to. They do not keep two slices from running together |

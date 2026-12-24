@@ -12,6 +12,7 @@ import { filesOf, insideBiggerRepository, trackedBy, trackedFiles } from './lib/
 import { rulesOf, withoutHiding } from './lib/gitignore.mjs';
 import { attributesFor, foreignFiles, hasHabits, ownFolders } from './lib/habits.mjs';
 import { notesOn } from './lib/notes.mjs';
+import { formerlyOf } from './lib/old-answers.mjs';
 import { GITIGNORE, NEW_SUFFIX, checkPlace, decide, jsonOf, writeFile, writeOwn } from './lib/placing.mjs';
 import { FORMS, partsOf } from './lib/parts.mjs';
 import { isOnlyAnswers, partsOrAll, render } from './lib/rendering.mjs';
@@ -81,6 +82,8 @@ the new version is written beside it as <name>${NEW_SUFFIX}, for an agent to mer
 missing lines at its end, so that no key is committed before that. In a repository that has files of its own, no
 line is added that would hide a kind of file it tracks, .gitattributes covers only the folders that come with the
 kickoff, and .editorconfig is left out. Run it again whenever you like, also to add a module.
+When an answer changes, such as the tagline of an idea that took another direction, change it in the answers and run
+this again: files that nobody has touched follow, and doctor.mjs names the others while they hold the old words.
 Exit codes: 0 done, 1 a file could not be written, 2 wrong use or refused (nothing was written).`;
 
 function checkTarget(target) {
@@ -103,6 +106,7 @@ function readRecord(target) {
     stage,
     form,
     answers = {},
+    formerly,
     habits = false,
     ignoreRules,
   } = existsSync(file) ? readAnswersFile(file) : {};
@@ -113,6 +117,7 @@ function readRecord(target) {
     stage: isMap ? (stage ?? FULL) : null,
     form: FORMS.includes(form) ? form : 'whole',
     answers,
+    formerly,
     habits,
     ignoreRules: Array.isArray(ignoreRules) ? ignoreRules : [],
   };
@@ -317,12 +322,14 @@ function recordOf(files, earlier, { stage, habits, answers }) {
   const byPath = (entries) => Object.fromEntries(entries.sort(([a], [b]) => (a < b ? -1 : 1)));
   const offered = { ...earlier.files };
   for (const { item, hash } of files) if (hash) offered[item.to] = hash;
+  const formerly = formerlyOf(earlier, answers);
   const ignore = files.find(({ item }) => item.to === GITIGNORE)?.item.content?.toString('utf8') ?? '';
   return {
     about: 'Written by the project-kickoff scaffold: a hash of each template as it was last offered. Keep it in git.',
     stage,
     form: answers.form,
     answers: usedIn(answers),
+    ...(Object.keys(formerly).length > 0 ? { formerly } : {}),
     habits,
     ignoreRules: [...new Set([...earlier.ignoreRules, ...rulesOf(ignore)])].sort(),
     notPlaced: byPath(files.filter(({ item }) => item.notHere).map(({ item }) => [item.to, item.notHere])),

@@ -17,7 +17,7 @@ Take from the owner's first message, the repository and any linked file whatever
 | Question | Ask it | Default for "you decide" | Goes to |
 |---|---|---|---|
 | What is it, and what can somebody do with it that they cannot do today? | always | none: without this there is nothing to research | North star |
-| Who needs it first, and what do they do today instead? | always | your best reading | §1 |
+| Who needs it first, what do they do today instead, and why is that not enough? | always | your best reading; not for the why, which only they know and which decides whether a ready tool would do | §1 |
 | What is the smallest version that already helps one real person? | always | the shortest path from first visit to a useful result | §2 |
 | What must it not become? | always | not a second version of the largest tool in the field | §4 |
 | Is it sold, free, or internal? Who pays? | if not clear | undecided: the pricing track recommends | §1.3 |
@@ -26,13 +26,14 @@ Take from the owner's first message, the repository and any linked file whatever
 | Required or forbidden technology, and what the owner can run and read | if not clear | none: the default stack, checked by the stack track | §3.2 |
 | Sensitive data, laws, contracts. Does the trade prescribe how software is made: signed reviews, kept records, a standard? | if people's data or a trade with rules is involved | collect as little as possible; the rules track checks the trade | §3.3, §3.8 |
 | What may it cost to run? Is there a date or a budget of work that cannot move? | if not clear | as little as possible until there are users; no date | §3.4, §3.9 |
-| Who builds it, one person or several? Must somebody approve a change before it is on the default branch? | if not clear | one person with agents; changes go straight there | §3.7 |
+| How many people build it? Must somebody approve a change before it is on the default branch? | if not clear | one person with agents; changes go straight there | §3.7 |
 | Which competitors, notes or earlier attempts exist? | once, optional | nothing yet | "What the owner already knows" |
 | Look and feel; a landing page as well? | once, optional | undecided; the landing page is decided at K4 | §3.6, the `site` module |
 | May the idea be named in searches? | when it sounds confidential | no: searches use general words | "For the research" |
 
 **A date that cannot move** limits what goes into the first release: what does not fit waits for the next one. It is
-never turned into estimates for agents.
+never turned into estimates for agents. What you can say to the owner about it, and when:
+[Time](working-with-the-owner.md#time).
 
 Name, slug, branch and modules belong to `kickoff.json`; take a working title and the defaults if the owner has none.
 
@@ -70,7 +71,8 @@ it?**
 | Something this list lacks | | a file format, a device, a trade or a scientific method is the heart of the product |
 
 **When one row may well end the project**, because a ready tool could do the job or a law could forbid it, it runs
-first and alone. The others start only when it has not.
+first and alone. The others start only when it has not. So it also asks what an owner needs who ends there: which
+duties they keep for people's data that lies in somebody else's tool.
 
 Dossiers on single competitors are decided after the first wave. If a wrong direction would be costly, add second
 opinions, and a spike before the plan; if it is cheap to change later, research little and learn from the first
@@ -89,8 +91,20 @@ and what stays unchecked because of it; how many agents that comes to, since the
 ends or changes it early. Ask whether they want it smaller or deeper: *keep it small* joins rows and drops those whose
 answer only matters later, *go deep* splits rows and follows more open questions.
 
+### Only the verdict
+
+The short answer keeps the rows that could end the idea and leaves out all that only a plan needs:
+
+- **Is it there already?** The long list and what its users complain about, with the ways people manage today, in one row.
+- **What could stop it?** A row only when there is something to look up: people's data, a law, a part nobody has proven, a cost.
+- The gaps in one run with the synthesis, and the critic. These two are never left out: an answer nobody attacked is an opinion.
+
+The intake shrinks with it: ask what turns the answer and leave the stack, the accounts and the hosting for K4. At the gate say
+in a sentence what was not looked at. When the owner goes on, the rows left out are run before K5, those first whose
+answer could still change the direction; a critic reads what they add.
+
 Two examples of the reasoning, not targets:
 
-> **A lending list for one neighbourhood's shared tools.** One kind of user, whom the owner meets every week; known technology; easy to change. The real question is whether to build it at all. One small row joins long list, users and pricing: which ready-made tools are there, what do they cost, what annoys small groups about them? It runs alone. Only if no tool fits, a second joins technology, platform and rules. One agent for synthesis and gaps, then the critic. If a tool does fit, the kickoff may rightly [end there](research.md#when-the-answer-is-do-not-build-it).
+> **A lending list for one neighbourhood's shared tools.** One kind of user, whom the owner meets every week; known technology; easy to change. The real question is whether to build it at all. One small row joins long list, users and pricing: which ready-made tools are there, what do they cost, what annoys small groups about them, and what do they owe the neighbours whose names are in it? It runs alone. Only if no tool fits, a second joins technology, platform and rules. One agent for synthesis and gaps, then the critic. If a tool does fit, the kickoff may rightly [end there](research.md#when-the-answer-is-do-not-build-it).
 >
 > **Software that listens to a doctor's visit and drafts the record.** Health data, several countries, a crowded field, unproven accuracy, buyers who are not the users, and a mistake that harms people. Users are split into doctors and buyers, rules by country; speech accuracy is a deep row beside technology. After the first wave distribution is dropped, since clinics buy through known channels, and a deep dive on one approval rule is added.

@@ -4,6 +4,7 @@
 import path from 'node:path';
 import { CHECKS } from './lib/checks.mjs';
 import { UsageError, count, isMain, readArgs, runMain } from './lib/cli.mjs';
+import { diagnoseMachine } from './lib/machine.mjs';
 import { Project } from './lib/project.mjs';
 import { nextOf } from './lib/scope.mjs';
 import { FULL, RESEARCH } from './lib/stages.mjs';
@@ -14,9 +15,12 @@ const HELP = `Checks that a project is ready to build its first slice. Of a proj
 stage, or that ended at its first gate, it checks the research and asks for nothing else.
 
   node doctor.mjs --target <dir> [--only <id,id>] [--json]
+  node doctor.mjs --only machine [--target <dir>]
 
   --target <dir>   the project folder
   --only <ids>     run only these checks: ${CHECKS.map(({ id }) => id).join(', ')}
+                   machine alone needs no project: whether Node and git are here, and git has a name and an
+                   address to commit with. It shows neither and sets neither.
   --json           print the result as JSON, with every finding
   --assets <dir>   another template folder (for tests)
 
@@ -26,11 +30,17 @@ Exit codes: 0 nothing to fix (warnings do not count), 1 something to fix, 2 wron
 const LABEL = { ok: 'ok  ', warn: 'warn', fail: 'FIX ', skip: 'skip' };
 const SHOWN = 25;
 
+/** The computer is looked at before the first file is written, so this one needs no project. */
+const isMachineAlone = (only) => only.length === 1 && only[0] === 'machine';
+
 /** Runs the checks. A check that breaks is a finding, so that the others still run. */
 export function diagnose(target, only = [], assetsDir = ASSETS_DIR) {
+  if (isMachineAlone(only)) return diagnoseMachine(target);
   const unknown = only.filter((id) => !CHECKS.some((check) => check.id === id));
   if (unknown.length > 0)
-    throw new UsageError(`unknown check ${unknown.join(', ')}; there are: ${CHECKS.map(({ id }) => id).join(', ')}`);
+    throw new UsageError(
+      `unknown check ${unknown.join(', ')}; there are: ${CHECKS.map(({ id }) => id).join(', ')}, and machine alone`,
+    );
   const project = new Project(target, assetsDir);
   const { scope } = project;
   const wanted = CHECKS.filter(({ id, afterGate }) =>
@@ -57,7 +67,7 @@ export function diagnose(target, only = [], assetsDir = ASSETS_DIR) {
 }
 
 export function formatResult({ target, ready, next, checks }) {
-  const lines = [`Project: ${target}`, ''];
+  const lines = target ? [`Project: ${target}`, ''] : [];
   for (const { status, title, summary } of checks) lines.push(`  ${LABEL[status]}  ${title.padEnd(12)}${summary}`);
   for (const [status, heading] of [
     ['fail', 'To fix'],
@@ -88,12 +98,12 @@ function main(argv) {
     console.log(HELP);
     return 0;
   }
-  if (!args.target) throw new UsageError('--target is missing: the project folder');
   const only = (args.only ?? '')
     .split(',')
     .map((id) => id.trim())
     .filter(Boolean);
-  const result = diagnose(path.resolve(args.target), only, args.assets ? path.resolve(args.assets) : ASSETS_DIR);
+  if (!args.target && !isMachineAlone(only)) throw new UsageError('--target is missing: the project folder');
+  const result = diagnose(path.resolve(args.target ?? '.'), only, args.assets ? path.resolve(args.assets) : ASSETS_DIR);
   console.log(args.json ? JSON.stringify(result, null, 2) : formatResult(result));
   return result.ready ? 0 : 1;
 }

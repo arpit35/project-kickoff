@@ -159,6 +159,12 @@ What you may give is measured: how long finished steps took, from the ledger and
 forecast, wait until a handful of slices are validated, compute it from their measured times, say how few they are, and
 give a range. It goes to the owner and the review page, never into a brief, a plan file or an agent's reply.
 
+**An owner with a date** hears three things at the first gate, because "it can be done" sounds like a promise. What the
+research shows is that nothing forbids the date, no more. Whether the work fits, nobody knows yet. After the first
+milestone they get the forecast from its measured times, and decide with it what falls; the order in which parts fall is
+their decision from K4, so "what would you cut first?" has an answer before anybody asks. What waits for other people's
+offices is named by itself, since faster building does not shorten it.
+
 Waiting for the owner is part of the truth too: "the building took four hours, and it waited for the domain for six
 days" helps them more than a sum.
 

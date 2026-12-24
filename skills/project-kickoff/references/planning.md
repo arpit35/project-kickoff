@@ -29,6 +29,8 @@ the stack and the hosting.
   either way.
 - **An unanswered question need not hold the plan.** Leave it `open`, plan the recommendation, and put the part that
   depends on it behind one seam, so that another answer changes one place. Only a question of direction stops K5.
+- **A date that cannot move** (§3.9) needs an entry "What falls first": the parts of the first release in the order in
+  which they would go. It is the owner's, because their people do without it.
 - **Where is the second copy?** Without GitHub or another remote, everything lies on one computer. Ask once: a private
   repository, or a copy on another disk or service after each phase. Whatever the owner picks is a decision like the rest.
 
@@ -60,8 +62,10 @@ Then write into the vision brief what the answers changed, and settle the module
 ## K5 Who does what
 
 1. **You: areas, releases and who gets what.** Write `areas.json` and the releases in `milestones.json`; the features
-   need their ids. Then give every point of the vision, every upheld gap and every recommendation to exactly one area.
-   What is given to nobody gets lost; what is given to two is written twice. In a repository with code, what the product
+   need their ids. Then give every point of the vision, every upheld gap, every recommendation and every row of the
+   table in the note on rules to exactly one area. What is given to nobody gets lost; what is given to two is written
+   twice. What is no feature, such as a paper the law asks for, goes to the integrator as a slice or into
+   `owner-actions.md`; what you leave out, the owner hears. In a repository with code, what the product
    already does goes into `visionDeferred` as "there since …". With a landing page: an area `SIT`. Set `plan` in
    `research/delivery/delivery.config.json` to this project: its `folders`, its `kinds` of slices, and `sizing.limit`,
    about 0.7 of the agents' context window. The default assumes 1M tokens; the owner sees the size of the window when

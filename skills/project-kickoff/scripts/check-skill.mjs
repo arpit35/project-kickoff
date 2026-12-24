@@ -55,12 +55,17 @@ const WRITTEN_LATER = [
   [/^(scripts\/shoot\.py|references\/craft\.md)$/, 'they are files of the motionsites skill'],
   [/^scripts\/sync-tokens\.mjs$/, 'the first slice of the site writes it'],
   [/^docs\/adr\/0002-stack\.md$/, 'the stack agent writes it in K6'],
+  [/^docs\/records\.md$/, 'the agent for rules and docs writes it in K6, for a trade that prescribes records'],
   [/^docs\/design\/directions(\/|$)/, 'the design agent draws there in K6'],
   [/^research\/kickoff\.json$/, 'the scaffold saves the answers there'],
-  [/^research\/reports\/first-steps\.md$/, 'K3 writes it when the answer is not to build'],
-  [/^research\/plan\/roadmap\.json$/, 'build-roadmap.mjs writes it'],
+  [/^research\/reports\/first-steps\.(html|md)$/, 'K3 writes it when the answer is not to build'],
+  [/^research\/plan\/(roadmap\.json|(milestones|slices|decisions)\.md)$/, 'build-roadmap.mjs writes them'],
   [/^research\/artifact\/dist(\/|$)/, 'build-data.mjs builds it in K7'],
   [/^research\/delivery\/(logs|briefs|reports|milestones)(\/|$)/, 'the delivery tools and agents write there'],
+  [
+    /^research\/delivery\/pull-requests\.md$/,
+    'K6 copies it from assets/team/ when changes need an approval or several people build',
+  ],
   [/^research\/delivery\/memory-to-save\.md$/, 'the hand-over writes it when the session ran outside the project'],
 ];
 const isWrittenLater = (wanted) => WRITTEN_LATER.some(([pattern]) => pattern.test(wanted));

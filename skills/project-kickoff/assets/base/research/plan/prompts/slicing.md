@@ -44,6 +44,9 @@ are in the script. The number of criteria predicts best, because each one is bui
 **The limit is a ceiling, not a target.** Cut by what belongs together, then look whether it fits. Room that is left is
 no reason to add a feature: the validator reads the whole difference, and finds less in a large one.
 
+**Leave room in the first slices.** The project's set-up is finished after the plan is cut, and gives them more to
+provide. One that is planned up to the limit is over it before it begins.
+
 **`scale` moves all figures to your kind of project.** Before the first slice nothing is measured, so judge it by what
 an agent has read before it writes its first line (rules, brief, existing code, design documents) and by how much its
 tests print. Two examples of the range, not presets: two slices of a small command line tool in a new repository, 11
@@ -57,7 +60,7 @@ names the value to set.
 | A single feature is too large | Along its use: first the simple case from end to end, then the special ones. The feature gets an entry in `featureSplits`, and each criterion has one owner |
 | One part waits for something (a key, a decision, another slice) and the rest does not | Cut there, so that nothing waits in vain |
 | Half of it is unproven | A spike first (below) |
-| It has a user interface in two of the parts in `plan.folders` | Always: each part has its own design rules |
+| It has a user interface in two of the parts in `plan.folders` | Always: each part has its own design rules. Two systems with one design, such as the native apps for two kinds of phone, are one part and one slice; if that is too large, cut along the use. One system before the other is the owner's decision |
 
 | Merge when | Leave apart when |
 |---|---|
@@ -81,6 +84,21 @@ A slice far below the limits is fine when it stands for itself. Each one that do
   before the slices it watches. Added late, everything built before it has to be opened again.
 - **Outside services stand behind an adapter** with a local stand-in. So a missing key never holds a slice; the real
   service is checked at the end.
+
+### When somebody signs or an office answers
+
+A signature, an approval or an authority's answer comes from outside, and no agent can bring it about. So it is never a
+criterion: the validator judges the slice before anybody signs or is asked.
+
+- **The slice ends when the paper is complete and ready to sign or to send.** It has a kind of its own in `plan.kinds`,
+  and its criteria name the content that can be checked. Somebody else's form is named only when it was seen; until
+  then the criterion lists what the authority asks for.
+- **The brief is enough for it**: each list, form and record it needs stands there by its path. How this project's own
+  records look is on one page under `docs/`, which the first of these slices finds there or writes.
+- **The signature or the answer is a line in `owner-actions.md`**, with what waits for it. A sign-off that every slice needs
+  is a step in section 4 of the process instead.
+- **An answer that has not come counts as no.** Plan what the release is without it. What cannot be built without it is a
+  slice of its own, whose feature holds the question in `openQuestions`: its brief waits, and nothing else does.
 
 ### Write sets, and slices that run side by side
 
@@ -131,7 +149,10 @@ may stay at the level of features, without milestones, until the first one has b
 everything only if the owner wants to approve the whole.
 
 **A date that cannot move** (vision §3.9) decides what the first release leaves out, not how fast anybody works: put
-what the first real person needs first, and name what waits for the next release. No estimate follows from it.
+what the first real person needs first, and name what waits for the next release. The decision "What falls first" lists
+the parts that can go after that, in their order. Each is a whole slice or more that nothing else depends on, and it
+comes late, so that dropping it wastes no finished work. Say in your note how much of the release that is: when little
+can fall, the owner should hear it now. No estimate follows from any of this.
 
 **An audit slice before a release** goes over everything together: layout at all sizes, accessibility, security, and
 what the slices left behind. It looks for what no single slice can see. Without a user interface it covers messages,

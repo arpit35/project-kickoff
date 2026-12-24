@@ -14,7 +14,8 @@ would change.
 2. **What job are they doing?** Write each as "When …, I want to …, so that …". Include the parts before and after our
    product: where their data comes from, where the result goes.
 3. **How do they do it today, step by step?** Where do they copy by hand, wait, make mistakes, or give up? On which
-   device, and in which place, are they at that moment? That decides where the product should run.
+   device, and in which place, are they at that moment? That decides where the product should run, and what a ready
+   tool must be able to do there.
 4. **What do they complain about, in their own words?** Collect separate voices until new ones only repeat the same
    complaints, from reviews, forums, community threads and support pages, across several products. Group them, count
    them, and link typical ones for each group.

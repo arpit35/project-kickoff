@@ -54,8 +54,15 @@ const ENDED = {
   K3: ['done'],
   'GATE 1': ['done', 'Ended: a tool does it already'],
 };
+const GAPS = 'research/reports/gaps-and-recommendations.md';
+const FIRST_STEPS = 'research/reports/first-steps.html';
+/** What a project that ended owes its owner. */
 const writeResult = (target) =>
-  writeFiles(target, { 'README.md': read(target, 'README.md').replace('none yet', 'do not build it') });
+  writeFiles(target, {
+    'README.md': read(target, 'README.md').replace('none yet', `do not build it, see [the steps](${FIRST_STEPS})`),
+    [GAPS]: '# Gaps\n\n## Decided\n\nBy the owner: a tool does it already.\n',
+    [FIRST_STEPS]: '<p>First steps</p>\n',
+  });
 const checkOf = (result, id) => result.checks.find((check) => check.id === id);
 const notOk = ({ checks }) => checks.filter(({ status }) => status !== 'ok').map(({ id, items }) => [id, items]);
 
@@ -117,13 +124,47 @@ test('a project that rightly ended at its first gate is in order, and misses not
   const { target } = atResearch(t);
   writeFiles(target, REPORTS);
   setRows(target, ENDED);
-  const before = diagnose(target);
-  assert.deepEqual([before.stage, before.ready], ['ended', true]);
-  assert.match(checkOf(before, 'gates').summary, /its README still says that there is no result/);
   writeResult(target);
   const result = diagnose(target);
   assert.deepEqual(notOk(result), []);
   assert.match(formatResult(result), /In order\. The project ended at its gate/);
+});
+
+test('a project that ended without its decision, its next steps or its result is not in order: the owner has nothing', (t) => {
+  const { target } = atResearch(t);
+  writeFiles(target, REPORTS);
+  setRows(target, ENDED);
+  const owed = () => checkOf(diagnose(target, ['gates']), 'gates').items.map((item) => item.split(':')[0]);
+  assert.deepEqual(owed(), [GAPS, FIRST_STEPS, 'README.md']);
+  const result = diagnose(target);
+  assert.deepEqual([result.stage, result.ready], ['ended', false]);
+  assert.match(formatResult(result), /Not in order: 1 check to fix\.$/);
+  writeResult(target);
+  assert.deepEqual(owed(), []);
+  // Each of them alone is noticed too; a word in a sentence is not the section, and a file without words is no page.
+  writeFiles(target, { [GAPS]: '# Gaps\n\nNothing is decided.\n', [FIRST_STEPS]: '\n' });
+  assert.deepEqual(owed(), [GAPS, FIRST_STEPS]);
+  for (const line of ['**Decided** on 2030-01-02: no.', '### Decided: no app', '**Decided:** no'])
+    assert.deepEqual((writeFiles(target, { [GAPS]: `# Gaps\n\n${line}\n` }), owed()), [FIRST_STEPS], line);
+});
+
+test('the next steps may be a page or a text file, whichever their owner works with', (t) => {
+  const { target } = atResearch(t);
+  writeFiles(target, REPORTS);
+  setRows(target, ENDED);
+  writeResult(target);
+  const asText = FIRST_STEPS.replace('.html', '.md');
+  rmSync(path.join(target, FIRST_STEPS));
+  writeFiles(target, { [asText]: '# First steps\n' });
+  writeFiles(target, { 'README.md': read(target, 'README.md').replaceAll(FIRST_STEPS, asText) });
+  assert.deepEqual(notOk(diagnose(target)), []);
+});
+
+test('the README that a repository had before is not asked for the result of an idea', (t) => {
+  const { target } = atResearch(t, { files: { 'README.md': '# Ours\n' }, isRepository: true });
+  writeFiles(target, { ...REPORTS, [GAPS]: '# Gaps\n\n## Decided\n\nNo.\n', [FIRST_STEPS]: '# Steps\n' });
+  setRows(target, ENDED);
+  assert.deepEqual(notOk(diagnose(target)), []);
 });
 
 test('names the rows that are still open although the project ended', (t) => {

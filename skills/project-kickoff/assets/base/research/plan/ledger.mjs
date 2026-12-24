@@ -13,8 +13,8 @@ import { parseArgs } from 'node:util'
 
 import { UsageError, isMain, run, writeText } from './lib/cli.mjs'
 import {
-  HOW_TO_END, LEDGER, addGate, addRow, agentOf, canEnd, changeRow, closeGate, dayOf, findRow, firstLine, gateText, namedFile, openGates,
-  readLedger, setNextStep, unfinished,
+  AT_THE_END, HOW_TO_END, LEDGER, addGate, addRow, agentOf, canEnd, changeRow, closeGate, dayOf, findRow, firstLine, gateText, namedFile,
+  openGates, readLedger, setNextStep, unfinished,
 } from './lib/ledger.mjs'
 
 const ROOT = resolve(fileURLToPath(new URL('../../', import.meta.url)))
@@ -115,7 +115,7 @@ const ACTIONS = {
   done(text, id, { ended, ...o }, note) {
     if (id === 'GATE') {
       const { text: closed, gate } = closeGate(text, { output: o.output, ended, today: dayOf() })
-      note(ended ? 'the project has ended here: commit it, and nothing else is to do' : `GATE "${gate.step}" is open. Say what comes next: next "<words>"`)
+      note(ended ? `the project has ended here. ${AT_THE_END}` : `GATE "${gate.step}" is open. Say what comes next: next "<words>"`)
       return closed
     }
     if (ended) throw new UsageError('--ended is for a gate: done GATE --ended')

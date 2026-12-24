@@ -8,5 +8,12 @@
 # Third-party skills keep the bytes of their authors: some carry checksums of their own files.
 .claude/skills/** -text
 
+# Lists to which two branches each add their own lines: a merge keeps both. A row both sides changed is then there
+# twice, and check-records.mjs names it.
+research/PROGRESS.md merge=union
+research/delivery/decisions-log.md merge=union
+research/delivery/followups.md merge=union
+research/delivery/actuals.csv merge=union
+
 # Generated files: folded in diffs. Regenerate them, never merge them by hand.
 research/plan/roadmap.json linguist-generated=true

@@ -24,7 +24,10 @@ Then go into a note where you need its evidence. Do not read all of them from en
    stays open, write both down. Enter in the section what holds, and mark the correction in the note that was wrong.
 3. **Find the pattern.** Is the field empty, crowded or abandoned, and why? What do the survivors have in common, and
    what killed the others? Which finding would surprise the owner most? And **what is the simplest thing somebody
-   could do tomorrow with tools they already have**, and is it in the comparison?
+   could do tomorrow with tools they already have**, and is it in the comparison? A tool that first turns up here and may
+   become the advice gets what a row would have given it: its limits, its price, what it does on the users' devices, its
+   terms for people's data, and the next best of its kind. When that is more than a hole to close, say so in your
+   answer, and the coordinator starts a row for it.
 4. **Judge every bullet:** feasible, feasible with changes, or not now. Where the owner named a way of building
    something that will not work, put it into `headline.topChanges`: their plan, the better way, why.
 5. **Write the report**, then the two JSON files from it.

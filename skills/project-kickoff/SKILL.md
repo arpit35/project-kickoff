@@ -1,6 +1,6 @@
 ---
 name: project-kickoff
-description: Sets up a whole software project before the first line of product code. Runs real market research with several spawned agents, finds the gaps, gives recommendations with evidence, turns the idea into a plan (features, decisions, slices, milestones), and leaves a repository ready to be built by agents - CLAUDE.md files, .claude agents (implementer, validator, milestone tester), the research folder with its ledger, briefs, records and test tools, GitHub CI, Docker, observability, a review page to approve the plan, and an optional separate landing-page project. Use it whenever someone starts a new product, app, SaaS, tool or library, says "set up my project", "plan this idea", "do market research and make a roadmap", "divide this into slices and milestones", "scaffold the repo with agents", or wants an existing repository to work the slice-and-milestone way, even if they do not name the skill. Not for building a single feature, writing one page, or a quick question about a market.
+description: Finds out whether an idea is worth building, then sets up the project before the first line of product code. Several spawned agents do market research, a critic attacks the gaps and recommendations, and the answer may be a ready tool instead. If the owner goes on, it writes the plan (features, decisions, slices, milestones) and leaves a repository ready to be built by agents - CLAUDE.md files, .claude agents, a research folder with ledger, briefs and test tools, GitHub CI, Docker, observability, a review page, and an optional separate landing-page project. Use it whenever someone starts a new product, app, SaaS, tool or library, asks "is this idea worth building?" or "does this exist already?", says "set up my project", "plan this idea", "do market research and make a roadmap", "divide this into slices and milestones", "scaffold the repo with agents", or wants an existing repository to work this way, even if they do not name the skill. Not for a single feature, one page, or a quick question about a market.
 ---
 
 # Project kickoff
@@ -35,7 +35,7 @@ before you start the first agent.
 
 ## Starting
 
-The arguments may hold the idea, a path to a brief or an existing repository, `agents=N`, `modules=a,b`, a wish such as "keep it small" or "go deep", or a phase to start from (`from=K5`).
+The arguments may hold the idea, a path to a brief or an existing repository, `agents=N`, `modules=a,b`, a wish such as "keep it small" or "go deep", the word `verdict`, or a phase to start from (`from=K5`).
 
 1. **Look first.** Is there a `research/PROGRESS.md`? Then this is a resume: follow its resume protocol from the first row that is not `done`,
    and do not repeat finished work. Is every row `done`, and does the gate's cell begin with `Ended:`? Then the owner ended this idea; `research/README.md` says how it is opened again. Is there code already? Then it is an existing project: nothing of it is overwritten, and the research
@@ -43,9 +43,12 @@ The arguments may hold the idea, a path to a brief or an existing repository, `a
 2. **Size the work to the project, now, with your own judgement.** There is no fixed number of research tracks, agents, features or slices: a booking page for one shop
    and a medical product need very different amounts. How to judge it and how to propose it
    to the user is in [intake.md](references/intake.md#sizing-the-research). Adjust it again after each wave: the first notes tell you more than the idea did.
-3. A session loads its `CLAUDE.md`, agents and memory from the folder it was started in. When this one was started somewhere else, say that it is better to open the
+3. **Offer the short answer first**, unless the user said how far to go: only whether it is worth building, and nothing set up yet. It is this same kickoff up to the gate after K3 with the
+   [fewest rows](references/intake.md#only-the-verdict), so nothing is done twice when they go on. `verdict`, "is this worth building?" or "does this exist already?" asks for just that. Say before the first agent starts that
+   agents use up the allowance, and about how much: in trials the short answer took 4 agents and an hour, a small kickoff to its end 8 or 9 agents and two to three hours, one for a regulated product 23 agents.
+4. A session loads its `CLAUDE.md`, agents and memory from the folder it was started in. When this one was started somewhere else, say that it is better to open the
    project's folder first; go on anyway if the user prefers.
-4. Tell the user what will happen and where you will stop for them, in their words and not in the names below. For somebody who does not build software, for example: "I ask you a few questions. Then I look at what
+5. Tell the user what will happen and where you will stop for them, in their words and not in the names below. For somebody who does not build software, for example: "I ask you a few questions. Then I look at what
    exists already and what people miss. You choose the direction, or we stop there. Then you get a plan to look at, and when you agree, everything is set up so that building can start."
 
 ## The phases
@@ -68,7 +71,8 @@ before you do anything else with it: a session that ends in that moment would ot
 
 **Commits.** When the owner agreed to them, commit after each phase, when no agent is writing (`docs(research): …`, or the way this repository writes its messages): it is the only way back when an agent
 overwrites a file. For an owner who does not know git the question is "May I save every step on this computer, so that we can go back?"; a yes to that is a yes to commits, never to pushing. In a repository that has
-history, and wherever a change needs somebody's approval, work on a branch of its own from the first file on; it becomes the first pull request.
+history, and wherever a change needs somebody's approval or several people will build, work on a branch of its own from the first file on, in a new repository after one first commit with the
+`README.md` on the default branch. It becomes the first pull request, and nobody takes a slice before that is merged.
 
 ### K0 Intake
 
@@ -80,12 +84,14 @@ research run. The file itself is written in K1.
 
 Before the research, so that every agent has a place to write and the ledger exists. An idea may end after its research, so the project gets only what the research needs for now; the rest comes in K4.
 
-1. Write the answers into `<project>/research/kickoff.json`. Three are enough now: `projectName`, `projectSlug` and `tagline`. Add `maxAgents` when the owner named a number, and `defaultBranch` when it is not `main`.
-2. `node <skill>/scripts/scaffold.mjs --target <project> --stage research --dry-run`, look at the list, then run it without `--dry-run`. It never overwrites a file. Only `.gitignore` gets its missing lines at its
+1. Look at this computer first. `node --version` must say 22 or newer; otherwise the current long-term-support version from nodejs.org is needed. Then `node <skill>/scripts/doctor.mjs --only machine` says
+   whether git is there and has a name to commit with. Install something only with the owner's yes, and set a name for this repository only, never for the whole computer. Without git the research can go on; the commits wait.
+2. Write the answers into `<project>/research/kickoff.json`. Three are enough now: `projectName`, `projectSlug` and `tagline`. Add `maxAgents` when the owner named a number, and `defaultBranch` when it is not `main`.
+3. `node <skill>/scripts/scaffold.mjs --target <project> --stage research --dry-run`, look at the list, then run it without `--dry-run`. It never overwrites a file. Only `.gitignore` gets its missing lines at its
    end, before anything is committed, so that keys never get into git; a line that would hide files the repository tracks is left out and named.
-3. Put the vision brief in `research/00-vision-brief.md`. If the folder is not a git repository, offer `git init`; make the first commit when the owner agrees to commits.
+4. Put the vision brief in `research/00-vision-brief.md`. If the folder is not a git repository, offer `git init`; make the first commit when the owner agrees to commits.
    Creating a repository on GitHub is a separate yes.
-4. Fill the tracks table and its sections in `research/research_notes/README.md`, and the ledger by command, in the project:
+5. Fill the tracks table and its sections in `research/research_notes/README.md`, and the ledger by command, in the project:
 
    ```text
    node research/plan/ledger.mjs done K0
@@ -93,14 +99,14 @@ Before the research, so that every agent has a place to write and the ledger exi
    node research/plan/ledger.mjs row R1 --step "<what>" --depends K1 --output research/research_notes/<file>.md      one for each research row
    node research/plan/ledger.mjs next "K2: start R1 and R2"
    ```
-5. `node <skill>/scripts/doctor.mjs --target <project>` must have nothing to fix.
+6. `node <skill>/scripts/doctor.mjs --target <project>` must have nothing to fix.
 
 An owner who wants no research, or the whole set-up at once, gets it in one run: the answers of K4 first, then the scaffold without `--stage`.
 
 ### K2 Research
 
 The rows were agreed in K0; `research.md` has their order, the message that starts an agent, and what to do with its answer. Start up to `maxAgents` `market-researcher` agents, each with its brief from
-`<skill>/assets/prompts/research/` and its own output file, and the next one as each one ends. In the ledger that is `node research/plan/ledger.mjs start R1 --agent <id>`, then `done R1` when its note is complete; it
+`<skill>/assets/prompts/research/` and its own output file, and the next one as each one ends. In the ledger that is `node research/plan/ledger.mjs start R1` before the agent starts, the same with `--agent <id>` once you have its id, and `done R1` when its note is complete; it
 refuses one that is not. A row that may well end the project, such as a ready tool that does the job, runs before the others. The first wave is broad, the second goes deep: a dossier for each competitor that
 matters, and the questions the first wave raised. Stop when new sources stop changing the picture.
 
@@ -111,10 +117,11 @@ at the top of its brief. The same holds in K3 and K5. K6 and K7 have no definiti
 
 The notes become the landscape report, the digest and the capability matrix; then come the gaps, in the market and in the owner's own plan. One agent does both when there is little to hold in mind, otherwise two. Then a different agent, always, the `research-critic`,
 tries to refute every gap and every recommendation; what it refutes is dropped or narrowed. `node research/plan/check-research.mjs` must pass. Add the ledger rows of these steps first
-(`G1`, `G2`, `G3` in `research.md`), each with `--depends` on the one before: a report whose critic is still to come can be closed only when the critic's row is there.
+(`G1`, `G2`, `G3` in `research.md`), each with `--depends` on the one before: a report whose critic is still to come can be closed only when the critic's row is there. Before `G3` is closed, the agent of `G1` reads the
+verdicts once more, because it knows the notes; `research.md` says what it looks for.
 
-**Gate.** Tell the owner in chat, briefly: what the market looks like, the gaps worth taking with their evidence, what you recommend, what you would drop
-from their idea and why, and the few questions only they can answer.
+**Gate.** First ask what only the owner knows and what could turn the recommendation. Then tell them in chat, briefly and complete without a file: what you recommend and what it cannot do where they will use it, what the
+market looks like, the gaps worth taking, what you would drop from their idea and why, and the few questions left for them. The order is in [research.md](references/research.md#showing-it-to-the-owner).
 
 Say also what "go on" puts into their repository, because it is much more than they expect: how many files and lines, in which folders, and which programs the set-up itself needs (Node, and what its checks call), whatever the product is written in.
 `node <skill>/scripts/scaffold.mjs --target <project> --dry-run` ends with that count. There are two forms, and the owner picks one: **whole**, with everything, or **lean**, the same process and tools without the review page and the tools' own tests. Recommend lean
@@ -131,7 +138,8 @@ closes every row still open and sets the next step. Nothing has to be removed, b
 [planning.md](references/planning.md) is all you need to read for this phase; the files in `research/plan/prompts/` are for the agents of K5.
 
 1. `node research/plan/ledger.mjs done GATE --output "<date, the owner's words>"`. It refuses while a row above is open; a step nobody will do ends with `done R4 --output "not needed: <why>"`.
-2. Add to `research/kickoff.json` what the whole project needs. Look the versions up now; do not trust memory.
+2. Add to `research/kickoff.json` what the whole project needs. Look the versions up now; do not trust memory. Has the direction changed? Then change `tagline` first: the scaffold brings the files up to date that nobody has
+   filled in, and the doctor names the others that still hold the old words.
 
    ```json
    {
@@ -206,8 +214,8 @@ No agent sees what another one replied, so between them you carry it on:
    program that is one sentence, not a list of names: what these parts do for them, that they cost nothing, and what happens with a new one later.
 2. Two agents stop for the owner's answer, and you continue the same agent with it: the one for the design, when the directions can be looked at, and the one for the landing page, for the yes to its design skill.
 3. Put what it says the first slice has to provide into that slice's `scope.in` and `tests` in `slices.json`; `acceptance` is for what a user would notice, and each entry there counts against the slice's size. Where the layout it wrote down (ADR 0001) names other folders than the plan did, correct each `writeSet`,
-   and add the folder of the design record to the slices that build what people see; then
-   `node research/plan/build-roadmap.mjs --strict`.
+   and add the folder of the design record to the slices that build what people see. Does the first slice still fit (`node research/plan/context-budget.mjs --write`)? If not, move a part into a new one right after it:
+   `node research/delivery/tools/record.mjs slice <file> --after S-001`. Then `node research/plan/build-roadmap.mjs --strict`.
 4. Fit the process, the standing rules and the templates to this project, as "K6" in `delivery.md` says.
 5. Ask the owner once about all programs the tools agent found missing: install it, run a scanner from its image when Docker is there, or take its step out with a decision (`"off": "D04"`).
 6. Only then start the agent for rules and documents, because it compares against all of these.

@@ -13,8 +13,8 @@ name: CI
 on:
   push:
     branches: ['{{DEFAULT_BRANCH}}']
+  # Into any branch: a request that builds on another one waits on that one's branch until it is merged.
   pull_request:
-    branches: ['{{DEFAULT_BRANCH}}']
   workflow_dispatch:
 
 # A new push to a pull request replaces the run before it. A run on the default branch always finishes, because it is

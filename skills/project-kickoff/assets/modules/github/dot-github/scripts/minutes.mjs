@@ -11,7 +11,12 @@
 //   https://docs.github.com/en/billing/reference/actions-runner-pricing               the price of a minute
 // From the first page: each job is rounded up to a whole minute; standard runners are free in public repositories and
 // so are self-hosted runners; the amount belongs to the owner and is shared by all of the owner's private
-// repositories; without a payment method, runs are refused once it is used up.
+// repositories; without a payment method, runs are refused once it is used up. Larger runners exist only in the plans
+// Team and Enterprise. Their minutes use up the same amount, and they are paid in a public repository too.
+//
+// A runner has a price when its name is one of GitHub's standard ones, or when `prices.otherRunners` names it: a
+// pattern, and the dollars for a minute, 0 for a machine of your own. The first pattern that fits counts. The minutes of
+// any other runner are listed under its own name and without a price, and then the sum is only the least.
 import { spawnSync } from 'node:child_process'
 
 import { configIfAny, matcher } from './ci-config.mjs'
@@ -32,12 +37,12 @@ node .github/scripts/minutes.mjs [options]
 Exit 0 when what is planned fits (or nothing is planned), 1 when it does not, 2 for wrong use or when gh cannot answer.
 `
 
-/** The system that a standard runner's label begins with. */
-const SYSTEMS = { ubuntu: 'linux', windows: 'windows', macos: 'macos' }
-/** Larger runners have their own prices and never use the included amount. */
-const LARGER = /-(?:large|xlarge|\d+-?cores?)$/
+/** The system that a standard runner's label begins with. Newer Macs are called after their Xcode. */
+const SYSTEMS = { ubuntu: 'linux', windows: 'windows', macos: 'macos', xcode: 'macos' }
+/** The standard names, such as ubuntu-24.04-arm or windows-2025-vs2026. A larger runner adds its size, and costs more. */
+const STANDARD = /^(?:ubuntu|windows|macos|xcode)-(?:latest|slim|\d[\d.]*)(?:-(?:arm|intel|vs\d+))*$/
 
-/** What one job used: `{ system, minutes, dollars, note }`. */
+/** What one job used: `{ system, minutes, dollars, unknown }`. An `unknown` runner has no price here. */
 export function costOf(job, prices, now = Date.now()) {
   const labels = (job.labels ?? []).map((label) => label.toLowerCase())
   if (!job.started_at || job.conclusion === 'skipped' || labels.length === 0) {
@@ -46,22 +51,24 @@ export function costOf(job, prices, now = Date.now()) {
   const time = (job.completed_at ? Date.parse(job.completed_at) : now) - Date.parse(job.started_at)
   const minutes = Math.max(1, Math.ceil(time / 60_000))
   if (labels.includes('self-hosted')) return { system: 'self-hosted', minutes, dollars: 0 }
-  const label = labels.find((each) => SYSTEMS[each.split('-')[0]])
-  const system = SYSTEMS[label?.split('-')[0]] ?? 'linux'
-  const other = Object.entries(prices.otherRunners ?? {}).find(([name]) => label && matcher([name])(label))
-  const rate = other?.[1] ?? prices.perMinute[system]
-  const note = !label || (!other && LARGER.test(label)) ? `${labels.join(', ')}: not a standard runner, so its real price is higher` : undefined
-  return { system, minutes, dollars: minutes * rate, note }
+  const systemOf = (label) => SYSTEMS[label.split('-')[0]] ?? label
+  for (const [name, rate] of Object.entries(prices.otherRunners ?? {})) {
+    const label = labels.find(matcher([name.toLowerCase()]))
+    if (label) return { system: systemOf(label), minutes, dollars: minutes * rate, unknown: false }
+  }
+  const label = labels.find((each) => STANDARD.test(each))
+  if (!label) return { system: labels.join(' '), minutes, dollars: 0, unknown: true }
+  return { system: systemOf(label), minutes, dollars: minutes * prices.perMinute[systemOf(label)], unknown: false }
 }
 
-/** The sum over jobs: `{ dollars, minutes: { system: minutes }, notes: [string] }`. */
+/** The sum over jobs: `{ dollars, minutes: { system: minutes }, unknown: [runner] }`. */
 export function total(jobs, prices, now) {
-  const sum = { dollars: 0, minutes: {}, notes: [] }
+  const sum = { dollars: 0, minutes: {}, unknown: [] }
   for (const job of jobs) {
-    const { system, minutes, dollars, note } = costOf(job, prices, now)
+    const { system, minutes, dollars, unknown } = costOf(job, prices, now)
     sum.dollars += dollars
     if (minutes) sum.minutes[system] = (sum.minutes[system] ?? 0) + minutes
-    if (note && !sum.notes.includes(note)) sum.notes.push(note)
+    if (unknown && !sum.unknown.includes(system)) sum.unknown.push(system)
   }
   return sum
 }
@@ -130,7 +137,10 @@ export function parseArgs(argv, { prices, plan = 'free', now = new Date() }) {
   return options
 }
 
-/** The whole count: `{ repos, included, used, minutes, planned, left, fits, notes }`, in dollars. */
+/**
+ * The whole count: `{ repos, included, used, minutes, planned, left, whole, fits, notes }`, in dollars. `whole` is false
+ * when something could not be counted, so that the real use is higher.
+ */
 export function count(options, ask = gh, now) {
   const { prices } = options
   const repos = options.repos.length
@@ -145,7 +155,7 @@ export function count(options, ask = gh, now) {
   }
   for (const repo of repos) {
     if (ask(['api', `repos/${repo}`, '--jq', '.visibility']).trim() === 'public') {
-      notes.push(`${repo} is public: standard runners are free there, so it is not counted`)
+      notes.push(`${repo} is public: standard runners are free there, so it is not counted (larger ones are paid there too)`)
       continue
     }
     const path = `repos/${repo}/actions/runs?created=%3E%3D${options.since}&per_page=100`
@@ -158,6 +168,8 @@ export function count(options, ask = gh, now) {
     for (const { id } of runs) jobs.push(...jobsOf(ask, repo, id))
   }
   const used = total(jobs, prices, now)
+  const unknown = new Set(used.unknown)
+  let like = []
 
   let planned = Object.entries(options.add).reduce((sum, [system, minutes]) => sum + minutes * prices.perMinute[system], 0)
   if (options.like) {
@@ -165,8 +177,19 @@ export function count(options, ask = gh, now) {
     // One page is enough here, so this is not `list`, which would read all of them.
     const ids = JSON.parse(ask(['api', path, '--jq', '[.workflow_runs[].id]']))
     if (!ids.length) notes.push(`${options.like} has no finished run yet, so there is nothing to compare with`)
-    planned += Math.max(0, ...ids.map((id) => total(jobsOf(ask, repos[0], id), prices).dollars))
+    like = ids.map((id) => total(jobsOf(ask, repos[0], id), prices))
+    planned += Math.max(0, ...like.map(({ dollars }) => dollars))
+    for (const runner of like.flatMap((each) => each.unknown)) unknown.add(runner)
   }
+  for (const runner of unknown) {
+    whole = false
+    notes.push(
+      `the price of the runner ${runner} is not known here: look it up and add it to prices.otherRunners in .github/ci.config.json, with 0 for a machine of your own`,
+    )
+  }
+  // A push of runners without a price is planned too, although it seems to cost nothing.
+  const isGuess = like.some((each) => each.unknown.length > 0)
+  const isPlanned = planned > 0 || isGuess
   const included = prices.included[options.plan]
   const left = included - used.dollars
   return {
@@ -178,26 +201,29 @@ export function count(options, ask = gh, now) {
     minutes: used.minutes,
     left,
     planned,
+    isPlanned,
+    isGuess,
     whole,
     // What was not counted may have used the rest. A sum of cents in floating point can miss its limit by a hair.
-    fits: planned === 0 || (whole && planned <= Math.max(0, left) + 1e-9),
+    fits: !isPlanned || (whole && planned <= Math.max(0, left) + 1e-9),
     linuxMinute: prices.perMinute.linux,
-    notes: [...notes, ...used.notes],
+    notes,
   }
 }
 
 export function report(result) {
   const money = (dollars) => `$${dollars.toFixed(2)}`
   const linux = (dollars) => `${Math.floor(Math.max(0, dollars) / result.linuxMinute + 1e-6)} Linux minutes`
+  const [least, most] = result.whole ? ['', ''] : ['at least ', 'at most ']
   const by = Object.entries(result.minutes).map(([system, minutes]) => `${system} ${minutes} min`)
   const lines = [
     `${result.repos.join(', ')} since ${result.since}: ${by.join(', ') || 'nothing yet'}`,
-    `used ${money(result.used)} of the ${money(result.included)} that the ${result.plan} plan includes; left: ${money(Math.max(0, result.left))}, or ${linux(result.left)}`,
+    `used ${least}${money(result.used)} of the ${money(result.included)} that the ${result.plan} plan includes; left: ${most}${money(Math.max(0, result.left))}, or ${linux(result.left)}`,
   ]
-  if (result.planned) {
+  if (result.isPlanned) {
     const no = result.whole ? 'it does not fit: make it smaller, wait for the next cycle, or ask the owner' : 'nobody can say whether it fits'
     const verdict = result.fits ? 'it fits' : no
-    lines.push(`planned: ${money(result.planned)}, or ${linux(result.planned)}: ${verdict}`)
+    lines.push(`planned: ${result.isGuess ? 'at least ' : ''}${money(result.planned)}, or ${linux(result.planned)}: ${verdict}`)
   }
   return [...lines, ...result.notes.map((note) => `note: ${note}`)].join('\n')
 }

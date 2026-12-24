@@ -1,5 +1,5 @@
 // What happens in the records when a step starts, pauses, goes on and ends.
-import { gateText, milestonesBefore, openGates } from '../../../../plan/lib/ledger.mjs'
+import { AT_THE_END, gateText, milestonesBefore, openGates } from '../../../../plan/lib/ledger.mjs'
 import { CLOSED_SLICE } from '../../../../plan/lib/plan.mjs'
 import { endsRelease, milestoneFile } from '../evidence.mjs'
 import { UsageError } from '../repo.mjs'
@@ -279,7 +279,7 @@ function reasonFor(ctx, step, { problems, final }, given) {
 function doneGate(ctx, o) {
   const { step, depends } = closeGate(ctx.set, { output: o.output, ended: o.ended, today: dayOf(new Date(ctx.now)) })
   const milestone = /\bM\d+\b/.exec(depends)?.[0]
-  if (o.ended) ctx.note('the project has ended here: commit it, and nothing else is to do')
+  if (o.ended) ctx.note(`the project has ended here. ${AT_THE_END}`)
   else if (milestone) ctx.note(`GATE "${step}" is open. Now record.mjs milestone ${milestone} --status done`)
   else ctx.note(`GATE "${step}" is open. Say what comes next: record.mjs next "<words>"`)
 }

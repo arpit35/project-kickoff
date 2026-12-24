@@ -125,15 +125,21 @@ test('the owner\'s answer opens the first gate that is still shut, and only when
   assert.match(text(), /\| Plan \| done \| K4 \| owner \| \d{4}-\d\d-\d\d: "yes" \|/, 'a missing date is the one of today')
 })
 
-test('the owner ends the project at its gate: everything below is closed, and the ledger says so', (t) => {
+test('the owner ends the project at its gate: everything below is closed, and the ledger and the last words name what is still to write', (t) => {
   const { good, refused, text, rowOf } = project(t, `${LEDGER}| K5 | Plan | pending | K4 | — | \`research/plan/\` |\n| GATE | Plan | GATE | K5 | owner | — |\n`)
   for (const id of ['K2', 'K3']) good('done', id)
   refused(/--ended is for a gate/, 'done', 'K4', '--ended')
-  good('done', 'GATE', '--ended', '--output', 'Ended: 2030-01-31, "a tool does it already"')
+  const said = good('done', 'GATE', '--ended', '--output', 'Ended: 2030-01-31, "a tool does it already"')
   assert.equal(rowOf('GATE'), '| GATE | Direction | done | K3 | owner | Ended: 2030-01-31, "a tool does it already" |')
   assert.match(rowOf('K4'), /\| done \| GATE \| main session \| not needed, ended at the gate \|$/)
   assert.match(text(), /\| GATE \| Plan \| done \| K5 \| owner \| not needed, ended at the gate \|\n$/)
-  assert.match(text(), /## Next step\n\nNothing\. The owner ended the project at its gate/)
+  // Whoever follows the program alone, or comes after a crash in this moment, still leaves the owner with their page.
+  const next = /## Next step\n\n(.*)\n/.exec(text())[1]
+  for (const words of [said, next])
+    for (const file of ['## Decided', 'research/reports/gaps-and-recommendations.md', 'research/reports/first-steps.html', 'README.md'])
+      assert.ok(words.includes(file), `${file} is not in: ${words}`)
+  assert.match(next, /^The owner ended the project at its gate\./)
+  assert.doesNotMatch(said, /nothing else is to do/)
 })
 
 test('a step that nobody will do is closed with the reason', (t) => {

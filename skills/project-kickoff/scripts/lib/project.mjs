@@ -15,6 +15,7 @@ const MAX_TEXT = 1_000_000;
 
 export class Project {
   #texts = new Map();
+  #sources;
 
   /** @param {string} assetsDir the template folder, which says what each module brings */
   constructor(root, assetsDir = ASSETS_DIR) {
@@ -27,6 +28,9 @@ export class Project {
     /** Project paths of everything the scaffold put there or offered. */
     this.scaffolded = Object.keys(record?.files ?? {});
     this.answers = this.json('research/kickoff.json').value;
+    /** The answers as they were at the last run of the scaffold, and what they were before that. */
+    this.recorded = record?.answers ?? {};
+    this.formerly = record?.formerly ?? {};
     this.modules = Array.isArray(this.answers?.modules) ? this.answers.modules : [];
     this.knownModules = listModules(assetsDir);
     const chosen = this.modules.filter((name) => this.knownModules.includes(name));
@@ -45,10 +49,17 @@ export class Project {
     /** Files that the project had already, so that ours were not placed. */
     this.notPlaced = Object.keys(record?.notPlaced ?? {});
     /** Project paths of everything the scaffold brings to a project like this one. */
-    this.templates = listStage(this.scope.isResearch ? RESEARCH : FULL, chosen, assetsDir)
+    const brought = listStage(this.scope.isResearch ? RESEARCH : FULL, chosen, assetsDir);
+    this.templates = brought
       .filter(({ to, keepsFolder }) => !keepsFolder && !isLeftOut(to, this.product))
       .filter(({ to }) => !isListed(to, this.leftOut) && !this.notPlaced.includes(to))
       .map(({ to }) => to);
+    this.#sources = new Map(brought.map(({ to, from }) => [to, path.join(assetsDir, from)]));
+  }
+
+  /** The template that a file of the project came from, or undefined. */
+  sourceOf(relative) {
+    return this.#sources.get(relative);
   }
 
   /** Whether a file is judged: at the research stage only what the kickoff brought for the research is. */

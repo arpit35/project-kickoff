@@ -1,0 +1,20 @@
+name: Something does not work
+description: An error, a wrong file, a step that makes no sense.
+title: "Problem: "
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: This page is public. Leave out keys, private paths and anything about people.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect?
+      description: The step (K0 to K8), if you know it, and the message.
+    validations:
+      required: true
+  - type: input
+    id: versions
+    attributes:
+      label: Versions
+      description: Your system, `claude --version`, `node --version`, and the version of project-kickoff.

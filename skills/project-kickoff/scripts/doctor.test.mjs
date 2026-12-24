@@ -316,6 +316,15 @@ test("runs the project's own checks and shows what they say", (t) => {
   assert.equal(only(healthy(t, { 'research/delivery/tools/check-records.mjs': null }), 'records').status, 'skip');
 });
 
+test('a link in a marker is an offer, and counts from the moment the marker is filled in', (t) => {
+  const line = 'See [the page](docs/later.md).';
+  const asked = healthy(t, { 'CLAUDE.md': `# Rules\n\n- [[FILL: keep when several people build: "${line}"]] [here](docs/gone.md)\n` });
+  assert.deepEqual(only(asked, 'links').items, ['CLAUDE.md:3  docs/gone.md does not exist']);
+  assert.deepEqual(only(healthy(t, { 'CLAUDE.md': `# Rules\n\n- ${line}\n` }), 'links').items, [
+    'CLAUDE.md:3  docs/later.md does not exist',
+  ]);
+});
+
 test('the command ends with 0 when ready, 1 when not, 2 for wrong use', (t) => {
   const root = healthy(t);
   const good = runScript(SCRIPT, ['--target', root, '--assets', ASSETS]);

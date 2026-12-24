@@ -39,6 +39,7 @@ export function checkConfig(project) {
   const pairs = [
     ['projectName', config.project.name],
     ['projectSlug', config.project.slug],
+    ['tagline', config.project.tagline],
     ['defaultBranch', config.defaultBranch],
     ['maxAgents', config.maxAgents],
   ];
@@ -50,7 +51,7 @@ export function checkConfig(project) {
     status: 'warn',
     good: `lanes: ${config.lanes}, at most ${count(config.maxAgents, 'agent')}`,
     bad: 'the settings, the answers and the repository differ',
-    fix: `The delivery settings count. If the change was wanted, make ${ANSWERS} say the same.`,
+    fix: `The tools follow the delivery settings. Correct whichever of the two is out of date.`,
   });
 }
 
@@ -98,15 +99,35 @@ export function checkLedger(project) {
   });
 }
 
+const GAPS = 'research/reports/gaps-and-recommendations.md';
+/** A page that opens with a double click, or a text for an owner who works with such files. */
+const FIRST_STEPS = ['research/reports/first-steps.html', 'research/reports/first-steps.md'];
+
+/** What a project that ended still owes its owner; ledger.mjs names the same three when it ends one. */
+function owedAtTheEnd(project) {
+  const items = [];
+  // A report that is not there at all is a finding of the check of the files.
+  const report = project.text(GAPS);
+  if (report !== null && !/^(#{1,6}\s+|\*\*)Decided\b/im.test(report))
+    items.push(`${GAPS}: no section "## Decided" with what was decided, why, and what would change the answer`);
+  if (!FIRST_STEPS.some((file) => project.text(file)?.trim()))
+    items.push(`${FIRST_STEPS[0]}: what the owner does next, ready to use (or first-steps.md)`);
+  const readme = project.text('README.md') ?? '';
+  // A README that was there before the kickoff speaks of another thing than this idea.
+  const isOurs = !project.notPlaced.includes('README.md');
+  if (isOurs && (/^\*\*Result:\*\* none yet/m.test(readme) || !/\bfirst-steps\.(html|md)\b/.test(readme)))
+    items.push('README.md: the result in one sentence, with links to both; it is the page somebody opens first');
+  return items;
+}
+
 /** The gate of the research: an answer of the owner ends it, one way or the other. */
 function checkFirstGate(project) {
   const { ended, isDecided, isResearched } = project.scope;
   if (ended)
-    return verdict(/^\*\*Result:\*\* none yet/m.test(project.text('README.md') ?? '') ? ['README.md: "Result"'] : [], {
-      status: 'warn',
+    return verdict(owedAtTheEnd(project), {
       good: 'the owner ended the project at its gate',
-      bad: 'the project has ended, and its README still says that there is no result',
-      fix: 'Write the result there in one sentence, with links to the reports: it is the page somebody opens first.',
+      bad: 'the project has ended, and how it ended stands nowhere the owner would look',
+      fix: 'Write what is missing: until then the answer is only in the conversation.',
     });
   if (isDecided) return ok('the owner has chosen to go on');
   if (!isResearched) return ok('the first gate comes when the research is done');

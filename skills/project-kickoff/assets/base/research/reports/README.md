@@ -5,7 +5,7 @@
 | `landscape.md` | What is out there, and what does it mean for our idea? | the synthesis step, from the notes |
 | `gaps-and-recommendations.md` | What is missing, in the market and in our own plan, and what should we do about it? | the gap analysis, then corrected by the critic |
 
-When the project ended with the research, `first-steps.md` holds what the owner does instead. The same content as the
+When the project ended with the research, `first-steps.html` (or `.md`) holds what the owner does instead. The same content as the
 two reports, for tools, is described [below](#the-files-for-tools).
 
 Rules for both reports: the first line is the status, as in every note, and the gap report is finished only when it

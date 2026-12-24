@@ -62,6 +62,14 @@ test('fills an empty folder from the base, with dot names and placeholders', (t)
   assert.equal(existsSync(path.join(target, '.github')), false);
 });
 
+test('brings nothing of the skill but its templates: a manifest beside them stays there', (t) => {
+  const { root, target, run } = setUp(t);
+  writeFiles(root, { '.claude-plugin/plugin.json': { name: 'x' }, 'SKILL.md': 'x', 'scripts/a.mjs': '' });
+  const { files } = run({ modules: ['github'] });
+  assert.deepEqual(files.filter(({ path: file }) => /claude-plugin|SKILL|a\.mjs/.test(file)), []);
+  assert.equal(existsSync(path.join(target, '.claude-plugin')), false);
+});
+
 test('copies every file that is not a template byte for byte, line ends included', (t) => {
   const { target, run } = setUp(t);
   run();

@@ -5,7 +5,8 @@ You work on one row of phase K6. Your spawn message names the project's folder, 
 1. `research/00-vision-brief.md`, and in `research/plan/`: `decisions.json`, `areas.json`, `milestones.json`
 2. `research/kickoff.json`: the names, the modules, the versions that were typed in at the start
 3. the references your brief names, in `<skill>/references/`
-4. your brief, then the files in its write set as they are now
+4. your brief, then the files in its write set as they are now. A research note it names by its track, such as `technology.md`, may lie in another file, because tracks were joined or left out: the table in
+   `research/research_notes/README.md` says which one answers it
 
 ## Rules
 

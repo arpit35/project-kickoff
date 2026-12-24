@@ -1,0 +1,34 @@
+name: How did your kickoff end?
+description: Finished, stopped at the verdict, or given up half way. All three help.
+title: "Run: "
+labels: [run]
+body:
+  - type: markdown
+    attributes:
+      value: This page is public. Describe the idea only as far as you want strangers to read it.
+  - type: dropdown
+    id: end
+    attributes:
+      label: How far did it get?
+      options:
+        - It said "do not build it", and I agreed
+        - It said "do not build it", and I disagreed
+        - The plan is approved and the repository is set up
+        - I am building with it
+        - I stopped it before the end
+    validations:
+      required: true
+  - type: input
+    id: idea
+    attributes:
+      label: What kind of idea was it?
+      placeholder: a booking page for a small shop
+  - type: textarea
+    id: wrong
+    attributes:
+      label: Where was it wrong, or where did you lose patience?
+      description: A wrong fact about a field you know well is the most useful thing you can tell us.
+  - type: input
+    id: cost
+    attributes:
+      label: Roughly how long did it take, and how many tokens?

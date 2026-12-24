@@ -95,6 +95,9 @@ The coordinator's steps, command by command, are in [`running-slices.md`](resear
 [`research/PROGRESS.md`](research/PROGRESS.md) has one row per step: `ID | Step | Status | Depends on | Agent ID | Output`.
 
 - **At the start of every session**, read it. Finish what is `in_progress`, then what is `pending` with its dependencies done.
+<!-- only: remote -->
+- [[FILL: keep when several people build here (vision brief §3.7): "**The ledger shows only your own branch.** What others hold is a branch `slice/…` on the remote. Take a slice as [`pull-requests.md`](research/delivery/pull-requests.md) says before you start anything, or two people build the same one."]]
+<!-- /only -->
 - Every agent writes its output as it goes and continues from a partial file. Record its ID, so that it can be resumed with its context;
   if it cannot be reached, a new one gets the same brief plus "continue from the partial report and the current diff".
 - A full context is compacted, not a reason to stop: the agent re-reads its own report and the diff, and goes on.
@@ -185,10 +188,10 @@ When plan files changed, run `node research/plan/build-roadmap.mjs --strict`. Wh
 - Never skip hooks (`--no-verify`) or rewrite a commit that others build on.
 - A lane's own branch and its merge belong to the `lanes` setting. Any other branch, rebase or release needs the owner's go-ahead.
 <!-- only: remote -->
-- **Pushes** need a yes of their own: [[FILL: "yes" or "ask each time", with the date]]. [[FILL: when to push; keep the one that is true: "Once per milestone and at each gate, because CI minutes are limited here." or "Each validated slice, because CI costs nothing here."]]
-- [[FILL: keep when vision brief §3.7 says that somebody must approve a change first: "**One branch and one pull request for each validated slice.**", with who approves, who merges, and that only slices which depend on it wait for the merge. Otherwise: "A pull request needs the owner's go-ahead."]]
+- **Pushes** need a yes of their own: [[FILL: "yes" or "ask each time", with the date]]. [[FILL: when to push; keep the one that is true: "Once per milestone and at each gate, because CI minutes are limited here." or "Each validated slice, because CI costs nothing here." or "Only the branches of slices, as the next point says."]]
+- [[FILL: keep when vision brief §3.7 names an approver or several people: "**Nothing reaches `{{DEFAULT_BRANCH}}` but through a pull request**, one for each slice, approved by a person whose session did not build it: [`pull-requests.md`](research/delivery/pull-requests.md)." Otherwise: "A pull request needs the owner's go-ahead."]]
 - Never push a slice that is not validated, and never force a push. If one is rejected, stop and ask the owner.
-- What CI finds after a push goes into [`followups.md`](research/delivery/followups.md) and is fixed before the next push. The next slice does not wait for CI, unless an approval above depends on it.
+- What CI finds after a push goes into [`followups.md`](research/delivery/followups.md) and is fixed before the next push. The next slice does not wait for CI.
 <!-- /only -->
 
 ## Keeping the documents true

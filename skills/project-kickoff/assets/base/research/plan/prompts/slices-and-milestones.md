@@ -27,7 +27,8 @@ below.
    pay if it went the other way. No ids; a technique only with what it does for them.
 3. **Link the research.** In `gaps.json` fill `becomes` for each gap that is upheld or narrowed: the features, or the
    decision that says why not. Each of these features names the gap in `gapRefs`. In `competitor-matrix.json` fill
-   `ours.<capability>.featureIds`; where we leave a capability out on purpose, `note` says why.
+   `ours.<capability>.featureIds`; where we leave a capability out on purpose, `note` says why. What was accepted and is
+   no feature, such as a paper the law asks for, becomes a slice, or a line for `owner-actions.md` in your note.
 4. **Write the milestones as sentences first**: who can newly do what. Then their scenarios, where each result begins
    with the number of the step that brings it ("2: …"). Only then distribute features to them. The first of the project
    is the foundation with a walking skeleton; then the shortest path to real use.
@@ -45,7 +46,7 @@ below.
    - `scope.out` with the slice that brings what is left out;
    - the decisions it has to know in `decisionRefs`, and the slice in the `impact` of each: go through all decisions once
      for this. Whatever else its builder needs (a limit, a list, a table of values) stands in its features or its scope,
-     because the brief holds nothing more;
+     a long one by its path, because the brief holds nothing more;
    - tests on the level where they prove the criterion most cheaply, and that run where the project's own checks run, in
      CI if there is one: in a fresh clone without history, on every system of the matrix;
    - risks: what could go wrong. Each trap that you, a feature or the notes on the code name gets a criterion or an entry
@@ -58,7 +59,10 @@ below.
    give each criterion one owner (`featureSplits`).
 7. **Look at the order as a whole.** What is the greatest risk, and when do we learn how it turns out? What is the
    first moment of use, and does anything come before it that could come later?
-   `node research/plan/next-slices.mjs --lanes <maxAgents>` shows what could start together at the beginning.
+   `node research/plan/next-slices.mjs --lanes <maxAgents>` shows what could start together at the beginning. **When
+   several people build** (§3.7), follow the longest chain of `dependsOn` as well, and look for milestones that are a
+   single line: there all but one wait. Look for another cut, such as the interface between two areas first and then
+   both beside each other, or say in your note what the others do meanwhile.
 8. **For each release** the `releaseGate` in its last milestone: points that can each be proven. Where size or risk asks
    for it, an audit slice over the whole before it (layout, accessibility, security, leftovers). Accounts, keys, paid
    services and go-live come last; only a service the product stands or falls with is tried early, in one spike. The

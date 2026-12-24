@@ -125,6 +125,26 @@ test('knows what a brief lets an agent write, and nothing beside it', (t) => {
   ]);
 });
 
+test('knows the pages that a later step writes only for some projects', (t) => {
+  const reports = 'research/reports';
+  const page =
+    `Send \`${reports}/first-steps.html\` or \`${reports}/first-steps.md\`. Read \`research/delivery/pull-requests.md\` and \`docs/records.md\`.\n`;
+  assert.deepEqual(findings(t, 'named files', { 'references/two.md': page }), []);
+  const small = `# Reports\n\n\`first-steps.html\` or \`first-steps.md\`; \`${reports}/first-steps.html\`\n`;
+  assert.deepEqual(findings(t, 'small set', { 'assets/base/research/reports/README.md': small }), []);
+});
+
+test('the manifest of a plugin may stand in the folder of the skill, and has to be JSON', (t) => {
+  const manifest = '.claude-plugin/plugin.json';
+  const { good, checks } = checkSkill(goodSkill(t, { [manifest]: { name: 'project-kickoff', version: '1.0.0' } }));
+  assert.deepEqual(
+    checks.filter(({ items }) => items.length > 0),
+    [],
+  );
+  assert.equal(good, true);
+  assert.match(findings(t, 'json', { [manifest]: '{' })[0], /^\.claude-plugin\/plugin\.json/);
+});
+
 test('looks into the pages of the templates too, from their own folder and from the project', (t) => {
   const items = findings(t, 'named files', {
     'assets/base/research/plan/slicing.md':

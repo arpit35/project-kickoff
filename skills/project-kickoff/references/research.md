@@ -5,7 +5,8 @@ For the main session. Which tracks this project needs was settled in [intake.md]
 answers.
 
 Contents: [K2 research](#k2-research) · [K3 gaps and recommendations](#k3-gaps-and-recommendations) ·
-[The owner's answer](#what-the-owner-can-answer) · [When not to build](#when-the-answer-is-do-not-build-it)
+[The owner's answer](#what-the-owner-can-answer) · [When not to build](#when-the-answer-is-do-not-build-it) ·
+[The page for the owner](#the-page-for-the-owner)
 
 ## K2 Research
 
@@ -136,17 +137,26 @@ row in `owner-actions.md` (K4).
 
 ### Showing it to the owner
 
-The first `GATE`: one screen, in chat, in this order, with links to the two reports.
+**First ask what only the owner knows.** Take the point the critic calls the weakest, and what the notes leave to the
+owner. If an answer could turn the recommendation, ask that alone, and recommend after it: a doubt the owner could have
+cleared up in one sentence is not a finding.
 
-1. **The answer.** Does the idea hold? One or two sentences. Bad news first, with the nearest version that holds. When
-   it is a finished thing, name the runner-up too: its price, and why it is second.
+Then the first `GATE`: one screen, in chat, in this order, complete without opening a file. Link the two reports only
+for somebody who reads such files; they are written for the agents that come after.
+
+1. **The answer.** Does the idea hold? One or two sentences. Bad news first, with the nearest version that holds. Then
+   what the recommended way cannot do where they will use it, and what it makes them do by hand: a drawback the
+   reports know is told before the yes. When it is a finished thing, name the runner-up too: its price, and why it is
+   second.
 2. **The market** in two or three sentences: empty, crowded or abandoned, and who the real rival is.
 3. **What I would change in your idea**, a few lines: your plan, the better way, why. A wish of theirs that is dropped
    stands here, with the best reason for keeping it.
-4. **The gaps worth taking**, one line each, with a link to the evidence.
+4. **The gaps worth taking**, one line each, with a link to the page that shows it.
 5. **What else I would leave out**, and what speaks for it.
 6. **How sure we are.** What the critic refuted, what could not be read, what is assumed, and that no real user was
-   asked. The note on users ends with an interview guide: suggest a few talks meanwhile.
+   asked. The note on users ends with an interview guide: suggest a few talks meanwhile. A release that waits for the
+   answer of an authority or a partner is told as a risk: what happens after a no, and what when nothing comes. An owner
+   with a date hears what is known about it, and what is not ([Time](working-with-the-owner.md#time)).
 7. **The questions only you can answer**, few, each with the recommended answer first and what each answer asks of
    them: money at once and per month, their own work, what must happen before they can use it. What you assumed at the
    start and the result depends on, such as the country, is one of them.
@@ -163,15 +173,16 @@ finished website you pay for every month", not "a hosted service".
 | Change the idea | rows for what the change touches and nothing else, synthesis, gaps and critic for them, this gate again |
 | Build their own, although a ready tool does it | right for their own use, or to learn. Narrower: what they use themselves, or what the tool lacks; the tool's results are what ours are checked against. The first decision of K4, with the tool, the runner-up and their reason |
 | Try the finished thing first | a trial, see below |
-| End here | [the last section](#when-the-answer-is-do-not-build-it) |
+| End here | [do not build it](#when-the-answer-is-do-not-build-it) |
 
-**A trial** needs an account, so only the owner can do it. Before you recommend it, know from the service's own help
-what it allows without paying, and say so: the step that decides may need a paid plan. A fair one takes a real case
-from start to finish, with everyone who has to take part; which points decide is written down before. A point that
-could not be tried is open, not a "no". After a real "no" comes the runner-up, and only then "build". The `GATE` row
-stays open and names the trial. Meanwhile only what holds either way goes on, such as collecting their texts and data.
-Plan and code wait, because the trial can make them needless. An owner who does not want to wait hears that once; then
-it goes into `owner-actions.md`, before the first slice.
+**A trial** has a result that would lead to building. Where none would, it is an end, and the trying is the first step
+on the owner's page. A trial needs an account, so only the owner can do it. Before you recommend it, know from the
+service's own help what it allows without paying, and say so: the step that decides may need a paid plan. A fair one
+takes a real case from start to finish, with everyone who has to take part; which points decide is written down before,
+on [their page](#the-page-for-the-owner). A point that could not be tried is open, not a "no". After a real "no" comes
+the runner-up, and only then "build". The `GATE` row stays open and names the trial. Meanwhile only what holds either
+way goes on, such as collecting their texts and data. Plan and code wait, because the trial can make them needless. An
+owner who does not want to wait hears that once; then it goes into `owner-actions.md`, before the first slice.
 
 ### When the answer is: do not build it
 
@@ -179,12 +190,34 @@ A ready tool that does the job, a mechanism that cannot work, a law that forbids
 For a ready tool also say what it lacks, and how the data gets out again. Only the owner's own words end the project.
 Then, in this order:
 
-1. **The ledger**, at once: rule 5 of the resume protocol in `PROGRESS.md` says how a project ends there.
-2. **The gap report** says below its title what was decided and why, and what would change the answer (a price, a
-   missing function, more users).
-3. **What the owner does next** goes into one short file, `reports/first-steps.md`, with everything ready to use: the
-   text to send, the list with its columns, the settings to choose. Take the steps whole from the corrected report,
-   and walk through each once more in the owner's place. Nothing the critic cut comes back, here or in your last
-   message. A text the law asks for is a draft, and says so.
+1. **The ledger**, at once: rule 5 of the resume protocol in `PROGRESS.md` says how a project ends there. The command
+   names what is still to write, which is the next three points.
+2. **The gap report** gets a section `## Decided` below its title: what was decided and why, and what would change the
+   answer (a price, a missing function, more users).
+3. **The page for the owner**, see below.
 4. **The root `README.md`** gets the result in one sentence, with links to both files. How an ended idea is opened
    again stands in `research/README.md`. Remove nothing; the research needs the files.
+5. **Your last message** holds the first step in full, so that they can begin without the page. Then where the page
+   lies, with its full path, and how it opens; offer to open it for them now. They should send it to themselves, because
+   they will want it on another device and in half a year. Last, how they come back: the folder, and "this is how it
+   went".
+
+### The page for the owner
+
+For a trial and for an end; the message that goes with it is point 5 above. It has to work by itself, weeks after this
+chat is gone, so it is written in the owner's language. For an owner who does not program it is
+`reports/first-steps.html`: one file that opens in the browser with a double click, also on a phone it was sent to, and
+prints. Making it needs no program: the agent of the gap report writes plain HTML with a few lines of style in the same
+file. Only somebody who works with such files gets `first-steps.md` instead.
+
+- **In it, in this order:** the first step with everything it needs; the later ones, each with the event that starts it;
+  the same steps for the second choice; a table to note how it went each time; the day to decide, with a rule for every
+  result, "neither" and "could not be tried" included.
+- **What has to be copied stands alone in a box**, exactly as it will be pasted: a message, a formula. The box is a
+  `<pre>` that wraps on the screen, with each paragraph in one line, so that no line break comes along. A list is a real
+  table and pastes into a spreadsheet. Buttons are called what the screen calls them.
+- **Not in it:** scripts, anything loaded from elsewhere, Markdown signs, ids and labels, links to other files of the
+  project, real people's data.
+- **Take the steps whole from the corrected report**, and walk through each once more in the owner's place and on their
+  device: also the second choice, each kind of person who gets one of the messages, each combination of results. Nothing
+  the critic cut comes back, here or in your message. A text the law asks for is a draft, and says so.

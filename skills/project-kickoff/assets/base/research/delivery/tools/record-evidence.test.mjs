@@ -223,6 +223,13 @@ test('nothing that waits for a gate starts or ends while it is shut', () => {
   assert.match(rowOf('S-001 implement'), /^in_progress/)
 })
 
+test('a project that ends at a gate of the kickoff is told what it still owes its owner, here as in ledger.mjs', () => {
+  put('PROGRESS.md', `## Next step\n\nK9\n\n${LEDGER}| GATE | The plan | GATE | K8 | owner | — |\n`)
+  const { noted } = record(1, 'done', 'GATE', '--ended', '--output', '"no"')
+  for (const what of ['## Decided', 'research/reports/first-steps.html', 'README.md']) assert.ok(noted.includes(what), noted)
+  assert.doesNotMatch(noted, /nothing else is to do/)
+})
+
 test('no slice of the next release starts before the owner has opened the gate of the last one', () => {
   edit('plan/slices.json', ({ slices }) => slices.push(slice('S-005', 'M2')))
   edit('plan/milestones.json', ({ milestones }) => milestones.push({ ...milestones[0], id: 'M2', release: 'v1', sliceIds: ['S-005'] }))

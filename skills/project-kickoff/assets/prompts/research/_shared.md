@@ -41,6 +41,7 @@ for a list, take what decides something and stop there.
 | Whether people pay | public price tests, customers named by both sides, filings, marketplaces with sales numbers, people who sell a workaround |
 | Whether a technique works | official documentation, release notes, known-issue lists, compatibility tables, a maintained example, a spike |
 | What the law asks | the law or the regulator's own guidance, then a lawyer's summary to understand it |
+| What is usual for owners like this one | their umbrella body, association, chamber or church: its guides, templates and tables |
 
 ## How much is enough
 

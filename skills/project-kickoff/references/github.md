@@ -4,6 +4,7 @@ Read in K1 when the owner wants a repository online, in K6 when the `github` mod
 
 - [What the module brings](#what-the-module-brings)
 - [Fitting it to this project](#fitting-it-to-this-project)
+- [Phone apps](#phone-apps)
 - [Creating the repository](#creating-the-repository)
 - [Rules for the default branch](#rules-for-the-default-branch)
 - [Who touches git, and when to push](#who-touches-git-and-when-to-push)
@@ -38,12 +39,13 @@ Everything lands in `.github/`. Do not add a `README.md` there: GitHub would sho
 
 ## Fitting it to this project
 
-Change the settings, not the workflows. `.github/scripts/ci-config.mjs` explains every one, and `node .github/scripts/ci-changes.mjs` shows on your machine what would run and which files no check reads.
+Change the settings first; a workflow only for what no setting can say. `.github/scripts/ci-config.mjs` explains every one, and `node .github/scripts/ci-changes.mjs` shows on your machine what would run and which files no check reads.
 
 | The project | What to change |
 |---|---|
 | **Has a part, or a stack, that no module brings** | Write `research/delivery/steps/<name>.ci.json` beside its `<name>.json` for `verify.mjs`, after the example below. A chosen module that does not fit is changed in its own file |
-| Has no frontend, no backend or no Docker | Nothing: without the module there is no file. A check whose project does not exist is skipped, and so are the jobs for the stack and the images. The scanners run in containers on GitHub's machines, not on yours |
+| Has no frontend, no backend or no Docker | Nothing: without the module there is no file. A check whose project does not exist is skipped, and so are the jobs for the stack and the images; that costs nothing. Who wants such a workflow gone deletes its file and its job in `ci.yml`, takes the job out of `needs` of `ci-gate` and out of `JOBS` in `ci-gate.mjs` (a test compares them), and names the file in `leftOut`. The scanners run in containers on GitHub's machines, not on yours |
+| **Is an app for phones** | [Phone apps](#phone-apps) |
 | Other folder names | `folder`, `exists`, `changes`, `lockfile` in the module's file, and the folders under `stack` and `images` in `docker.ci.json` |
 | Is one package in the root | `"folder": "."`, and `changes` that name its source folders and manifests |
 | Uses another package manager | `packageManager` and the commands. `npm`, `yarn` and `pnpm` have their cache built in |
@@ -71,6 +73,37 @@ Change the settings, not the workflows. `.github/scripts/ci-config.mjs` explains
 
 The commands in `<name>.ci.json` and in `<name>.json` are the same ones. When they differ, "green here, red there" costs a day. The coverage limit stands once, as `verify.coverage`.
 
+## Phone apps
+
+No module brings them, so they get a steps file of their own, with `toolchain: "none"` or, for React Native, `"node"`. As of 2026-12, from GitHub's pages:
+
+- **Android builds and tests on Linux**, the cheapest runner. The Android SDK, Gradle and several JDKs are installed there; `JAVA_HOME_21_X64` and its neighbours say where. The emulator works on the standard Linux runner once its user may
+  open `/dev/kvm` (three lines, in GitHub's changelog of 2024-04-02), but not on the Macs with Apple's processor.
+- **An iPhone app needs a Mac runner**, at about ten times the price of Linux: the amount in the free plan is 2,000 minutes on Linux or 193 on a Mac. `macos-26` and `xcode-27` are standard ones; a name that ends in `-large` or `-xlarge`
+  costs more again. At most five Mac jobs run at once.
+- So everything that needs no Mac is checked on Linux: the shared code, lint, unit tests. The Mac job has narrow `changes` and one simulator, and the older systems and other sizes wait for the milestone (`e2e-matrix.yml`).
+- A test in the simulator needs no signature. Signing and sending to a store need the owner's accounts and keys: a job of its own, late in the plan, in an environment that asks for approval.
+- **Without a Mac here** `verify.mjs` cannot run the iPhone steps. The owner decides to take them out of it (`off`, in the delivery tools' README), and then CI is the only proof: such a slice is pushed before it counts as checked.
+
+```json
+{
+  "module": "phone",
+  "checks": [
+    {
+      "name": "Android", "folder": "android", "exists": "android/gradlew", "changes": ["android/**"],
+      "toolchain": "none", "lockfile": "android/gradle/libs.versions.toml", "cache": "~/.gradle/caches",
+      "install": ["echo \"JAVA_HOME=$JAVA_HOME_21_X64\" >> \"$GITHUB_ENV\""],
+      "run": ["./gradlew lint testDebugUnitTest assembleDebug"]
+    },
+    {
+      "name": "iPhone", "folder": "ios", "exists": "ios/App.xcodeproj/project.pbxproj", "changes": ["ios/**"],
+      "toolchain": "none", "runner": "macos-26", "timeoutMinutes": 25,
+      "run": ["xcodebuild test -project App.xcodeproj -scheme App -destination 'platform=iOS Simulator,name=<one that the image has>'"]
+    }
+  ]
+}
+```
+
 ## Creating the repository
 
 The owner's yes comes first. A repository is public to somebody from its first minute, even when that is only the owner's organisation. Propose **private**; it can be opened later, and what was public once
@@ -97,8 +130,36 @@ Which ones fit depends on who writes to it. Rules for private repositories need 
     "rules": [{ "type": "deletion" }, { "type": "non_fast_forward" }] }
   JSON
   ```
-- **A team, or a public repository**: the same, and changes only through pull requests, with `ci-gate` as the one required check and a review by code owners. Never require the single checks by name: a check that did not have to run would
-  block the merge for ever.
+- **A team, or a public repository**: the same, and changes only through pull requests, each with an approval and a green `ci-gate`:
+
+  ```bash
+  gh api --method POST repos/<owner>/<name>/rulesets --input - <<'JSON'
+  { "name": "default branch", "target": "branch", "enforcement": "active", "bypass_actors": [],
+    "conditions": { "ref_name": { "include": ["~DEFAULT_BRANCH"], "exclude": [] } },
+    "rules": [{ "type": "deletion" }, { "type": "non_fast_forward" },
+      { "type": "pull_request", "parameters": { "required_approving_review_count": 1, "require_code_owner_review": true,
+          "dismiss_stale_reviews_on_push": true, "require_last_push_approval": false,
+          "required_review_thread_resolution": true, "allowed_merge_methods": ["merge"] } },
+      { "type": "required_status_checks", "parameters": { "strict_required_status_checks_policy": false,
+          "required_status_checks": [{ "context": "ci-gate" }] } }] }
+  JSON
+  ```
+
+What these settings do, and what to watch in a team (GitHub's pages, read on 2026-12-25):
+
+- **`ci-gate` is the only required check.** Never require the single checks by name: one that did not have to run would block the merge for ever.
+- **Merge commits only**, and no rule for a linear history. The records name commits, squash and rebase give them new ids, and then `check-records.mjs` finds commits that git does not know.
+- **A push after the approval cancels it**, because nobody has seen what came. That is also so when the push only brings the default branch in, by hand or with "Update branch". So bring it in before you ask for the approval, and afterwards only
+  to solve a conflict. For the same reason a branch need not be up to date (`strict…` is false): the push after the merge checks the result. While there is a conflict, CI does not run at all.
+- **A request that builds on another one** has that one's branch as its base (`gh pr create --base slice/s-003`), and CI runs for it too. After the lower one is merged and its branch deleted, GitHub moves it to the default branch, without a new run;
+  its approval may be gone then, because what it is compared with has changed. Do not use GitHub's own stacks for this: they rebase the upper branches after each merge, and the commits get new ids.
+- **`CODEOWNERS` fails in silence.** An owner is a person or `@organisation/team` with write access; the name of an organisation alone is none, and a wrong line is skipped. See what GitHub reads:
+  `gh api repos/<owner>/<name>/codeowners/errors`. The file on the base branch counts, and one approval by any of a file's owners is enough.
+  Name two at least, or a team: a single owner could never merge a request of their own that touches these files.
+- **Nobody approves their own request.** Where only one person has an account, the number of approvals is 0, or nothing can be merged. An agent never approves: it would do so with that person's account.
+- **A merge queue** needs one more line in `ci.yml`, `merge_group:` under `on:`. Without it the queue waits for a check that never comes.
+
+How the team works with it, from taking a slice to its merge, is in the project's `research/delivery/pull-requests.md`.
 
 ## Who touches git, and when to push
 
@@ -107,6 +168,7 @@ Which ones fit depends on who writes to it. Rules for private repositories need 
 - **Commit each validated slice**, and stage its files by name. How often to push depends on what a push costs:
   - *CI minutes are limited* (a private repository on GitHub's runners): **once for each milestone**, after its pass, and at a gate. The work is safe in the local history.
   - *CI is free* (a public repository, runners of your own) or there is none: after each validated slice. Then the work is also safe somewhere else.
+  - *A team with pull requests*: each slice, on its own branch. That is at least two runs for each slice, one for the request and one for the merge; a push to a branch without a request runs nothing.
 - Never force, never rewrite what is pushed, never skip a hook. When a push is rejected, somebody else's work is there: stop and ask.
 - Do not wait for CI. `verify.mjs` ran the same commands before the commit. Start the next slice and look at the run later.
 - **No nightly run by default.** It costs the same on the days when nothing changed, and its red mornings teach everybody to look away. Add one only for something that changes without a commit (an outside service, a new release
@@ -119,7 +181,8 @@ Look both up when you set the project up, and correct `prices` in `ci.config.jso
 
 What matters more than the exact price:
 
-- Linux is the cheapest system, and a Mac costs many times as much. `prices` in `ci.config.json` has the numbers.
+- Linux is the cheapest system, and a Mac costs about ten times as much. `prices` in `ci.config.json` has the numbers.
+- A runner whose name is not in `prices` is listed without a price, and then `minutes.mjs` never says that something fits. Add it to `prices.otherRunners`, with 0 for a machine of your own.
 - Each job is rounded up to a whole minute and repeats its set-up. Five checks of twenty seconds are cheaper as one job.
 - A job that hangs costs up to its time limit. So every job has one (`timeoutMinutes`).
 - A re-run is paid again: `gh run rerun <id> --failed` repeats only what failed.

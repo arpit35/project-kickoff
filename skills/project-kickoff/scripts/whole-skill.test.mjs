@@ -113,10 +113,13 @@ test('an idea can go through its research and end there, with the small set alon
   ledger('done', 'K3');
   assert.equal(inOrder(), 'research');
   ledger('done', 'GATE', '--ended', '--output', '"no", because a tool does it already');
+  const page = 'research/reports/first-steps.html';
   writeFiles(target, {
+    [REPORT]: '# Gaps\n\n## Decided\n\nBy the owner: a tool does it already.\n',
+    [page]: '<!doctype html><title>First steps</title><p>Open an account there.</p>\n',
     'README.md': read(target, 'README.md').replace(
       /^\*\*Result:\*\* none yet[^]*?\n\n/m,
-      `**Result:** do not build it, see [why](${REPORT}).\n\n`,
+      `**Result:** do not build it, see [why](${REPORT}) and [what to do](${page}).\n\n`,
     ),
   });
   assert.equal(inOrder(), 'ended');
@@ -314,3 +317,28 @@ for (const form of ['whole', 'lean'])
     });
     assert.equal(result.status, 0, result.stdout.slice(-6000));
   });
+
+test('two slices built apart merge: git keeps the records of both, and a row that is there twice is named', (t) => {
+  const { target } = newProject(t, []);
+  commitAll(target);
+  const lists = ['research/PROGRESS.md', 'research/delivery/decisions-log.md', 'research/delivery/followups.md'];
+  const addTo = (file, row) => {
+    const text = read(target, file).trimEnd();
+    const cells = text.split('\n').at(-1).split('|').length - 2;
+    writeFiles(target, { [file]: `${text}\n| ${[row, ...Array(cells - 1).fill('x')].join(' | ')} |\n` });
+  };
+  for (const branch of ['one', 'two']) {
+    git(target, 'switch', '-q', '-c', branch, 'main');
+    for (const file of lists) addTo(file, `row of ${branch}`);
+    git(target, 'commit', '-qam', branch);
+  }
+  git(target, 'merge', '-q', '--no-edit', 'one');
+  for (const file of lists) for (const branch of ['one', 'two']) assert.match(read(target, file), new RegExp(`row of ${branch} `));
+
+  const ledger = read(target, lists[0]);
+  const row = ledger.split('\n').find((line) => line.startsWith('| K0 |'));
+  writeFiles(target, { [lists[0]]: ledger.replace(row, `${row}\n${row}`) });
+  const check = spawnSync(process.execPath, ['research/delivery/tools/check-records.mjs'], { cwd: target, encoding: 'utf8' });
+  assert.notEqual(check.status, 0);
+  assert.match(check.stdout + check.stderr, /K0 is there twice/);
+});

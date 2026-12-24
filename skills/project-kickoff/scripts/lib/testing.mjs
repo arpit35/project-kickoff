@@ -32,8 +32,8 @@ export function writeFiles(root, files) {
 export const read = (root, relative) => readFileSync(path.join(root, relative), 'utf8');
 
 /** Runs a script of this folder the way a person does, with node and a list of arguments. */
-export function runScript(script, args) {
-  const result = spawnSync(process.execPath, [script, ...args], { encoding: 'utf8' });
+export function runScript(script, args, options = {}) {
+  const result = spawnSync(process.execPath, [script, ...args], { encoding: 'utf8', ...options });
   return { code: result.status, out: result.stdout, err: result.stderr };
 }
 

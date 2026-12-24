@@ -145,6 +145,13 @@ export function setNextStep(text, words) {
 /** What stands in a row that nobody does any more, because the owner ended the project at a gate above it. */
 const NOT_NEEDED = 'not needed, ended at the gate'
 
+/** What a project that ended still owes its owner: until it is written, the answer stands only in a conversation. */
+export const AT_THE_END =
+  'Still to write, unless it is there: what was decided and why, as the section "## Decided" at the top of ' +
+  'research/reports/gaps-and-recommendations.md; what the owner does next, ready to use, in ' +
+  'research/reports/first-steps.html, or .md for an owner who works with such files; and, in the README.md that came ' +
+  'with the kickoff, the result in one sentence with links to both. Then commit it: that is all'
+
 /** Whether a gate is the one of a release: its row names the milestone it comes after. */
 const isOfRelease = (gate) => gate.building || /\bM\d+\b/.test(gate.depends)
 
@@ -179,8 +186,7 @@ export function closeGate(text, { output, ended = false, today = '' }) {
   const running = left.filter((r) => ['in_progress', 'paused'].includes(r.status))
   if (running.length) throw new UsageError(`${saidOf(running)}: end it first, then the project`)
   const all = left.reduce((from, row) => set(from, row, 'done', NOT_NEEDED), closed)
-  const next = 'Nothing. The owner ended the project at its gate; what was found is in research/reports/.'
-  return { text: setNextStep(all, next), gate }
+  return { text: setNextStep(all, `The owner ended the project at its gate. ${AT_THE_END}.`), gate }
 }
 
 /** The ledger with one more gate: below the row `after`, or as the last step of the kickoff. */

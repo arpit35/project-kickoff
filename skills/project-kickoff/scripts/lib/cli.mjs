@@ -1,7 +1,7 @@
 // Small helpers for the command lines of the kickoff scripts.
 import { realpathSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { parseArgs } from 'node:util';
+import util from 'node:util';
 
 /** Wrong use, or a request the script refuses. The command line ends with exit code 2. */
 export class UsageError extends Error {
@@ -17,7 +17,7 @@ export class UsageError extends Error {
 /** Reads the command line; an unknown flag or a missing value becomes a UsageError. */
 export function readArgs(argv, options) {
   try {
-    return parseArgs({ args: argv, options, allowPositionals: false, strict: true }).values;
+    return util.parseArgs({ args: argv, options, allowPositionals: false, strict: true }).values;
   } catch (error) {
     throw new UsageError(error.message.split('\n')[0]);
   }
@@ -33,8 +33,23 @@ export function isMain(metaUrl) {
   }
 }
 
+const OLDEST_NODE = 22;
+
+/** A sentence when this Node is older than the scripts need, or null. */
+export const nodeProblem = (version = process.versions.node) =>
+  Number.parseInt(version, 10) >= OLDEST_NODE
+    ? null
+    : `Node ${version} is too old: ${OLDEST_NODE} or newer is needed, best the current long-term-support version from https://nodejs.org`;
+
 /** Runs a command's main function and turns its outcome into an exit code. */
-export async function runMain(name, main) {
+export async function runMain(name, main, version = process.versions.node) {
+  const problem = nodeProblem(version);
+  if (problem) {
+    // Otherwise an old one stops somewhere in the middle, with an error that names no reason.
+    console.error(`${name}: ${problem}`);
+    process.exitCode = 2;
+    return;
+  }
   try {
     process.exitCode = await main(process.argv.slice(2));
   } catch (error) {

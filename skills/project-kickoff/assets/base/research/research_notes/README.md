@@ -75,8 +75,10 @@ files, and a reader must be able to tell a fact from a guess in one glance.
 - **A count of voices says how it was counted:** different people, each seen saying it in the thread, as in "4 people
   in 2 threads". Go through the posts one by one: whoever posts twice is one voice, whoever only joins the talk is
   none.
-- Date everything that moves: prices, versions, limits, laws, team size, "active". A version or a price older than a
-  month is read again before a decision rests on it.
+- Date everything that moves: prices, versions, limits, team size, "active". A version or a price older than a month
+  is read again before a decision rests on it.
+- **A law, a fee or an official form says since when it is in force, and that it still is.** The law's own page or the
+  authority shows both; the date you read a page shows neither.
 - Be fair. The notes are for deciding, not for making our own idea look good. What speaks against the idea is worth
   the most.
 

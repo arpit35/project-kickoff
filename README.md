@@ -18,11 +18,13 @@ claude plugin marketplace add https://github.com/arpit35/project-kickoff
 claude plugin install project-kickoff@arpit35
 ```
 
-Then open Claude Code in an empty folder, or in a project you already have:
+Then open Claude Code in an empty folder and ask for the short answer first:
 
 ```text
-/project-kickoff:project-kickoff a command line tool that shows what I spend, from my banks' CSV files
+/project-kickoff:project-kickoff verdict: an app that plans the rehearsals of my amateur choir
 ```
+
+This one was a trial: 4 agents, about an hour, 325,000 output tokens, and the answer was "do not build it, try a shared sheet for four rehearsals". Without `verdict` it is the whole kickoff. That stops at the same point, shows you what it found, and goes on only after your yes.
 
 <p align="center">
   <a href="https://arpit35.github.io/project-kickoff/outgo/"><img src="assets/walkthrough.gif" width="880" alt="The review page of a planned migraine diary: the overview, a finding with what the critic said about it, the decisions with their recommendations, the product area by area, and the roadmap with nine milestones"></a>
@@ -31,7 +33,7 @@ Then open Claude Code in an empty folder, or in a project you already have:
 
 ## What a run found
 
-The idea above was a real test run. The first line of its report:
+Another trial asked for "a command line tool that shows what I spend, from my banks' CSV files". The first line of its report:
 
 > **Try hledger on one real month before you build anything**
 
@@ -58,6 +60,14 @@ A free tool already did what was asked, by its manual. The critic searched again
 | 5 | **Foundation** | Rules, stack, CI, containers and design directions, fitted to the project. |
 | ◆ | **Your yes** | You approve the plan, on the page above or as a short outline in the chat. |
 
+More ideas to try it with:
+
+```text
+/project-kickoff:project-kickoff verdict: a browser extension that hides prices ending in .99
+/project-kickoff:project-kickoff an order page for my bakery, pickup only, keep it small
+/project-kickoff:project-kickoff set up this repository so that agents can build it slice by slice
+```
+
 At most three agents work at once. Say `agents=6` for more, "keep it small" or "go deep" for less or more research.
 
 ## What you get
@@ -78,7 +88,7 @@ research/
 site/                      a landing page as its own project, if you want one
 ```
 
-Three habits are built in. Whoever builds a slice never checks it: a second agent does, and repairs what it finds. A slice tests what it changed, and the milestone tests everything. Several slices can run side by side in git worktrees.
+Three habits are built in. Whoever builds a slice never checks it: a second agent does, and repairs what it finds. A slice tests what it changed, and the milestone tests everything. Several slices can run side by side in git worktrees. A team works with pull requests instead: a pushed branch says who has which slice.
 
 There are two forms. **Lean** is for libraries and small tools (about 120 files). **Whole** adds the review page and the tools' own tests (about 200 files, up to 340 with every module). It tells you the count before it writes anything, and it never overwrites a file of yours.
 
@@ -97,16 +107,16 @@ It was tried on five invented projects, and separate AI agents that had not work
 | Command line tool for bank files | Recommended a ready tool first. Then built two slices: 209 tests pass, and the checker's 15,000 random bookings came out right. It also found two odd file formats that give a wrong sum without a warning. |
 | Order page for a bakery | Recommended an afternoon with a finished service before building. The checker found a cheaper service the summary had not named. |
 | An existing Python library of 62 lines | Found a case in which the library loses lines without a word. The set-up was far too large for it, which is why the lean form exists. |
-| Migraine diary for two countries | Took "finds your triggers" out of the first release, because the evidence and the medical-device rules were against it. Planned as 65 slices in 9 milestones; nothing built. Its check is still going on. |
-| Rehearsal planner for a choir | Being repeated with the corrected skill. |
+| Migraine diary for two countries | Took "finds your triggers" out of the first release, because the evidence and the medical-device rules were against it. Planned as 65 slices in 9 milestones; nothing built. The checker opened the sources of 27 claims: 25 held, one fee came from a rule that had ended, and one new law was missing. The plan was weak for six people building at once. |
+| Rehearsal planner for a choir | Said "do not build it" and wrote the steps for a shared sheet. The checker opened 41 sources, and all held. But the owner was not told that this sheet can hardly be edited on a phone. |
 
-In the first four, the critic let 21 findings stand and narrowed 30. Every fault the checkers found in the skill itself was corrected, or is on the list for the next version.
+In all five, the critic let 22 findings stand and narrowed 35; it threw none out. What the checkers found wrong with the skill itself is corrected in this version. The corrections have been tested by its programs, not yet by another whole run.
 
 The process comes from a real product that agents are building this way. No project started with this skill has reached a public release yet.
 
 ## Cost, permissions and privacy
 
-- **It is not a quick prompt.** The two small kickoffs we measured took 2 to 3 hours, 8 or 9 agents and 530,000 to 900,000 output tokens on Claude Opus 5.6. The medical one took four and a half hours, 23 agents and 2 million. "Keep it small" and stopping at the first yes cost much less.
+- **It is not a quick prompt.** The short answer took about an hour, 4 agents and 325,000 output tokens on Claude Opus 5.6. The two small kickoffs we measured to their end took 2 to 3 hours, 8 or 9 agents and 530,000 to 900,000 output tokens. The medical one took four and a half hours, 23 agents and 2 million. These are single runs, so take them as a rough size.
 - **It asks first** before anything that costs money, needs an account, installs a third-party skill, pushes, or publishes. Commits on your machine need one yes at the start.
 - **Search words made from your idea go to search engines.** Say so in the interview if the idea is confidential; the searches then use general words.
 - It needs [Node.js](https://nodejs.org) 22 or newer and git, whatever your product is written in.
@@ -131,9 +141,11 @@ Remove: `claude plugin uninstall project-kickoff@arpit35`.
 
 </details>
 
-## Contributing
+## Help and contributing
 
-Tell us about a kickoff that went wrong: [open an issue](https://github.com/arpit35/project-kickoff/issues) with the idea in one sentence, the step, and what you expected. For a change, run the checks first:
+Questions and problems: [open an issue](https://github.com/arpit35/project-kickoff/issues/new/choose). Did you finish a run, or give up on one? [Tell us how it ended](https://github.com/arpit35/project-kickoff/issues/new?template=how-it-ended.yml). The skill sends nothing home, so this is the only way we learn where it fails.
+
+For a change, run the checks first:
 
 ```bash
 node skills/project-kickoff/scripts/check-skill.mjs

@@ -21,7 +21,9 @@ which the main session makes with open eyes. Such a slice with its folder, branc
 
 ## Three ways of working
 
-The setting is `lanes` in `research/delivery/delivery.config.json`. It takes effect with the next round.
+The setting is `lanes` in `research/delivery/delivery.config.json`. It takes effect with the next round. Lanes belong to one session on one
+computer. Several people on several computers are something else, and so is every project with pull requests: there it stays `single`, and
+`research/delivery/pull-requests.md` says how the slices are shared out (K6 puts it there).
 
 | `lanes` | At the same time | Good | Costs |
 |---|---|---|---|

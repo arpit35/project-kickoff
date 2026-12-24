@@ -12,6 +12,7 @@ const WRITTEN_HERE = [
   /^research\/(kickoff|\.kickoff-files)\.json$/,
   /^research\/research_notes\/([\w-]+\/)*[\w-]+\.md$/,
   /^research\/reports\/(landscape|gaps-and-recommendations|first-steps)\.md$/,
+  /^research\/reports\/first-steps\.html$/,
 ];
 /** The language of building in slices. Whoever reads the small set has not met it, and may never. */
 const LATER_WORDS = /\b(slices?|milestones?)\b/gi;

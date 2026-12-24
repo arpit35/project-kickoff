@@ -78,5 +78,9 @@
   {
     "query": "what are the gaps in our onboarding compared to linear and notion? we already have the product, just look at the flow in src/onboarding and give me recommendations",
     "should_trigger": false
+  },
+  {
+    "query": "be honest, is this worth building? an app where allotment neighbours swap surplus vegetables. look at what exists first and tell me if i should just use something thats already there",
+    "should_trigger": true
   }
 ]

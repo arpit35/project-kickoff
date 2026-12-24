@@ -74,7 +74,7 @@ These are examples of how to think, not a list to pick from. Name the layers tha
 | A static site or a blog | A static site generator and plain HTML/CSS with little script | API, database, sign-in | `github`, `site` |
 | A web app without accounts | The web part alone; data in the browser's own storage with a versioned format | Backend, until sharing or accounts are planned | `frontend-react`, `github` |
 | A shop, a booking or a content product | An established platform or framework with its extensions. Building a checkout again is rarely the point | Most of the default | `github`, by need `docker` |
-| A mobile app | React Native with Expo when the team knows React; native when the platform's own features are the product | The web app, unless both are wanted | `backend-python`, `github` |
+| A mobile app | React Native with Expo when the team knows React; native when the platform's own features are the product. Its checks need [other runners](github.md#phone-apps) | The web app, unless both are wanted | `backend-python`, `github` |
 | A desktop app | Tauri (small, uses the system's web view) or Electron (the same browser everywhere) around the web part | Usually the server | `frontend-react`, `github` |
 | A command-line tool | Go or Rust for a single file to download; Python or Node when its users have them | UI, containers, observability | `github` |
 | A library | The language of its users; a small public API, documented examples that run as tests, semantic versions | All services | `github` |

@@ -19,7 +19,8 @@ folder. `S-001`, `M0` and the like stand for the ones you work on.
 - **Building needs commits** on this machine, one for each slice, because the validator and the lanes compare with a commit. The
   owner's yes to that stands in the root `CLAUDE.md`, "Commits". When it does not, ask before the first slice.
 <!-- only: remote -->
-  A push is a separate yes. Does that section ask for pull requests? Then step 7, and the merge of a lane, end in one (process, section 13).
+  A push is a separate yes.
+- [[FILL: keep when §3.7 of the vision brief names an approver or several people: "**This project works with pull requests**, one for each slice. [`pull-requests.md`](pull-requests.md) says how you take a slice before step 2, and what follows step 7. There are no lanes then."; and delete the part "Several slices at once" with its line above]]
 <!-- /only -->
 - **The three building agents** (`slice-implementer`, `slice-validator`, `milestone-tester`) load when a session starts in this folder.
   If yours was started somewhere else, ask the owner to open the project in a new one. Agents of the same names may be there
@@ -46,7 +47,7 @@ node research/delivery/tools/record.mjs followup --list S-001     # what earlier
 node research/plan/make-brief.mjs S-001 --notes "<what the agent should know>"
 ```
 
-**3. Start a `slice-implementer`, and record its id in the same turn.** The prompt is short, because the brief holds everything:
+**3. Start a `slice-implementer` and record it.** The prompt is short, because the brief holds everything:
 
 > Build slice S-001. Your brief is `research/delivery/briefs/S-001.md`; read it whole before anything else. Hand back as your definition says.
 
@@ -54,7 +55,8 @@ node research/plan/make-brief.mjs S-001 --notes "<what the agent should know>"
 node research/delivery/tools/record.mjs start S-001 --role implement --agent <id>
 ```
 
-Does your tool give the id only when the agent has ended? Then run the same command afterwards with `--at <the time it started>`.
+Give the command before the start, without `--agent`, and again with the id as soon as you have it, which with some tools is when the agent has ended:
+after a crash in between, the row still says what was running.
 
 While it works, leave its files alone and keep `node research/delivery/tools/watch-stuck.mjs` running in the background. It ends with one
 line when a command hangs or an agent is stranded. An agent's notice that it waits for a command needs no answer.
@@ -146,7 +148,8 @@ When every slice of it is `validated`, or closed because it was dropped or other
 
 After the first milestone look back once. `next-slices.mjs` compares what the slices measured with what the plan predicted and
 says how to correct `plan.sizing`: do it before the next milestone is cut. Which rule did nobody need, and which mistake came twice? Change the rules, not the reports. Then tell
-the owner how it went, with what was measured, and without a forecast they did not ask for.
+the owner how it went, with what was measured. A forecast only when they asked for one or have a date that cannot move (vision brief,
+§3.9): then they get it now, and decide what falls, in the order of the decision "What falls first".
 
 ## Several slices at once
 
@@ -238,7 +241,8 @@ Solve it in the lane, during `merge <default branch>`, so that the default branc
 | What | Do |
 | --- | --- |
 | Records that only grow (changelog, what's new, data map) | Keep both sides |
-| Generated files | Take the default branch's version, then run the generator again |
+| The ledger, the decisions log, the follow-ups, `actuals.csv` | Git keeps both sides by itself (`.gitattributes`). Read "Next step" afterwards; of a row that `check-records.mjs` finds twice, delete the older one |
+| Generated files | Take the default branch's version, then run the generator again. For the plan's pages that is `record.mjs after` |
 | Lockfiles | Take the default branch's version, then let the package manager add the lane's packages |
 | A migration of stored data | Let the lane's follow the newest one on the default branch, then test the way up, down and up again |
 | The ledger, the plan, `actuals.csv` | The default branch's version, always. The lane should not have touched them |

@@ -19,7 +19,7 @@ Either way the key of the part that is not there goes out of `plan.folders` and 
 
 ## Work
 
-1. **Settle the versions.** The research note has a version table. Look every row up again if it is more than a few days old. Take the newest line with support, check the pairs that must fit together (runtime and framework, linter and language, driver and database),
+1. **Settle the versions.** The note that answers the stack track may have a version table. Look up every row that is more than a few days old, and every layer it lacks. Take the newest line with support, check the pairs that must fit together (runtime and framework, linter and language, driver and database),
    and prefer long-term support for runtimes. Correct the versions of `kickoff.json` in your own files, and report every other file that still shows an old one.
 2. **Write ADR 0002**: the table of layers with choice, version, licence, supported until, source and date; why each choice fits this product, in a line; what was rejected and why; what would make us change it.
 3. **Finish ADR 0001**: the shape and the folders this product really has. One library or tool may stay at the root; several parts each get a folder. In an existing repository, describe its layout; do not move files. When the product is delivered as a package, say what goes into it and check it by building one: `research/`, `.claude/` and the tools stay in the repository and out of the package.

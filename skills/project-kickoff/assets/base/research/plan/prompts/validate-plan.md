@@ -20,6 +20,9 @@ every area that you could say how good it is; if a sample shows the same mistake
   that names it. Constraints and "must not become" too.
 - [ ] No feature without a source. Nothing in the plan that a gap marked as refuted had asked for.
 - [ ] Each gap that is upheld or narrowed has become a feature or a decision, in the form the critic left it in.
+- [ ] Every recommendation the owner accepted, and every row of the table in the note on security and rules, stands in a
+  slice or in `research/delivery/owner-actions.md`. For each that does not, your report tells the owner that it is not in
+  the plan.
 - [ ] The owner's answers are followed everywhere, also where they overrode a recommendation.
 
 **Features**
@@ -49,6 +52,8 @@ every area that you could say how good it is; if a sample shows the same mistake
   stands in the slice that can fall into it, and a criterion, a test or a fault built in on purpose would show it there.
 - [ ] What the definition of done asks of every slice (`research/plan/delivery-process.md`, section 6) is made
   possible by the first milestone.
+- [ ] No criterion waits for a signature or for an answer from outside, and the plan says what happens after a no and when
+  nothing comes ("When somebody signs or an office answers" in `slicing.md`).
 - [ ] The briefs are enough. Print those of the first two slices (`node research/plan/make-brief.mjs S-001 --stdout`) and
   read them as the one who builds, with nothing else open: every question you would have to ask (which limits, which
   list, where the photos lie) is a fault of the plan. Repair it there, and look for the same fault in the other slices.
@@ -57,7 +62,9 @@ every area that you could say how good it is; if a sample shows the same mistake
 
 - [ ] After each one, somebody can newly do something. Its scenarios prove exactly that, step by step, with what is to
   be seen, and each result names the step that brings it.
-- [ ] The first moment of use comes as early as it can.
+- [ ] The first moment of use comes as early as it can. When several people build, no milestone is a single line without a
+  word on what the others do.
+- [ ] With a date that cannot move, the parts in "What falls first" can really be dropped alone, and they come late.
 - [ ] The matrix fits the people in the vision brief. Each release ends in a gate with points that can be proven, and
   has an audit slice before it when its size or risk asks for one.
 - [ ] Accounts, keys, paid services and go-live come last, and nothing earlier waits for them. An outside service the

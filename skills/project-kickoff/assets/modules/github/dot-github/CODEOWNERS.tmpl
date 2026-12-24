@@ -1,5 +1,8 @@
 # Who must review a change to these files, once branch protection asks for a review by code owners. They are the files
-# that decide how everything else is checked, built and run. The owner has to be a real GitHub account or team.
+# that decide how everything else is checked, built and run. An owner is a person's account or @organisation/team, with
+# write access. In a team name two at least, because nobody approves their own request. The name of an organisation
+# alone is none, and GitHub skips a wrong owner without a word. This shows what it could not read:
+#   gh api repos/<owner>/<name>/codeowners/errors
 #
 # With one person who pushes to the default branch themselves, this has no effect on their own pushes. It still marks
 # every pull request that touches these files, also those of an update bot.

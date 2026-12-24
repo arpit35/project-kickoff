@@ -29,6 +29,8 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: ${{ matrix.node }}
+      - name: Both manifests name the same version
+        run: node -e "const v=(f)=>JSON.parse(require('node:fs').readFileSync(f)),a=v('.claude-plugin/plugin.json').version,b=v('.claude-plugin/marketplace.json').plugins[0].version;if(a!==b)throw new Error(a+' and '+b)"
       - name: The skill is in order
         run: node skills/project-kickoff/scripts/check-skill.mjs
       - name: Tests of the scripts

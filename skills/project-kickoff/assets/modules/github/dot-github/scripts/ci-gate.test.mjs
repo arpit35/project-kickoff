@@ -86,8 +86,14 @@ describe('the command', () => {
 })
 
 describe('ci.yml', () => {
-  const { jobs } = parseYaml(ownWorkflows()['ci.yml'])
+  const { jobs, on } = parseYaml(ownWorkflows()['ci.yml'])
   const { 'ci-gate': gate, ...others } = jobs
+
+  it('checks a pull request into any branch: one that builds on another waits on that one\'s branch, not on the default one', () => {
+    assert.ok('pull_request' in on)
+    assert.equal(on.pull_request?.branches, undefined)
+    assert.equal(on.push.branches.length, 1, 'a push is checked on the default branch alone, or a request would run twice')
+  })
 
   it('has exactly the jobs of the table, and the gate waits for all of them', () => {
     assert.deepEqual(Object.keys(others).sort(), Object.keys(JOBS).sort())

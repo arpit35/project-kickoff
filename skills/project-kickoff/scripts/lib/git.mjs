@@ -14,13 +14,19 @@ export function git(dir, args) {
   return result.status === 0 ? result.stdout : null;
 }
 
+/** The folder itself, or the nearest one above it that is there. */
+export function existingFolder(dir) {
+  let existing = path.resolve(dir);
+  while (!existsSync(existing) && path.dirname(existing) !== existing) existing = path.dirname(existing);
+  return existing;
+}
+
 /**
  * Every delivery tool takes the top of the repository for the project, so a project in a folder of a
  * bigger one is not supported. Returns the sentence that says so, or null. The folder need not exist.
  */
 export function insideBiggerRepository(dir) {
-  let existing = path.resolve(dir);
-  while (!existsSync(existing) && path.dirname(existing) !== existing) existing = path.dirname(existing);
+  const existing = existingFolder(dir);
   const prefix = git(existing, ['rev-parse', '--show-prefix'])?.trim();
   if (prefix === undefined || (prefix === '' && existing === path.resolve(dir))) return null;
   const top = git(existing, ['rev-parse', '--show-toplevel'])?.trim();

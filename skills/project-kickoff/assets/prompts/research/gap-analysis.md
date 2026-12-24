@@ -48,6 +48,11 @@ first: write it for somebody who builds no software.
 **Walk through what people have to do themselves**, step by step and in their place: what must be in their hands
 first, who has to agree, how long can they keep it up? Write the steps whole, because they are copied from here.
 
+**Hold what you recommend against how and where it will be used**, a finished tool as well as a feature of ours: the
+device, the place and the moment that the note on users names. Can the step that decides be done there, with what they
+have in their hands? A list of functions does not show it; the maker's help for that device and its own list of wishes
+and complaints do. What does not fit, and what has to be done twice because of it, stands in the short version.
+
 **When you recommend a finished product, or a trial of one,** the second best goes into the short version too, with
 its price and why it is second. Read in the product's own help what its trial allows without paying, for each point
 that has to be tried, and write it beside the steps.
