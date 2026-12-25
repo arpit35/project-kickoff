@@ -194,7 +194,7 @@ node .github/scripts/minutes.mjs --add linux=90,macos=40    # would this matrix 
 ```
 
 It counts only this repository unless you name the others with `--repo`. Ask before every run on several systems. If it does not fit, make it smaller: one browser on the expensive system, only the scenarios and not the whole suite, only at a
-release. A run that stops halfway because the month is used up costs the same and proves nothing. Turning on payment or raising a limit is the owner's decision; without it, plan within the free amount.
+release. What was left out waits and is named; by the release every cell has run. A public repository has GitHub's standard runners free, the Mac too, so there every milestone runs on all systems. A run that stops halfway because the month is used up costs the same and proves nothing. Turning on payment or raising a limit is the owner's decision; without it, plan within the free amount.
 
 ## A red run
 

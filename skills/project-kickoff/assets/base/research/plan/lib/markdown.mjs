@@ -160,6 +160,7 @@ export function matrixText(matrix = {}) {
       `Operating systems: ${matrix.os?.join(', ') || 'not named'}`,
       matrix.browsers?.length && `Browsers: ${matrix.browsers.join(', ')}`,
       sizes && `Screen sizes: ${sizes}`,
+      ...(matrix.leftOut ?? []).map(({ what, why }) => `Left out: ${what}, because ${why}`),
       matrix.policy && `Policy: ${matrix.policy}`,
     ].filter(Boolean),
   )

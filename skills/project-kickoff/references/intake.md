@@ -23,6 +23,7 @@ Take from the owner's first message, the repository and any linked file whatever
 | Is it sold, free, or internal? Who pays? | if not clear | undecided: the pricing track recommends | §1.3 |
 | In which country are its first users? | when it meets the public or holds people's data: labels, prices, tax, accessibility and privacy depend on it | the country that language and currency point to. Say which and why, take the stricter rule where they differ, and ask again at the gate | §3.3 |
 | Where does it run (web, phone, desktop, command line, library, a device), and in which languages do its users read? | if not clear | undecided: the users track looks where they are. The languages of that country | §3.1 |
+| On which systems, browsers and screen sizes must it work? | no: say the default, and take what they correct | Windows, Linux and macOS; Chromium (Chrome, Edge), Firefox and WebKit (Safari); phones, tablets, laptops and desktops. Every milestone is tested on all of them | §3.1 |
 | Required or forbidden technology, and what the owner can run and read | if not clear | none: the default stack, checked by the stack track | §3.2 |
 | Sensitive data, laws, contracts. Does the trade prescribe how software is made: signed reviews, kept records, a standard? | if people's data or a trade with rules is involved | collect as little as possible; the rules track checks the trade | §3.3, §3.8 |
 | What may it cost to run? Is there a date or a budget of work that cannot move? | if not clear | as little as possible until there are users; no date | §3.4, §3.9 |

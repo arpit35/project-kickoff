@@ -90,6 +90,8 @@ site/                      a landing page as its own project, if you want one
 
 Three habits are built in. Whoever builds a slice never checks it: a second agent does, and repairs what it finds. A slice tests what it changed, and the milestone tests everything. Several slices can run side by side in git worktrees. A team works with pull requests instead: a pushed branch says who has which slice.
 
+**Each milestone is tested where its users are**: on Windows, Linux and macOS, in Chromium, Firefox and WebKit (Safari's engine), at seven sizes from a small phone to a wide desktop. That is the default, one setting changes it, and the plan's check refuses a milestone that leaves something out without a reason. A slice tests in one browser at one size, which keeps building quick. macOS needs a Mac or a rented runner; what cannot run on your machine waits and is named, and by the release it has to have run.
+
 There are two forms. **Lean** is for libraries and small tools (about 120 files). **Whole** adds the review page and the tools' own tests (about 200 files, up to 340 with every module). It tells you the count before it writes anything, and it never overwrites a file of yours.
 
 ## When to use it, and when not
@@ -120,6 +122,7 @@ The process comes from a real product that agents are building this way. No proj
 - **It asks first** before anything that costs money, needs an account, installs a third-party skill, pushes, or publishes. Commits on your machine need one yes at the start.
 - **Search words made from your idea go to search engines.** Say so in the interview if the idea is confidential; the searches then use general words.
 - It needs [Node.js](https://nodejs.org) 22 or newer and git, whatever your product is written in.
+- It follows the open [Agent Skills](https://agentskills.io) format, but it is made for Claude Code and tried only there: the agents and rules it sets up are Claude Code's.
 
 ## Other ways to install
 

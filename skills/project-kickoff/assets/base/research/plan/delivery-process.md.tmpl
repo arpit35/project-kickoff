@@ -227,13 +227,37 @@ everything runs together. The order:
    Every browser test in the matrix's other browsers.
 <!-- /only -->
    New and repaired tests many times (`prove.mjs`). Then the scenarios in every cell of the milestone's `matrix`,
-   which names what this product's users have. A cell that cannot run is reported, never hidden.
+   which names all systems its users have. A cell that cannot run is reported, never hidden.
+<!-- only: screens -->
+   With screens that is each system, in every browser, at every screen size.
+<!-- /only -->
 5. **After-fix runs** (section 15).
 <!-- only: server -->
    Last of all the tests against the live local stack, because they change its data.
 <!-- /only -->
 6. **Gate.** Every `releaseGate` item gets `pass`, `fail` or `n/a` with evidence in `gonogo.json`. The verdict is `go`
    when every scenario passes in every cell, every item passes and nothing is deferred.
+
+**Where each cell runs.** A slice tests on the system you work on. The milestone tests on every one, because that is where
+a product breaks for some of its users and for nobody who built it.
+
+- **The system you work on**: here.
+- **Linux**, from Windows or a Mac: here, in a Linux that this machine runs (WSL, a virtual machine, an image).
+- **Windows or macOS**, from another system: a machine that has it, or a rented runner of a build service. Nothing stands
+  in for a Mac.
+<!-- only: screens -->
+- **Browsers**: all engines run on each system. For Linux take Playwright's own image, pinned to the installed version.
+  WebKit on Windows or Linux is Safari's engine without its fonts, video and input, so Safari's users are only covered
+  on macOS. A small screen size is a phone's size and touch, not a phone: open the product on a real one before a release.
+<!-- /only -->
+
+Rented Windows and above all Mac machines can cost many times what Linux does, so count first. What does not fit waits,
+and the report names it.
+<!-- only: screens -->
+On a Mac take WebKit first, at one phone and one desktop size.
+<!-- /only -->
+**At a release nothing waits any more**: its gate has an item for the whole matrix, and only the owner can sign with a
+cell open.
 
 **One pass.** The tester fixes what it finds, in the union of the milestone's write sets plus the scenario files, a
 product defect with a failing test first. What runs again after a fix is in section 15. Each defect goes to

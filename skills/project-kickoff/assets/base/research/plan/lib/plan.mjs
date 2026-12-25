@@ -138,6 +138,7 @@ const PLAN_DEFAULTS = {
   folders: { app: 'frontend', site: 'site' }, // the parts with a user interface, each with its own rules; '.' is the root
   appendOnly: ['CHANGELOG.md', 'docs/whats-new.md', 'docs/data-map.md'], // every slice adds a line; a merge keeps both sides
   migrationFolders: ['migrations', 'migration', 'migrate', 'alembic'], // two new migrations at once would follow the same last one
+  testMatrix: { systems: [], browsers: [], viewports: [] }, // where every milestone is tested; empty lists ask for nothing
   kinds: ['infra', 'frontend', 'backend', 'fullstack', 'product', 'docs', 'tooling'], // what a slice mostly is; "fix" is always one
   language: 'en', // of the plan's texts; the checks of their wording know English only
 }
@@ -163,6 +164,7 @@ export function loadConfig(root) {
     defaultBranch: given.defaultBranch ?? 'main',
     plan: {
       ...plan,
+      testMatrix: { ...PLAN_DEFAULTS.testMatrix, ...plan.testMatrix },
       kinds: [...new Set([...plan.kinds, 'fix'])],
       folders: Object.fromEntries(folders.map(([key, folder]) => [key, folder.replace(/\/+$/, '')])),
     },

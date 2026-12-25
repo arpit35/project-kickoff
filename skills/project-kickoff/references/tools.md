@@ -57,7 +57,7 @@ The commands of the modules expect these names. The first slice of each part cre
 | Part | Expected |
 |---|---|
 | App | Scripts `typecheck`, `lint`, `format:check`, `build`, and for CI `test:coverage` and `test:e2e`; tests in `tests/**/*.test.ts(x)` and `e2e/**/*.spec.ts`; `.prettierrc.json`. The module brings the `.prettierignore` |
-| Playwright | Projects named `<browser>-<size>`, of which the slices use one (`chromium-desktop` in the steps file); the built app as server; ports from the environment |
+| Playwright | Projects named `<browser>-<size>`, made from `plan.testMatrix`, of which the slices use one (`chromium-desktop` in the steps file); the built app as server; ports from the environment |
 | Services | A uv workspace with ruff, pyright, pytest and pytest-cov; tests named `test_*.py`; tests that need Postgres or a cache take their address from the environment |
 | Landing site | Scripts `check`, `build`, `test` and `test:e2e` |
 | Every part | A folder for **guard tests** (`tests/guards` in the steps files): quick tests that hold a list to the code. The first ones: every route is declared once, every setting is documented, the generated API client is the one the API's description gives |

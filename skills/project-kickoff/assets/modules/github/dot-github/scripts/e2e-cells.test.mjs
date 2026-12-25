@@ -41,6 +41,13 @@ describe('the jobs of a milestone', () => {
     assert.throws(() => cells({ browsers: 'opera' }), /opera is not one of the browsers/)
   })
 
+  it('find the runner by the name a system begins with, and can be narrowed by it', () => {
+    const plan = matrix(['linux (runtime 3.11)', 'Linux (runtime 3.14)', 'macos'], ['chromium'])
+    assert.deepEqual([...new Set(cells({}, plan).map((cell) => cell.runner))], ['linux-runner', 'mac-runner'])
+    assert.equal(cells({ systems: 'linux' }, plan).length, 2 * 2)
+    assert.throws(() => cells({}, matrix(['linuxes'], ['chromium'])), /no runner for linuxes/)
+  })
+
   it('are one for each system when the product has no browser, for example a command line tool', () => {
     const tool = { ...config, scenarios: { ...config.scenarios, shards: 1, run: ['play {milestone}'] } }
     const plan = matrix(['linux', 'macos'], [])

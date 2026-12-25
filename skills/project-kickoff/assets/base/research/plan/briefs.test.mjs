@@ -298,6 +298,11 @@ test('the milestone brief holds its scenarios, and the wide browser run only whe
   assert.match(milestone(web, 'M1', '--stdout').stdout, /4\. \*\*The wide run\*\*: every browser test in the browsers of the matrix that the full run left out/)
 })
 
+test('the milestone brief says what its matrix leaves out, and why', (t) => {
+  const root = projectWith(t, (docs) => (file(docs, 'milestones.json').milestones[1].matrix.leftOut = [{ what: 'macos', why: 'it runs on a till' }]))
+  assert.match(milestone(root, 'M1', '--stdout').stdout, /- Left out: macos, because it runs on a till/)
+})
+
 test('the milestone brief leaves out slices that were rejected or dropped, and paths another path covers', (t) => {
   const root = projectWith(t, (docs) => {
     Object.assign(slices(docs)[1], { status: 'validated', writeSet: ['src/**', 'src/one/a.ts', 'docs/a.md'] })

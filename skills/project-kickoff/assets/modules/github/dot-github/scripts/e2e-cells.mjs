@@ -32,12 +32,15 @@ function parseArgs(argv) {
   return options
 }
 
+/** "windows (Python 3.13)" begins with windows: the plan may say more about a system than its name. */
+const begins = (entry, name) => new RegExp(`^${name.replace(/[^\w ]/g, '\\$&')}(?!\\w)`, 'i').test(entry)
+
 /** The wanted items of a list, or all of them for an empty choice; a wrong one is an error, never a smaller run. */
 function choose(all, wanted, what) {
   const names = (wanted ?? '').split(',').map((name) => name.trim()).filter(Boolean)
-  const wrong = names.find((name) => !all.includes(name))
+  const wrong = names.find((name) => !all.some((entry) => begins(entry, name)))
   if (wrong) throw new UsageError(`e2e-cells: ${wrong} is not one of the ${what} of this milestone: ${all.join(', ')}`)
-  return names.length ? names : all
+  return names.length ? all.filter((entry) => names.some((name) => begins(entry, name))) : all
 }
 
 /** The matrix entries for one milestone of the plan. */
@@ -53,7 +56,7 @@ export function cellsOf({ milestone: id, systems, browsers }, plan, config, exis
   }
   const chosen = choose(named, browsers, 'browsers')
   return choose(os, systems, 'systems').flatMap((system) => {
-    const runner = scenarios.runners[system]
+    const runner = scenarios.runners[system] ?? scenarios.runners[Object.keys(scenarios.runners).find((key) => begins(system, key))]
     if (!runner) throw new UsageError(`e2e-cells: scenarios.runners has no runner for ${system}`)
     return (chosen.length ? chosen : ['']).flatMap((browser) => {
       const name = browser ? `${system}, ${browser}` : system

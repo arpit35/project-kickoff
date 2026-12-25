@@ -1,6 +1,6 @@
 {
   "name": "project-kickoff",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "description": "Finds out whether your idea is worth building, or whether a ready tool already does it. Then plans it and sets up a repository in which Claude Code agents can build it.",
   "author": {
     "name": "arpit35",

@@ -1,5 +1,6 @@
 ---
 name: project-kickoff
+license: MIT
 description: Finds out whether an idea is worth building, then sets up the project before the first line of product code. Several spawned agents do market research, a critic attacks the gaps and recommendations, and the answer may be a ready tool instead. If the owner goes on, it writes the plan (features, decisions, slices, milestones) and leaves a repository ready to be built by agents - CLAUDE.md files, .claude agents, a research folder with ledger, briefs and test tools, GitHub CI, Docker, observability, a review page, and an optional separate landing-page project. Use it whenever someone starts a new product, app, SaaS, tool or library, asks "is this idea worth building?" or "does this exist already?", says "set up my project", "plan this idea", "do market research and make a roadmap", "divide this into slices and milestones", "scaffold the repo with agents", or wants an existing repository to work this way, even if they do not name the skill. Not for a single feature, one page, or a quick question about a market.
 ---
 
@@ -25,8 +26,8 @@ your context: a kickoff reads hundreds of pages, and a session that has read the
 - Agents inherit this session's model and effort. Set neither unless the user asks for it.
 - Every step has a row in the ledger, `research/PROGRESS.md`, so that a crash or a usage limit loses nothing. During the kickoff only you edit the ledger; an agent reports its
   state in the first line of its output file (`Status: …`) and in its reply, because several agents editing one table overwrite each other.
-- **The project decides, not this file.** How much to research, how many features, slices, milestones and releases, which stack, browsers and services: judge that from the project
-  when you get there, and say why. Numbers in the guides are examples or settings with a default. What is fixed are the safety rules, the separate checkers, and the file formats the scripts read.
+- **The project decides, not this file.** How much to research, how many features, slices, milestones and releases, which stack and services: judge that from the project
+  when you get there, and say why. Numbers in the guides are examples or settings with a default. Milestones are tested on Windows, Linux and macOS, in Chromium, Firefox and WebKit, from small phones to wide desktops, unless the product cannot run there. What is fixed are the safety rules, the separate checkers, and the file formats the scripts read.
 - **No recommendation before its research.** A gap or a suggestion without a source is a guess, and the owner will build on it.
 
 Before the first question read [references/working-with-the-owner.md](references/working-with-the-owner.md) and

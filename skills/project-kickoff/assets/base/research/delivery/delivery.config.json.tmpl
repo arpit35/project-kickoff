@@ -7,6 +7,21 @@
   "uiSkills": { "app": "ui-ux-pro-max", "site": "motionsites-web-builder" },
   "plan": {
     "folders": { "app": "frontend", "site": "site" },
+    "testMatrix": {
+<!-- only: screens -->
+      "browsers": ["chromium", "firefox", "webkit"],
+      "viewports": [
+        { "name": "phone-small", "width": 360, "height": 740, "touch": true, "tests": "all" },
+        { "name": "phone-large", "width": 430, "height": 932, "touch": true, "tests": "layout" },
+        { "name": "tablet", "width": 820, "height": 1180, "touch": true, "tests": "layout" },
+        { "name": "tablet-landscape", "width": 1180, "height": 820, "touch": true, "tests": "layout" },
+        { "name": "laptop", "width": 1366, "height": 768, "touch": false, "tests": "layout" },
+        { "name": "desktop", "width": 1920, "height": 1080, "touch": false, "tests": "all" },
+        { "name": "desktop-wide", "width": 2560, "height": 1440, "touch": false, "tests": "layout" }
+      ],
+<!-- /only -->
+      "systems": ["windows", "linux", "macos"]
+    },
     "sizing": {
       "scale": 1, "session": 300000, "perFeature": 15000, "perCriterion": 20000, "perLine": 150, "perFileToRead": 5000,
       "limit": 700000, "maxCriteria": 11, "maxLines": 1500, "maxFeatures": 5

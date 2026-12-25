@@ -139,8 +139,12 @@ the scenario, the milestone is not one.
   makes the product more useful, and the owner could stop after any of them and have something.
 - **How long is a milestone?** Its pass tests everything, once. Too short, and testing costs more than building; too
   long, and defects between slices are found late. End it where a new thing can be done, not after a number of slices.
-- **The matrix** says where the scenarios run: systems, browsers, screen sizes. It comes from the people in the vision
-  brief. A command line tool has systems only. A milestone inside a release may run fewer cells than the last one.
+- **The matrix** says where the scenarios run: systems, browsers, screen sizes. It starts from the whole
+  `plan.testMatrix` in `delivery.config.json`: Windows, Linux and macOS; Chromium, Firefox and WebKit; phones, tablets,
+  laptops and desktops. **Every milestone takes all of it.** Add what the people in the vision brief have besides (an
+  old phone, a till, a newer runtime). Leave something out only when nobody can use the product there, with the reason
+  under `leftOut`; "it takes long" is none. A command line tool has systems only, a phone app its devices. What the
+  machine here cannot run is not left out: it waits, and has run by the release ([process, section 8](../delivery-process.md)).
 
 A **release** is what reaches people outside: a group of milestones that ends in a gate. Its last milestone has a
 `releaseGate`, a list of points that each need evidence, and stops until the owner signs. How many releases there are

@@ -60,13 +60,20 @@
           "webkit"
         ],
         "os": [
-          "linux"
+          "windows",
+          "linux",
+          "macos"
         ],
         "viewports": [
           {
-            "name": "phone",
-            "width": 390,
-            "height": 844
+            "name": "phone-small",
+            "width": 360,
+            "height": 740
+          },
+          {
+            "name": "phone-large",
+            "width": 430,
+            "height": 932
           },
           {
             "name": "tablet",
@@ -74,17 +81,27 @@
             "height": 1180
           },
           {
+            "name": "tablet-landscape",
+            "width": 1180,
+            "height": 820
+          },
+          {
             "name": "laptop",
-            "width": 1280,
-            "height": 720
+            "width": 1366,
+            "height": 768
           },
           {
             "name": "desktop",
-            "width": 1440,
-            "height": 900
+            "width": 1920,
+            "height": 1080
+          },
+          {
+            "name": "desktop-wide",
+            "width": 2560,
+            "height": 1440
           }
         ],
-        "policy": "Every scenario in every browser at the desktop size, and in Chromium at every size."
+        "policy": "Every scenario in every cell."
       },
       "releaseGate": [],
       "status": "planned",
@@ -140,13 +157,20 @@
           "webkit"
         ],
         "os": [
-          "linux"
+          "windows",
+          "linux",
+          "macos"
         ],
         "viewports": [
           {
-            "name": "phone",
-            "width": 390,
-            "height": 844
+            "name": "phone-small",
+            "width": 360,
+            "height": 740
+          },
+          {
+            "name": "phone-large",
+            "width": 430,
+            "height": 932
           },
           {
             "name": "tablet",
@@ -154,17 +178,27 @@
             "height": 1180
           },
           {
+            "name": "tablet-landscape",
+            "width": 1180,
+            "height": 820
+          },
+          {
             "name": "laptop",
-            "width": 1280,
-            "height": 720
+            "width": 1366,
+            "height": 768
           },
           {
             "name": "desktop",
-            "width": 1440,
-            "height": 900
+            "width": 1920,
+            "height": 1080
+          },
+          {
+            "name": "desktop-wide",
+            "width": 2560,
+            "height": 1440
           }
         ],
-        "policy": "Every scenario in every browser at the desktop size, and in Chromium at every size."
+        "policy": "Every scenario in every cell."
       },
       "releaseGate": [
         "Every slice of the release is validated and its report is linked.",

@@ -5,6 +5,7 @@
 import { contextTokens, isFrozen, sizeProblems } from '../context-budget.mjs'
 import { count } from './cli.mjs'
 import { resultOf } from './markdown.mjs'
+import { checkMatrix } from './matrix.mjs'
 import { CLOSED_SLICE, ENUMS, buildersOf, byId, criteriaOf, isLive } from './plan.mjs'
 import { checkVision } from './vision.mjs'
 import { pathProblem } from './write-sets.mjs'
@@ -241,7 +242,7 @@ function checkMilestones(ctx) {
       for (const { step } of list(s.expected).map((x) => resultOf(String(x))))
         if (step > steps || step === 0) ctx.error(`${where} ${s.id}`, `a result names step ${step}, and there is only ${count(steps, 'step')}`)
     }
-    if (!list(m.matrix?.os).length) ctx.gap(where, 'its matrix names no operating system')
+    checkMatrix(ctx, where, m)
     if (!next || next.release !== m.release) {
       if (!list(m.releaseGate).length) ctx.gap(where, `is the last milestone of ${m.release}, so it needs a releaseGate`)
     }

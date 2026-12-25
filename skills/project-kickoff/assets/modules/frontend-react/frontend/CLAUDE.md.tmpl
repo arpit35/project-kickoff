@@ -103,7 +103,9 @@ Feature first: a feature owns its components, state, types and helpers, so that 
 - jsdom has no layout. Do not mock measurements to force a layout test into it; write it in `e2e/`.
 - Fake the network at its edge, typed from the generated API types, so that a changed contract breaks the test.
 - Playwright's projects are named `<browser>-<size>`, for example `chromium-desktop`; the delivery tools and CI choose by these names.
-- A browser test runs at every size of the milestone's `matrix`. One that makes sense only at some of them (dragging with a mouse) says so with a tag that `playwright.config.ts` reads, so that nobody skips it by hand.
+- `playwright.config.ts` makes its projects from `plan.testMatrix` in `delivery.config.json`: each browser at each size, so there is no second list. A size with `touch` takes a phone or tablet of that browser from Playwright's `devices`; it has none for Firefox, which gets the size and touch only.
+- A size with `"tests": "all"` runs every browser test, in every browser. One with `"layout"` runs what can break with the width: the milestones' scenarios, axe, the test that no screen is cut off or scrolls sideways, and every test tagged `@sizes`. Tag a test when its screen changes its layout with the width.
+- A test that makes sense only at some sizes (dragging with a mouse) says so with a tag that `playwright.config.ts` reads, so that nobody skips it by hand.
 - Not worth a test: the primitives in `src/components/ui/`, a library's own behaviour, exact class strings.
 - Coverage has the limit set in `delivery.config.json` (90% by default) for statements, branches, functions and lines: over what the slice wrote in a slice, over the whole app at the milestone. Exclude a file only when jsdom cannot run it, with the reason beside it.
 - Screenshots are kept per browser and system. The set rendered in the pinned Playwright image is the one that counts, because fonts differ between systems. Look at every changed picture before it is committed.

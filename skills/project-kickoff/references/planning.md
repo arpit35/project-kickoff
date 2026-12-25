@@ -67,8 +67,8 @@ Then write into the vision brief what the answers changed, and settle the module
    twice. What is no feature, such as a paper the law asks for, goes to the integrator as a slice or into
    `owner-actions.md`; what you leave out, the owner hears. In a repository with code, what the product
    already does goes into `visionDeferred` as "there since …". With a landing page: an area `SIT`. Set `plan` in
-   `research/delivery/delivery.config.json` to this project: its `folders`, its `kinds` of slices, and `sizing.limit`,
-   about 0.7 of the agents' context window. The default assumes 1M tokens; the owner sees the size of the window when
+   `research/delivery/delivery.config.json` to this project: its `folders`, its `kinds` of slices, its `testMatrix` (all
+   systems, browsers and screen sizes unless the product cannot run there), and `sizing.limit`, about 0.7 of the agents' context window. The default assumes 1M tokens; the owner sees the size of the window when
    they type `/context`. `sizing.scale` is the integrator's.
 
    ```json

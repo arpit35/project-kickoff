@@ -42,10 +42,10 @@ Write each step's section in the report before you start the next step.
 <!-- /only -->
 4. **The wide runs.**
 <!-- only: screens -->
-   First every browser test in the matrix's other browsers. In the small sizes assert that nothing is cut off.
+   First every browser test in the matrix's other browsers. At every size assert that nothing is cut off and nothing scrolls sideways.
 <!-- /only -->
-   The proof of each new or repaired test (`prove.mjs`), then the scenarios in every cell of the brief's matrix. A cell that cannot run
-   here is listed as waiting, with what it waits for, never left out in silence.
+   The proof of each new or repaired test (`prove.mjs`), then the scenarios in every cell of the brief's matrix. Section 8 of the
+   process says where each system runs. A cell that cannot run here is listed as waiting, with what it waits for, never left out in silence.
    Then **look**: open the proof of every scenario and every changed baseline. A test that passes on a broken result has missed something.
    Say what changed and which slice meant it.
 5. **Fix in this pass.** For each failure write a defect with the scenario, the cell, what was expected and what came. A product defect gets

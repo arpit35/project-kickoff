@@ -67,9 +67,10 @@ below.
    for it, an audit slice over the whole before it (layout, accessibility, security, leftovers). Accounts, keys, paid
    services and go-live come last; only a service the product stands or falls with is tried early, in one spike. The
    milestone that opens the product to its people also says how they hear of it, how they switch, and who tells them.
-9. **`matrix`** for each milestone, from the people in the vision brief: which systems, browsers and screens do they
-   really use? No browser and no viewport for a product without a user interface. A trap you find here (another system,
-   a clone without history) also goes into the slice that writes the test.
+9. **`matrix`** for each milestone: everything `plan.testMatrix` names, and what the people in the vision brief use
+   besides. `--strict` asks for whatever is missing without a reason under `leftOut`. No browser and no viewport for a
+   product without a user interface. A trap you find here (another system, a clone without history) also goes into the
+   slice that writes the test.
 10. **The stories.** `examples.json`: a few people with different aims who go through the product and between them use
     every `must`. `recommended-flow.json`: the order in which a new user meets the parts, and the first minutes. They
     show whether the plan makes sense as a whole; if you cannot tell a story without a gap, something is missing in
