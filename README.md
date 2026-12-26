@@ -124,6 +124,8 @@ It was tried on five invented projects, and separate AI agents that had not work
 
 In all five, the critic let 22 findings stand and narrowed 35; it threw none out. What the checkers found wrong with the skill itself is corrected in this version. The corrections have been tested by its programs, not yet by another whole run.
 
+The files that come with an app, a server and Docker were tried on their own, with a small sample product on GitHub's machines: its browser tests in every combination of system, browser and size from the list above, and with real Docker the start of the stack, backups that were brought back, releases that were broken off or went wrong, and every alarm. Publishing signed images was not tried, because that would have made them public.
+
 The process comes from a real product that agents are building this way. No project started with this skill has reached a public release yet.
 
 ## Cost, permissions and privacy

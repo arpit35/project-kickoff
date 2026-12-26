@@ -107,8 +107,8 @@ async function withThrowaway({ start, settings, root = ROOT }, work) {
     POSTGRES_HOST_PORT: await freePort(),
   }
   for (const same of ['POSTGRES_IMAGE', 'POSTGRES_MEMORY']) if (settings.get(same)) env[same] = settings.get(same)
-  // Ctrl-C reaches the program that is running, whose end then leads to the cleaning up below. The other signals reach
-  // only this process (a timer that is stopped, a terminal that is closed), so they are passed on.
+  // A timer that is stopped and a terminal that is closed reach only this process, and so does Ctrl+C on Windows, where
+  // the programs have no console. So each of them is passed on, and the end of the program leads to the cleaning up below.
   const running = new Set()
   let isStopped = false
   const watched = (...args) => {
@@ -118,14 +118,13 @@ async function withThrowaway({ start, settings, root = ROOT }, work) {
     program.ended.then(() => running.delete(program))
     return program
   }
-  const stay = () => console.error('restore: stopping, and cleaning up first')
   const end = () => {
-    stay()
+    console.error('restore: stopping, and cleaning up first')
     isStopped = true
     for (const program of running) program.stop()
   }
-  process.on('SIGINT', stay)
-  for (const signal of ['SIGTERM', 'SIGHUP']) process.on(signal, end)
+  const signals = ['SIGINT', 'SIGTERM', 'SIGHUP']
+  for (const signal of signals) process.on(signal, end)
   try {
     const up = await finish(
       watched('docker', ['compose', ...project, 'up', '--detach', '--wait', '--wait-timeout', '600', 'postgres'], {
@@ -136,8 +135,7 @@ async function withThrowaway({ start, settings, root = ROOT }, work) {
     return await work(inside(watched, env, project))
   } finally {
     const down = await finish(start('docker', ['compose', ...project, 'down', '--volumes', '--timeout', '10'], { env }))
-    process.off('SIGINT', stay)
-    for (const signal of ['SIGTERM', 'SIGHUP']) process.off(signal, end)
+    for (const signal of signals) process.off(signal, end)
     if (down.status !== 0)
       console.error(
         `restore: ${name} is still there, with real data in it. Remove it: docker compose --project-name ${name} down --volumes`,

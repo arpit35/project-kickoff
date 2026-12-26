@@ -80,24 +80,29 @@ describe('the restore test', () => {
     assert.match(docker.calls.at(-1).line, / down --volumes /)
   })
 
-  // SIGHUP stands for both: the test runner listens to SIGTERM itself.
-  it('cleans up when it is stopped from outside, and starts nothing more', async () => {
-    const docker = playDocker({ databases: empty(), after: { app: contents() } })
-    const stopped = []
-    const start = (command, args, options) => {
-      const program = { ...docker.start(command, args, options), stop: () => stopped.push(args) }
-      if (args.includes('up')) queueMicrotask(() => process.emit('SIGHUP'))
-      return program
-    }
-    const before = process.listenerCount('SIGHUP')
-    const { code, said } = await run(['--test'], { docker: { ...docker, start } })
-    assert.equal(code, 1)
-    assert.match(said, /stopped before the end/)
-    assert.ok(stopped[0].includes('up'), 'the running program was told')
-    assert.deepEqual(docker.restored, {})
-    assert.match(docker.calls.at(-1).line, / down --volumes /)
-    assert.equal(process.listenerCount('SIGHUP'), before)
-  })
+  // A real Docker on Windows did not notice Ctrl+C: it reached this process alone, and the test ran on to its end.
+  // SIGTERM is not played, because it goes the same way as SIGHUP.
+  for (const signal of ['SIGINT', 'SIGHUP'])
+    it(`cleans up when it is stopped with ${signal}, and starts nothing more`, async (t) => {
+      // The test runner listens to SIGINT itself, and would end this file.
+      const others = process.listeners(signal)
+      process.removeAllListeners(signal)
+      t.after(() => others.forEach((listener) => process.on(signal, listener)))
+      const docker = playDocker({ databases: empty(), after: { app: contents() } })
+      const stopped = []
+      const start = (command, args, options) => {
+        const program = { ...docker.start(command, args, options), stop: () => stopped.push(args) }
+        if (args.includes('up')) queueMicrotask(() => process.emit(signal))
+        return program
+      }
+      const { code, said } = await run(['--test'], { docker: { ...docker, start } })
+      assert.equal(code, 1)
+      assert.match(said, /stopped before the end/)
+      assert.ok(stopped[0].includes('up'), 'the running program was told')
+      assert.deepEqual(docker.restored, {})
+      assert.match(docker.calls.at(-1).line, / down --volumes /)
+      assert.equal(process.listenerCount(signal), 0)
+    })
 })
 
 describe('a restore into a new server', () => {
