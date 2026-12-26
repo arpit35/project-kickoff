@@ -176,8 +176,14 @@ export async function checkLive(options, { get = fetch, certificate = certificat
   if (!api) leaveOut('api')
   else {
     await check('api', async () => {
-      await ask(`${api.replace(/\/$/, '')}/readyz`)
-      add('api', '', 'is ready')
+      const ready = `${api.replace(/\/$/, '')}/readyz`
+      // The web server answers every address it does not know with the page, and with 200.
+      const isPage = /^text\/html\b/i.test((await ask(ready)).headers.get('content-type') ?? '')
+      add(
+        'api',
+        isPage && `${ready} answers with a page: the address leads to the web app and not to the API`,
+        'is ready',
+      )
     })
   }
   if (!auth) leaveOut('sign-in')

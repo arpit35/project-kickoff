@@ -37,6 +37,7 @@ node infra/docker/release.mjs rehearse                 back and forward again, w
   --url <address>       the product's address, to watch it from outside as well
   --compose <file>      the Compose file of the host
   --no-way-back         release: the migration takes away what the version before needs, so nothing goes back to it
+  --again               release: also what serves already, so that it starts with a secret or a setting that changed
   --control <image>     check: an image that we never signed (name@sha256:...), which has to be refused
   --local --image <name>=sha256:<id>    release: an image built on this machine, to rehearse on the local stack
 
@@ -117,13 +118,14 @@ export function signatureProblem(ref, { identity, issuer, key }, run) {
 
 // ---- What was there before
 
-/** The labels of the newest release among the services, or null when release.mjs put none of them here. */
-const newestOf = (serving) => Object.values(serving).map(({ labels }) => labels).filter((labels) => labels['release.at'])
+/** The labels of the newest release, also of one that was cut off before it served, or null when release.mjs made none here. */
+const newestOf = (serving) => Object.values(serving).flatMap(({ labels, begun = {} }) => [labels, begun]).filter((labels) => labels['release.at'])
   .sort((a, b) => (a['release.at'] < b['release.at'] ? 1 : -1))[0] ?? null
 
 /**
  * What the newest release replaced: `{ next }` for a way back, or `{ why }` there is none. Only the services it touched
- * go back; one that it left alone, or did not reach before a crash, is older and stays.
+ * go back; one that it left alone, or did not reach before a crash, is older and stays. When it reached none, `next` is
+ * empty: what it was to replace still serves.
  */
 export function wayBack(serving, at) {
   const newest = newestOf(serving)
@@ -231,7 +233,7 @@ export async function rehearse({ host, previous, current, limits, stopped, log, 
 
 const COMMANDS = {
   check: ['to', 'control', 'compose'],
-  release: ['to', 'url', 'compose', 'no-way-back', 'local', 'image'],
+  release: ['to', 'url', 'compose', 'no-way-back', 'again', 'local', 'image'],
   rollback: ['to', 'url', 'compose'],
   rehearse: ['compose'],
 }
@@ -244,7 +246,7 @@ export function readArgs(argv) {
     const flag = rest.shift()
     const name = flag.replace(/^--/, '')
     if (!flag.startsWith('--') || !COMMANDS[command].includes(name)) throw wrongUse(`${command} does not know ${flag}; see --help`)
-    if (['local', 'no-way-back'].includes(name)) {
+    if (['local', 'no-way-back', 'again'].includes(name)) {
       options[name] = true
       continue
     }
@@ -299,7 +301,8 @@ function chosen(options, settings, { run, git, log }) {
   }
   if (options.control) {
     const problem = signatureProblem(options.control, settings.signer, run)
-    if (!/no signatures? found|no matching signatures/i.test(problem ?? '')) problems.push(`the check of signatures proves nothing: it said "${problem ?? 'signed by us'}" about ${options.control}, which we never signed`)
+    // The last one is an image that somebody else signed.
+    if (!/no signatures? found|no matching (signatures|attestations)/i.test(problem ?? '')) problems.push(`the check of signatures proves nothing: it said "${problem ?? 'signed by us'}" about ${options.control}, which we never signed`)
     else log(`${options.control}: refused, as it has to be`)
   }
   if (problems.length) throw new Refusal(problems.join('\n'))
@@ -324,10 +327,18 @@ async function start(options, { root, run, env, log, now, sleep, stopped, tools 
   const url = options.url ?? settings.url
   const outside = async () => (url ? (await checkLive({ url }, tools)).filter(({ ok }) => ok === false) : [])
   const floor = newestOf(serving)?.['release.floor'] ?? ''
+  const clear = () => host.clear(Object.keys(serving).filter((service) => serving[service].begun))
 
   if (options.command === 'rehearse' || (options.command === 'rollback' && !options.to)) {
     const { next, why } = wayBack(serving, at)
     if (why) throw new Refusal(`there is no way back: ${why}`)
+    const isWhole = Object.keys(next).length > 0
+    if (!isWhole && options.command === 'rehearse') throw new Refusal('the newest release was cut off before it served. End it first: `rollback`, or the same release once more')
+    clear()
+    if (!isWhole) {
+      log('the newest release was cut off before it served: what it was to replace still serves, and what it left is gone')
+      return EXIT.done
+    }
     for (const [service, { ref }] of Object.entries(next)) log(`${service}: back to ${ref}`)
     if (options.command === 'rollback') return change({ host, next, limits, watchMs: settings.watchSeconds * 1000, outside, stopped, log, now, sleep })
     return rehearse({ host, previous: next, current: Object.fromEntries(Object.keys(next).map((name) => [name, serving[name]])), limits, stopped, log, now, sleep })
@@ -346,15 +357,17 @@ async function start(options, { root, run, env, log, now, sleep, stopped, tools 
       const same = was?.ref === refs[name]
       // Cut off in the middle: the old version still serves beside this one, so this one is put here once more, alone.
       const half = same && was.mixed
-      log(`${service}: ${half ? 'an older version serves beside this one, and goes' : same ? 'stays as it is' : `${was?.ref ?? 'nothing'} becomes ${refs[name]}`}`)
-      if (same && !half) continue
-      const replaced = half ? was.labels['release.previous'] : was && `${was.labels['release.commit'] || '-'} ${was.ref}`
+      const again = same && (half || options.again)
+      log(`${service}: ${half ? 'an older version serves beside this one, and goes' : again ? 'starts again as it is, with the settings of now' : same ? 'stays as it is' : `${was?.ref ?? 'nothing'} becomes ${refs[name]}`}`)
+      if (same && !again) continue
+      const replaced = again ? was.labels['release.previous'] : was && `${was.labels['release.commit'] || '-'} ${was.ref}`
       const previous = isBack ? '' : (replaced ?? '')
       next[service] = { ref: refs[name], labels: labelsOf({ at, commit, previous, floor: options['no-way-back'] ? commit : floor }) }
     }
   }
+  if (options.command !== 'check') clear()
   if (!Object.keys(next).length || options.command === 'check') {
-    log(options.command === 'check' ? 'checked: this could be released' : 'nothing to do: this version serves already')
+    log(options.command === 'check' ? 'checked: this could be released' : 'nothing to do: this version serves already. With --again it starts anew, for a secret or a setting that changed')
     return EXIT.done
   }
   for (const ref of new Set(Object.values(next).map((each) => each.ref))) {

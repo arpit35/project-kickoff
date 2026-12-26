@@ -7,6 +7,8 @@ server:
   log_level: warn
 
 distributor:
+  # A longer text is cut off at its end. With the usual 2048 a stack loses its last frames, where the error is.
+  max_attribute_bytes: 16384
   receivers:
     otlp:
       protocols:

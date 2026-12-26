@@ -59,7 +59,8 @@ The host's scheduler keeps it, for example cron:
    node infra/docker/backup/restore.mjs --into-new-server --copy <time>   # or an older one
    ```
 
-   It stops before the first byte when a table is there. It ends with 0 only when every table has the rows that it had.
+   Compose now warns that the old volume is not used and could be removed. Leave it: step 7 says how long.
+   The restore stops before the first byte when a table is there. It ends with 0 only when every table has the rows that it had.
    For a managed database make a new, empty server with the roles of `infra/docker/postgres/`, and name it in `BACKUP_DB_HOST`, with a `BACKUP_DB_USER` that may create tables there.
 
 4. **Sign-in, then the app:** `docker compose --profile auth up -d --wait`, then `docker compose --profile app up -d --wait`. The job `migrate` brings an older copy to today's version by itself.
@@ -112,7 +113,7 @@ grant usage on schema public to monitor;
 
 ## Drills
 
-`restore.mjs --test` prints a line for this table. Before the first real person's data, and once a year, somebody who did not write this page also does "Bring everything back" in a second stack.
+`restore.mjs --test` prints a line for this table. Before the first real person's data, and once a year, somebody who did not write this page also does "Bring everything back" in a second stack: on a machine of its own, or on this one while the first stack is stopped. The ports have to be the same, because the copy holds the addresses that sign-in accepts. The passwords of the people in it are the ones from then.
 
 | Date | Copy | It took | Result |
 | ---- | ---- | ------- | ------ |

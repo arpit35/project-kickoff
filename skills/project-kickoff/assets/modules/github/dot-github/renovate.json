@@ -2,7 +2,6 @@
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
   "description": "Updates arrive as pull requests, and a person merges them. One a week for each kind of dependency, a major alone, and nothing on the day it comes out: a release that was tampered with is usually found within days. Remove the parts for tools this project does not use.",
   "extends": ["config:recommended", "helpers:pinGitHubActionDigestsToSemver"],
-  "dependencyDashboard": true,
   "automerge": false,
   "pinDigests": true,
   "minimumReleaseAge": "3 days",

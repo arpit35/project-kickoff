@@ -33,11 +33,11 @@ function repo(release = {}) {
 
 /**
  * A host and the programs around it. `web` holds a port of the machine, `api` and `worker` do not. `health(ref)` says how
- * a container of that image does; the default is well. `silent(line)` says which commands get no answer.
+ * a container of that image does; the default is well. `replicas` is what the Compose file says about `api`. `silent(line)` says which commands get no answer.
  */
 function host(state = {}) {
   const at = { calls: [], containers: [], time: 0, serial: 0, health: () => 'healthy', signed: () => true, migrates: true, diff: '', stops: true, ...state }
-  const model = { services: { web: { ports: [{ published: '8080' }], build: {} }, api: {}, worker: {}, migrate: {} } }
+  const model = { services: { web: { ports: [{ published: '8080' }], build: {} }, api: at.replicas ? { deploy: { replicas: at.replicas } } : {}, worker: {}, migrate: {} } }
   const place = (service, image, labels) => at.containers.push({ id: `${service}-${++at.serial}`, service, image, labels, status: 'running', restarts: 0 })
   for (const [service, image, labels] of at.begin ?? []) place(service, image, labels ?? {})
   const say = (out, ok = true) => ({ ok, missing: false, out: ok ? out : '', err: ok ? '' : out })
@@ -79,7 +79,7 @@ function host(state = {}) {
     if (program === 'cosign') {
       if (at.cosign === 'missing') return { ok: false, missing: true, out: '', err: 'ENOENT' }
       const image = args.at(-1)
-      if (!at.signed(image)) return say('Error: no signatures found', false)
+      if (!at.signed(image)) return say(at.refusal ?? 'Error: no signatures found', false)
       return say(JSON.stringify([{ critical: { image: { 'docker-manifest-digest': image.split('@')[1] } }, optional: { Subject: IDENTITY } }]))
     }
     const [command, ...rest] = args
@@ -143,7 +143,37 @@ describe('a release', () => {
     const { said } = await ask(['release', '--to', NEW], at)
     assert.match(said, /api: stays as it is/)
     assert.deepEqual(steps(at), ['pull', 'compose rm', 'compose up'], 'and no migration without a new api')
-    assert.equal((await ask(['release', '--to', NEW], at)).said.split('\n').at(-1), 'nothing to do: this version serves already')
+    assert.match((await ask(['release', '--to', NEW], at)).said.split('\n').at(-1), /^nothing to do: this version serves already/)
+  })
+
+  it('starts as many of a service as the Compose file says, the first time too, and otherwise as many as run', async () => {
+    const count = (at, name) => at.serves()[name].length
+    const first = host({ replicas: 3 })
+    assert.equal((await ask(['release', '--to', NEW], first)).code, EXIT.done)
+    assert.deepEqual([count(first, 'api'), count(first, 'worker'), first.containers.length], [3, 1, 5])
+
+    const more = host({ replicas: 3, begin: begin('a') })
+    await ask(['release', '--to', NEW], more)
+    assert.deepEqual([count(more, 'api'), more.containers.length], [3, 5])
+
+    const byHand = host({ begin: [...begin('a'), ['api', ref('api', 'a')]] })
+    await ask(['release', '--to', NEW], byHand)
+    assert.deepEqual([count(byHand, 'api'), byHand.containers.length], [2, 4])
+  })
+
+  it('starts the same version again when it is told to, because a changed secret reaches no container that runs', async () => {
+    const at = host({ begin: begin('a') })
+    await ask(['release', '--to', NEW], at)
+    const ids = () => at.containers.map(({ id }) => id)
+    const [before, first] = [ids(), at.containers[0].labels['release.at']]
+    assert.match((await ask(['release', '--to', NEW], at)).said, /nothing to do.*With --again/)
+    assert.deepEqual(ids(), before)
+    const { code, said } = await ask(['release', '--to', NEW, '--again'], at)
+    assert.equal(code, EXIT.done, said)
+    assert.deepEqual([at.serves(), at.containers.length], [all('b'), 3])
+    assert.ok(ids().every((id) => !before.includes(id)) && at.containers.every(({ labels }) => labels['release.at'] > first))
+    await ask(['rollback'], at)
+    assert.deepEqual(at.serves(), all('a'), 'the way back still leads to the version before')
   })
 
   it('check changes nothing', async () => {
@@ -186,7 +216,10 @@ describe('what is refused, before anything has changed', () => {
     const control = `docker.io/library/postgres:18@${digest('d')}`
     assert.match(await refused({}, ['check', '--to', NEW, '--control', control]), /proves nothing: it said "signed by us"/)
     const at = host({ begin: begin('a'), signed: (image) => image !== control })
-    assert.equal((await ask(['check', '--to', NEW, '--control', control], at)).code, EXIT.done)
+    for (const refusal of ['Error: no signatures found', 'Error: no matching attestations: failed to verify signature']) {
+      assert.equal((await ask(['check', '--to', NEW, '--control', control], Object.assign(at, { refusal }))).code, EXIT.done)
+    }
+    assert.match((await ask(['check', '--to', NEW, '--control', control], Object.assign(at, { refusal: 'Error: no route to host' }))).said, /proves nothing: it said ".*no route to host/)
   })
 
   it('an image of this machine anywhere but on the local stack', async () => {
@@ -347,6 +380,22 @@ describe('rollback', () => {
     assert.deepEqual([again.serves(), again.containers.length], [all('b'), 3])
     assert.equal((await ask(['rollback'], again)).code, EXIT.done)
     assert.deepEqual(again.serves(), all('a'), 'it still knows what was there before')
+  })
+
+  it('does not go a version too far when the release was cut off before it served, and wakes nothing of it later', async () => {
+    const cutOff = async (reached, floor = '') => {
+      const at = await released()
+      const labels = { 'release.at': '2026-12', 'release.commit': OLDER, 'release.previous': `${NEW} ${ref('api', 'b')}`, 'release.floor': floor }
+      for (const service of ['api', 'worker']) at.containers.push({ id: `${service}-new`, service, image: ref('api', 'c'), labels, restarts: 0, status: reached.includes(service) ? 'running' : 'created' })
+      return at
+    }
+    for (const reached of [[], ['worker']]) {
+      const at = await cutOff(reached)
+      const { code, said } = await ask(['rollback'], at)
+      assert.deepEqual([code, at.serves(), at.containers.length], [EXIT.done, all('b'), 3], said)
+    }
+    assert.match((await ask(['rehearse'], await cutOff([]))).said, /cut off before it served. End it first/)
+    assert.match((await ask(['rollback'], await cutOff([], OLDER))).said, /took something out of the database/)
   })
 
   it('refuses after a release that took something out of the database, and later past it', async () => {

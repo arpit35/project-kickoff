@@ -148,7 +148,10 @@ services:
     ports:
       - 127.0.0.1:${GRAFANA_HOST_PORT:-3000}:3000
     volumes:
-      - ./grafana/provisioning:/etc/grafana/provisioning:ro
+      # One by one: the image has more such folders, and Grafana calls it an error when one is gone.
+      - ./grafana/provisioning/alerting:/etc/grafana/provisioning/alerting:ro
+      - ./grafana/provisioning/dashboards:/etc/grafana/provisioning/dashboards:ro
+      - ./grafana/provisioning/datasources:/etc/grafana/provisioning/datasources:ro
       - ./grafana/dashboards:/etc/grafana/dashboards:ro
       - grafana-data:/var/lib/grafana
     depends_on:

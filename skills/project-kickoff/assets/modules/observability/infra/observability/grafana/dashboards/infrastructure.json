@@ -340,6 +340,7 @@
         "defaults": {
           "unit": "percentunit",
           "min": 0,
+          "max": 1,
           "custom": { "fillOpacity": 0, "lineWidth": 2, "showPoints": "never", "spanNulls": false }
         },
         "overrides": []

@@ -44,6 +44,11 @@ FROM python AS runtime
 ENV PATH=/app/.venv/bin:${PATH} \
     PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1
+# What Debian has repaired since Python's image was built: weeks can pass until that one is built again, and until then
+# the scan would be red. CI never takes this stage from its cache.
+RUN apt-get update --quiet \
+    && DEBIAN_FRONTEND=noninteractive apt-get upgrade --yes --quiet \
+    && rm -rf /var/lib/apt/lists/* /var/log/apt /var/log/dpkg.log
 # A user without a home, a shell or a name that means anything on the host. Nothing is installed after this point, so
 # pip goes: what is not in the image cannot have a hole.
 RUN groupadd --gid 10001 app \

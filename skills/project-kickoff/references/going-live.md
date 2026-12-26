@@ -47,7 +47,7 @@ A machine with Docker is enough, and so is nearly every service that runs contai
 
 - **One machine with Docker.** A Compose file of its own, in its own folder under `infra/`: only `image:`, never `build:`; a proxy in front that holds ports 80 and 443 and fetches the certificates; our services without a port on the machine, so that two versions fit beside each other; no
   stand-ins. Then `release.mjs` works as it is.
-- **A service with its own command line or API.** Only `infra/docker/release-host.mjs` is written anew; its first lines say which three functions. The refusals, the order, the watching and the way back stay, and so do their tests.
+- **A service with its own command line or API.** Only `infra/docker/release-host.mjs` is written anew; its first lines say which four functions. The refusals, the order, the watching and the way back stay, and so do their tests.
 
 **A second place for trying out (staging)** costs money, a set of secrets and care, and is worth it when customers must accept a version first, when an outside service can only be tried on a public address, or when several people release. Otherwise the local stack, a rehearsed way back and
 [switches](#feature-switches) do the same. It never holds real people's data.

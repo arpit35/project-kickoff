@@ -66,6 +66,17 @@ jobs:
             type=ref,event=pr
             type=sha,format=long
 
+      # The build never takes the stage `runtime` from its cache. Under another name that would end without a word, and
+      # the image would keep the system packages of its first day.
+      - name: Its last stage is called runtime
+        env:
+          DOCKERFILE: ${{ matrix.image.dockerfile }}
+        run: |
+          if ! grep -i '^FROM ' "$DOCKERFILE" | tail -n 1 | grep -Eiq ' AS runtime *$'; then
+            echo "::error file=$DOCKERFILE::call the last stage runtime: no-cache-filters in images.yml names it"
+            exit 1
+          fi
+
       # The build context is the repository's root; .dockerignore lets in only what an image needs.
       - name: Build
         if: ${{ !inputs.publish }}

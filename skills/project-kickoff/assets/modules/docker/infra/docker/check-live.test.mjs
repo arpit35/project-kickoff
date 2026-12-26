@@ -131,6 +131,11 @@ describe('what it finds', () => {
     assert.equal((await wrongIn(site({ [`${APP}/api/readyz`]: [0] }))).wrong.api, 'ECONNREFUSED')
   })
 
+  it('an API that nothing leads to, although the web server answers 200 with the page', async () => {
+    const { wrong } = await wrongIn(site({ [`${APP}/api/readyz`]: [200, PAGE, HEADERS] }))
+    assert.match(wrong.api, /answers with a page: the address leads to the web app/)
+  })
+
   it('a sign-in that calls itself something else', async () => {
     const issuer = 'http://keycloak:8080/realms/app'
     const { wrong } = await wrongIn(

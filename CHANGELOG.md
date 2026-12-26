@@ -21,7 +21,7 @@ The set-up now brings what nearly every product needs sooner or later and what e
 - `stack.mjs`: one command from a fresh clone to a running stack. It finds what is in the way first, and `reset` deletes only this project's data.
 - `stack-smoke.mjs` takes the database and the cache away and looks at how the services behave. `sign-in-check.mjs` signs a person in.
 - Encrypted backups with a plan for how long they are kept, and a restore that is really tried.
-- `release.mjs` puts signed images on a server, watches them, and goes back by itself. `check-live.mjs` looks at the product from outside.
+- `release.mjs` puts signed images on a server, watches them, and goes back by itself. With `--again` it brings a changed secret or setting there. `check-live.mjs` looks at the product from outside.
 
 **New for operations**
 
@@ -39,6 +39,8 @@ The set-up now brings what nearly every product needs sooner or later and what e
 
 - A password in the form `password=…` could pass the filter of the logs, and so could a code or a signature in an address inside JSON.
 - CI's scan of the images and Dockerfiles was red on a new project: names that look like secrets, a picture container that ran as root, and system packages that nginx's image did not have repaired yet.
+- The server's image takes the newer system packages when it is built, as the web image does.
+- A long error in a trace was cut off at its end, where the cause stands.
 - CI compared screenshots outside the pinned container, so they could differ for no reason.
 - `worktree.mjs check` counted files that belong to another slice as part of this one.
 - Browser tests in Firefox on Windows failed now and then: the browser stands still for seconds soon after its start. It no longer writes the cache that causes this.

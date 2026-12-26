@@ -1,10 +1,12 @@
 // The host that release.mjs puts versions on: Docker Compose, on this machine or on the one that DOCKER_HOST or a Docker
 // context names. A managed host (one that runs a container by its digest and has an API or a command line for it) gets
-// a file with these three functions instead:
+// a file with these four functions instead:
 //
 //   serving(services)      what serves now: `{ service: { ref, labels, mixed } }`. `labels` are the four that release.mjs
 //                          hands in; the host keeps them beside the version, as labels, tags or annotations. `mixed`: an
-//                          older version serves beside this one, because a release was cut off
+//                          older version serves beside this one, because a release was cut off. `begun`: the labels of a
+//                          newer release that was cut off before it served here; what it left stands still
+//   clear(services)        removes what such a release left
 //   migrate({ service, ref })    runs the job that changes the database, from this image, to its end: null, or why not
 //   put(next, { withinMs, stopped })    starts these versions beside what serves, waits until they are ready, and gives
 //                          them the traffic: `{ failed, look, back, keep }`
@@ -78,20 +80,29 @@ export function composeHost({ root, file, run, log, now, sleep }) {
   }
   const isRunning = ({ state }) => state.Status === 'running'
   const releasedAt = ({ labels }) => labels['release.at'] ?? ''
+  const byRelease = (a, b) => releasedAt(a).localeCompare(releasedAt(b))
   /** What runs, the newest release last. After one that was cut off, two versions of a service stand side by side. */
-  const running = (services) =>
-    containers(services)
-      .filter(isRunning)
-      .sort((a, b) => releasedAt(a).localeCompare(releasedAt(b)))
-  /** The newest of each service: `{ service: { ref, labels, mixed } }`. */
+  const running = (services) => containers(services).filter(isRunning).sort(byRelease)
+  /** The newest of each service: `{ service: { ref, labels, mixed } }`. The same image from another release is mixed too. */
   const newest = (found) =>
     Object.fromEntries(
-      found.map(({ service, ref, labels }) => [
-        service,
-        { ref, labels, mixed: found.some((one) => one.service === service && one.ref !== ref) },
-      ]),
+      found.map((last) => {
+        const isOther = (one) => one.ref !== last.ref || releasedAt(one) !== releasedAt(last)
+        const mixed = found.some((one) => one.service === last.service && isOther(one))
+        return [last.service, { ref: last.ref, labels: last.labels, mixed }]
+      }),
     )
-  const serving = (services) => newest(running(services))
+  const serving = (services) => {
+    const all = containers(services)
+    const serves = newest(all.filter(isRunning).sort(byRelease))
+    for (const one of all.filter((each) => !isRunning(each)).sort(byRelease)) {
+      const there = serves[one.service]
+      if (there && releasedAt(one) > (there.labels['release.at'] ?? '')) there.begun = one.labels
+    }
+    return serves
+  }
+  /** A `docker compose start` by hand would wake what stands still beside what serves. */
+  const clear = (services) => services.length && compose(['rm', '--force', ...services])
 
   /** Waits until `find()` shows a healthy container for each service: null, or why that will not happen. */
   async function ready(services, find, { withinMs, stopped = () => null }) {
@@ -137,7 +148,7 @@ export function composeHost({ root, file, run, log, now, sleep }) {
     const beside = services.filter((service) => !holdsPort(service))
     const inPlace = services.filter(holdsPort)
     // What a release that was cut off left standing still. Compose would count it, and start it again.
-    compose(['rm', '--force', ...services])
+    clear(services)
     let old
     try {
       old = running(services)
@@ -147,11 +158,15 @@ export function composeHost({ root, file, run, log, now, sleep }) {
     }
     const before = newest(old)
     const leaving = old.filter(({ service }) => beside.includes(service))
-    /** What runs of it, and as many again. Where two versions run, one of them is counted. */
+    /**
+     * What runs of it, and beside that as many as the Compose file says (`replicas`, `scale`). Where it says nothing,
+     * as many as run now; where two versions run, one of them is counted.
+     */
     const twice = (service) => {
       const its = leaving.filter((one) => one.service === service)
       const versions = Object.values(Object.groupBy(its, releasedAt)).map(({ length }) => length)
-      return its.length + Math.max(1, ...versions)
+      const { deploy, scale = deploy?.replicas } = model.services[service]
+      return its.length + (scale || Math.max(1, ...versions))
     }
     const isOld = ({ id }) => old.some((one) => one.id === id)
     const known = (each) => ({ ...each, before: old.find(({ id }) => id === each.id)?.restarts })
@@ -243,5 +258,5 @@ export function composeHost({ root, file, run, log, now, sleep }) {
     }
   }
 
-  return { model, serving, migrate, put }
+  return { model, serving, clear, migrate, put }
 }

@@ -26,7 +26,7 @@ Each has a date by which it is changed, in [[FILL: calendar or tracker]]: once a
 There is always a time when both are valid. Whoever leaves that out has an outage as long as the release takes.
 
 1. **Make the new one beside the old one.** Both work.
-2. **Give it to everybody who uses it**, through the secret store, and release. Old and new instances run side by side for a while, so this is where one alone is not enough.
+2. **Give it to everybody who uses it**, through the secret store, and release. A container that runs never sees a new value, so without new code the version that serves is started anew: `node infra/docker/release.mjs release --to <its commit> --again`. Old and new instances run side by side for a while, so this is where one alone is not enough.
 3. **See that the old one is not used any more**: the store's own "last used", or the log.
 4. **Take the old one away.** Now something that still used it fails, while you are looking and not at night.
 5. Correct the date in the calendar.

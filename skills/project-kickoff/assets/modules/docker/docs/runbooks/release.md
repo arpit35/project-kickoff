@@ -38,7 +38,13 @@ node infra/docker/release.mjs release --to <commit> --url https://<the product's
 ```
 
 It migrates the database, starts the new version, waits until it is ready, switches, watches it for two minutes from inside and outside, and removes the old one. Let it finish. Ctrl+C counts as a failed release: the version before comes back. A second Ctrl+C ends the script
-where it is, and then two versions can serve side by side: `rollback`, or the same release once more, leaves one of them.
+where it is, and then two versions can serve side by side, or the new one stands there without having started: `rollback`, or the same release once more, leaves one of them.
+
+**Only a secret or a setting changed?** A container keeps the values it started with, and the version that serves is otherwise left alone. So name its commit once more, with `--again`:
+
+```bash
+node infra/docker/release.mjs release --to <the commit that serves> --again
+```
 
 ## After
 
@@ -84,6 +90,7 @@ Make a backup right before it (`node infra/docker/backup/backup.mjs`). The scrip
 3. Then the first of these that fits:
    - **The old container still exists, stopped:** `docker start <name>`; when it is healthy, `docker rm --force <the new one>`.
    - **It is gone:** `rollback --to <the last good commit>`.
+   - **A new value in the secret store is wrong:** put the old one back, then the same release with `--again`.
    - **The disk is full, or the database does not answer:** neither version can start. Mend that first, then `rollback`.
    - **The migration failed under `--no-way-back`:** look into the database before you start anything. A migration that ran in one transaction left nothing behind, and the version before goes on serving.
    - **The migration went through and cannot go back:** a new release with the smallest fix.
