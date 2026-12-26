@@ -322,7 +322,7 @@ test('notes a feature id of an area that nothing in the skill defines', (t) => {
 
 test('leaves the vendored skill as its authors wrote it', (t) => {
   const vendored = 'assets/modules/frontend-react/dot-claude/skills/ui-ux-pro-max';
-  const skillMd = '---\nname: project-kickoff\ndescription: x\n---\nModules: `docker`, `site` and `frontend-react`.\n';
+  const skillMd = '---\nname: project-kickoff\nmetadata:\n  version: "1.3.0"\ndescription: x\n---\nModules: `docker`, `site` and `frontend-react`.\n';
   const root = goodSkill(t, {
     'SKILL.md': skillMd,
     [`${vendored}/data.md`]: `${SOMEBODY} [x](gone.md)\n${'line\n'.repeat(900)}`,
@@ -377,7 +377,7 @@ test('marks for the parts of a product are resolved before anything else, and ju
     ...marked('screens', '  - Web'),
   ];
   const good = goodSkill(t, {
-    'SKILL.md': '---\nname: project-kickoff\ndescription: x\n---\nModules: `docker`, `site` and `github`.\n',
+    'SKILL.md': '---\nname: project-kickoff\nmetadata:\n  version: "1.3.0"\ndescription: x\n---\nModules: `docker`, `site` and `github`.\n',
     'assets/base/dot-claude/agents/helper.md.tmpl': [...agent, '---', ''].join('\n'),
     'assets/base/docs/a.md.tmpl': page('| a |', '| - |', '| b |', ...marked('server', '| c |')),
     'assets/base/docs/push.md.tmpl': page('a', '', ...marked('remote', '## CI', '', 'b')),

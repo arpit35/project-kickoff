@@ -158,7 +158,7 @@ test('a dry run of the full set names the files that this product may not need, 
   const { answer, run } = newProject(t, { answers: LATER });
   assert.deepEqual(run({ stage: 'research', dryRun: true }).warnings, []);
   const [hint] = run({ dryRun: true }).warnings;
-  assert.match(hint, /"leftOut": \["docs\/design\/","docs\/runbooks\/","\.env\.example"\]/);
+  assert.match(hint, /"leftOut": \["docs\/design\/","docs\/runbooks\/","docs\/security\/","\.env\.example"\]/);
   answer({ ...LATER, leftOut: JSON.parse(hint.slice(hint.indexOf('['))) });
   const report = run({ dryRun: true });
   assert.deepEqual(report.warnings, []);
