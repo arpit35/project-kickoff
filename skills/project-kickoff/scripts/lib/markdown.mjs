@@ -138,6 +138,10 @@ export function splitLink(target) {
   return { file: decode(file.split('?')[0]), anchor: decode(anchor.join('#')) };
 }
 
+/** `metadata.version` of a SKILL.md, or null. A copied skill has no other file that says it. */
+export const skillVersion = (text) =>
+  /^metadata:[ \t]*\r?\n(?:[ \t]+\S.*\r?\n)*?[ \t]+version:[ \t]*["']?(\d+(?:\.\d+)+)/m.exec(text ?? '')?.[1] ?? null;
+
 /**
  * Reads the frontmatter of a Markdown file. It knows the YAML that agent definitions and skills
  * use: `key: value`, quoted values, block scalars and indented children. It also reports what a

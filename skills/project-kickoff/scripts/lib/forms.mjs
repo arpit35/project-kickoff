@@ -18,6 +18,7 @@ export const LEAN_WITHOUT = [
   { files: '.editorconfig', what: 'the settings for editors' },
   { files: 'docs/design/', what: 'the rules for a design', neededBy: ['screens'] },
   { files: 'docs/runbooks/', what: 'the templates for runbooks', neededBy: ['server', 'docker'] },
+  { files: 'docs/security/', what: 'the security register', neededBy: ['server'] },
   { files: '.env.example', what: 'the list of variables', neededBy: ['screens', 'server', 'docker'] },
 ];
 

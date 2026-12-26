@@ -24,6 +24,6 @@ Write down facts and decisions as they happen, and finish it while people still 
 
 ## Actions
 
-| Action | Becomes |
-|---|---|
+| Action                                                                        | Becomes                                                 |
+| ----------------------------------------------------------------------------- | ------------------------------------------------------- |
 | <the fix, the test that would have caught it, the alert or runbook to change> | <a slice, or a row in `research/delivery/followups.md`> |

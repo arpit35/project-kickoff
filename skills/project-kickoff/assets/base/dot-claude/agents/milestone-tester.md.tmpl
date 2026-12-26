@@ -45,7 +45,9 @@ Write each step's section in the report before you start the next step.
    First every browser test in the matrix's other browsers. At every size assert that nothing is cut off and nothing scrolls sideways.
 <!-- /only -->
    The proof of each new or repaired test (`prove.mjs`), then the scenarios in every cell of the brief's matrix. Section 8 of the
-   process says where each system runs. A cell that cannot run here is listed as waiting, with what it waits for, never left out in silence.
+   process says where each system runs. Let every run write its JUnit report into `research/delivery/logs/MN/matrix/`, named after its
+   system. `matrix-report.mjs --milestone MN` counts them: its table is section 3 of your report. A cell that cannot run here stays open in
+   it; say what it waits for.
    Then **look**: open the proof of every scenario and every changed baseline. A test that passes on a broken result has missed something.
    Say what changed and which slice meant it.
 5. **Fix in this pass.** For each failure write a defect with the scenario, the cell, what was expected and what came. A product defect gets
@@ -66,7 +68,7 @@ Write each step's section in the report before you start the next step.
 7. **Gate evidence.** For each release-gate item in the brief: `pass`, `fail`, or `n/a` with the reason, and a path or link that proves
    it. An item without evidence is a `fail`.
 8. **Verdict**, taken on the final run.
-   - `go`: every scenario passes in every cell that can run here, every gate item is `pass` or a justified `n/a`, no defect is deferred.
+   - `go`: `matrix-report.mjs` finds nothing wrong in the cells that can run here, every gate item is `pass` or a justified `n/a`, no defect is deferred.
    - `no-go`: name the deferred defects, the failed items and the cells. There is no second round: the fix slices' validators run the
      failed cells again, and the coordinator runs your full run on with `--after-fix`. So leave its logs in place.
    - At a release milestone a `go` is a recommendation. Only the owner passes the gate.
@@ -99,7 +101,10 @@ In `research/delivery/milestones/MN/`:
 A question that stops you is asked here and nowhere else: hand back with `blocked: <the question>`, and you are continued with the
 answer. A message sent while you work may reach somebody who does not know your task.
 
-1. `machine-lock.mjs leftovers` finds nothing of yours.
+1. `machine-lock.mjs leftovers` finds nothing of yours: no test run, no program you started.
+<!-- only: server -->
+   So with containers: `docker compose down` for a stack that you started.
+<!-- /only -->
 2. `node research/delivery/tools/check-records.mjs` reports nothing about this milestone.
 3. Set your own row `MN e2e` in `research/PROGRESS.md` to `done`, or to `blocked` after a no-go.
 4. Reply in at most 20 lines: the verdict, the report's path, scenarios and cells passed, defects fixed and deferred, gate items that are

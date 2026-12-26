@@ -28,10 +28,10 @@ const asTemplate = (file) => {
 
 /** The smallest skill that passes every check; `changes` overwrites or adds files, null deletes. */
 function goodSkill(t, changes = {}) {
-  const root = path.join(tempDir(t), 'project-kickoff');
+  const root = path.join(tempDir(t), 'skills', 'project-kickoff');
   const files = {
     'SKILL.md':
-      '---\nname: project-kickoff\ndescription: "Sets up a project: research, plan, rules."\n---\n\nRead [one](references/one.md#part-two) and run `scripts/run.mjs`. Modules: `docker`, `site`.\n',
+      '---\nname: project-kickoff\nmetadata:\n  version: "1.3.0"\ndescription: "Sets up a project: research, plan, rules."\n---\n\nRead [one](references/one.md#part-two) and run `scripts/run.mjs`. Modules: `docker`, `site`.\n',
     'references/one.md':
       '# One\n\n## Part two\n\nThe ledger is `research/PROGRESS.md`; `research/plan/roadmap.json` comes later.\n',
     'scripts/run.mjs': '',
@@ -72,12 +72,32 @@ test('a skill in order has no finding', (t) => {
 
 test('checks the frontmatter of SKILL.md, and that there is only one', (t) => {
   const long = `---\nname: Project_Kickoff\ndescription: ${'a'.repeat(1025)}\nmodel: x\n---\n`;
-  assert.equal(findings(t, 'frontmatter', { 'SKILL.md': long }).length, 4);
+  assert.equal(findings(t, 'frontmatter', { 'SKILL.md': long }).length, 5);
   assert.match(
     findings(t, 'frontmatter', { 'SKILL.md': '---\nname: project-kickoff\ndescription: Two parts: one\n---\n' })[0],
     /not valid YAML/,
   );
   assert.match(findings(t, 'frontmatter', { 'landing-page/SKILL.md': 'x' })[0], /only one SKILL\.md/);
+});
+
+test('the version stands in the skill and is the same in the plugin and the marketplace', (t) => {
+  const root = goodSkill(t);
+  const plugin = { name: 'project-kickoff', version: '1.3.0' };
+  const say = (one, other) => {
+    writeFiles(path.join(root, '../..'), {
+      '.claude-plugin/plugin.json': { ...plugin, ...one },
+      '.claude-plugin/marketplace.json': { name: 'me', plugins: [{ name: 'other', version: '9' }, { ...plugin, ...other }] },
+    });
+    return checkSkill(root).checks.find(({ name }) => name === 'frontmatter').items;
+  };
+  assert.deepEqual(say({}, {}), []);
+  assert.match(say({ version: '1.2.0' }, {}).join(), /version is 1\.3\.0, \.claude-plugin\/plugin\.json says 1\.2\.0$/);
+  assert.match(say({}, { version: '1.4.0' }).join(), /marketplace\.json says 1\.4\.0$/);
+  assert.deepEqual(say({ name: 'something-else', version: '7' }, {}), []);
+  assert.match(
+    findings(t, 'frontmatter', { 'SKILL.md': '---\nname: project-kickoff\ndescription: Two parts\n---\n' }).join(),
+    /metadata\.version is missing/,
+  );
 });
 
 test('finds a broken link and a heading that is not there', (t) => {

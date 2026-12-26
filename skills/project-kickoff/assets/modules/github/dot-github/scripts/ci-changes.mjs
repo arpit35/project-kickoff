@@ -8,6 +8,8 @@
 //
 // When in doubt it runs everything: on a change to CI itself, and when no green push is known.
 //
+// `base` is the commit that a check with `compares` is given: the one that the files were compared with.
+//
 // A changed file that no check reads turns the gate red (`unread`). Without that, a folder that nobody wrote a check for,
 // or one that was renamed, would be green for ever.
 import { spawnSync } from 'node:child_process'
@@ -20,8 +22,8 @@ import { ROOT, run, slashes, walk, writeSummary } from './shared.mjs'
 const HELP = `
 node .github/scripts/ci-changes.mjs
 
-Reads EVENT_NAME, PUBLISH_IMAGES ('true' when the owner turned publishing on) and, for a push, GITHUB_TOKEN from the
-environment, and the settings that ci-config.mjs explains. Writes the outputs of ci.yml's job 'changes' to
+Reads EVENT_NAME, PUBLISH_IMAGES ('true' when the owner turned publishing on) and, for a push, BEFORE (the commit the
+branch was at) and GITHUB_TOKEN from the environment, and the settings that ci-config.mjs explains. Writes the outputs of ci.yml's job 'changes' to
 $GITHUB_OUTPUT and a table to the job's summary; without GitHub it prints both, which shows what a push would run.
 `
 
@@ -114,13 +116,30 @@ export function changedFiles(event, green, runGit = git) {
   return out.split('\0').filter(Boolean)
 }
 
+/**
+ * The commit that a check compares with. Without a green one it is the one before this push, and at last the parent. It is
+ * `none` only when there is no earlier commit; a check that gets nothing at all has to stop and not to pass.
+ */
+export function baseOf(event, green, before, runGit = git) {
+  const known = event === 'pull_request' ? [] : [green, before].filter((sha) => sha && !/^0+$/.test(sha))
+  const inHistory = known.find((sha) => runGit(['merge-base', '--is-ancestor', sha, 'HEAD']) !== null)
+  const sha = runGit(['rev-parse', '--verify', '--quiet', `${inHistory ?? 'HEAD^1'}^{commit}`])
+  if (sha === null && runGit(['rev-parse', '--is-shallow-repository'])?.trim() !== 'false') {
+    throw new Error('no commit to compare with: is the history fetched (fetch-depth: 0)?')
+  }
+  return sha?.trim() ?? 'none'
+}
+
 export async function main(_argv, { env = process.env, root = ROOT, runGit = git, green = lastGreen, config = readConfig(root) } = {}) {
   const event = env.EVENT_NAME ?? ''
   const exists = (path) => existsSync(join(root, path))
-  const files = changedFiles(event, event === 'push' ? await green(env) : null, runGit)
+  const last = event === 'push' ? await green(env) : null
+  const files = changedFiles(event, last, runGit)
+  const base = baseOf(event, last, env.BEFORE, runGit)
   const { table, checks, quick, stack, apps, images } = plan(config, files, exists)
   const nobody = unread(config, files ?? walk(root, () => true).map((file) => slashes(relative(root, file))), exists)
   const outputs = {
+    base,
     checks: checks.length > 0,
     check_list: JSON.stringify(checks),
     stack,
@@ -136,7 +155,7 @@ export async function main(_argv, { env = process.env, root = ROOT, runGit = git
       node: config.versions.node,
       quick,
       security: { timeoutMinutes: config.timeoutMinutes, skip: [], blocks: ['ERROR'], ...config.security, rules: config.rules },
-      stack: { timeoutMinutes: config.timeoutMinutes, waitSeconds: 600, prepare: [], profiles: [], ...config.stack, apps },
+      stack: { timeoutMinutes: config.timeoutMinutes, waitSeconds: 600, prepare: [], profiles: [], after: [], ...config.stack, apps },
       images: {
         timeoutMinutes: config.images?.timeoutMinutes ?? config.timeoutMinutes,
         registry: config.images?.registry ?? '',
@@ -146,7 +165,7 @@ export async function main(_argv, { env = process.env, root = ROOT, runGit = git
   const lines = Object.entries(outputs).map(([name, value]) => `${name}=${value}`)
   if (env.GITHUB_OUTPUT) appendFileSync(env.GITHUB_OUTPUT, `${lines.join('\n')}\n`)
   else console.log(lines.join('\n'))
-  const why = files === null ? 'Not compared with an earlier run: everything that exists.' : `${files.length} changed files.`
+  const why = files === null ? 'Not compared with an earlier run: everything that exists.' : `${files.length} changed files since ${base.slice(0, 9)}.`
   const rows = [...table, ['Local stack', stack], ['Images', images.length > 0]]
   const cells = rows.map(([name, on, no]) => `| ${name} | ${on ? 'yes' : `no${no ? `: ${no}` : ''}`} |`)
   // All of them only here, where there is room.

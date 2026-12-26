@@ -1,15 +1,35 @@
 {
   "module": "observability",
-  "about": "The local dashboards. compose-rules in docker.json reads their Compose file; this file adds their ports.",
+  "about": "The alerts, the dashboards and the collector's masks. compose-rules in docker.json reads their Compose file.",
   "ports": [
     "ALLOY_GRPC_HOST_PORT", "ALLOY_HTTP_HOST_PORT", "ALLOY_BROWSER_HOST_PORT", "ALLOY_UI_HOST_PORT",
     "LOKI_HOST_PORT", "TEMPO_HOST_PORT", "PROMETHEUS_HOST_PORT", "GRAFANA_HOST_PORT"
   ],
   "notChecked": [
     {
-      "files": ["infra/observability/**", "!infra/observability/compose.yaml"],
-      "why": "read when the dashboards start: open the panel or raise the alert that changed, and put what you saw into the report"
+      "files": ["infra/observability/{loki,tempo}.yaml"],
+      "why": "read when the stores start: CI starts them (observability.ci.json), and so does whoever changes them"
     }
   ],
-  "steps": []
+  "steps": [
+    {
+      "id": "observability-files", "kind": "static", "onlyIf": ["infra/observability/check.mjs"],
+      "inputs": ["infra/observability/**", "!infra/observability/{loki,tempo}.yaml", "docs/runbooks/**"],
+      "command": ["node", "infra/observability/check.mjs"]
+    },
+    {
+      "id": "observability-masks", "kind": "static", "onlyIf": ["infra/observability/tests"],
+      "inputs": ["infra/observability/{alloy,tests}/**", "infra/observability/check.mjs"],
+      "command": ["node", "--test", "infra/observability/tests/*.test.mjs"]
+    },
+    {
+      "id": "observability-programs", "kind": "docker", "modes": ["own", "check", "full"], "program": "docker",
+      "ifMissing": "note", "onlyIf": ["infra/observability/check.mjs"],
+      "inputs": [
+        "infra/observability/alloy/**", "infra/observability/{prometheus.yml,compose.yaml}",
+        "infra/observability/grafana/**"
+      ],
+      "command": ["node", "infra/observability/check.mjs", "--images"]
+    }
+  ]
 }

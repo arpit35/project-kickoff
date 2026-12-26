@@ -1,0 +1,19 @@
+# What the coverage counts. The limit is `coverage` in research/delivery/delivery.config.json, in one place for all parts.
+[run]
+branch = True
+source =
+    apps
+    libs
+# Servers and commands that a test starts as programs count too.
+patch = subprocess
+
+[report]
+# Without this a file that no test imports is missing from the numbers instead of counting as 0%.
+include_namespace_packages = True
+show_missing = True
+skip_empty = True
+exclude_also =
+    if TYPE_CHECKING:
+    raise NotImplementedError
+    @overload
+    @abstractmethod

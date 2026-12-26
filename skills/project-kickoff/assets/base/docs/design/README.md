@@ -29,11 +29,12 @@ The landing page may have its own direction, but it shares the logo, the name an
 
 One folder with one name, `docs/design/<name>/`:
 
-| File | Holds |
-|---|---|
-| `README.md` | The idea, the audience, the element people remember, layout and density, motion, words, what was rejected and why |
-| `tokens.md` | Every token with its value, its role and its measured contrast. A test compares it with the app's stylesheet, so the two cannot drift apart |
-| `screens/` | The approved pictures |
+| File        | Holds                                                                                                                                                                                                                                                                                            |
+| ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `README.md` | The idea, the audience, the element people remember, layout and density, motion, words, what was rejected and why                                                                                                                                                                                |
+| `tokens.md` | Every token with its value, its role and its measured contrast. A test compares it with the app's stylesheet, so the two cannot drift apart. The web module brings its form, `docs/design/tokens-template.md`: move it into the folder and fill it in; the test reads its two tables             |
+| `screens/`  | The approved pictures                                                                                                                                                                                                                                                                            |
+| `surfaces/` | Optional, for a product with many screens: one picture for each surface and size of the real build, and where there is none, why, made before a gate. The owner looks at one page instead of clicking through the product. The slice that wants it writes the script; none comes with the set-up |
 
 What it should settle, so that no agent has to guess:
 

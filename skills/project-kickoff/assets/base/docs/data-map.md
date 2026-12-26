@@ -17,7 +17,7 @@ Decide these before the first personal data is stored, and write each one down h
 ## Inventory
 
 | Data | Store | Purpose | Legal basis | Kept for | Deleted by | Guard |
-|---|---|---|---|---|---|---|
+| ---- | ----- | ------- | ----------- | -------- | ---------- | ----- |
 
 - **Legal basis**: contract, consent, legal duty, or legitimate interest with the reason (GDPR Art. 6, or the law that applies).
 - **Deleted by**: the job, the cascade or the setting that removes it.
@@ -26,4 +26,4 @@ Decide these before the first personal data is stored, and write each one down h
 ## Processors
 
 | Company | Receives | Purpose | Region | Agreement |
-|---|---|---|---|---|
+| ------- | -------- | ------- | ------ | --------- |

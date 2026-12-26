@@ -24,9 +24,9 @@ Everything lands in `.github/`. Do not add a `README.md` there: GitHub would sho
 | `ci.config.json` | **The settings that fit any project**: runner, time limits, blocking severities, the owner's plan and GitHub's prices |
 | `workflows/ci.yml` | On each push and pull request: finds out what changed, runs the checks of those parts, and ends in one job, `ci-gate` |
 | `workflows/security.yml` | Called by `ci.yml`: secrets in the whole history, pins, permissions, the quick checks of each part, the delivery records, risky code, known holes in dependencies |
-| `workflows/compose-smoke.yml` | Called by `ci.yml`: starts the local stack from nothing and asks each app whether it is ready |
+| `workflows/compose-smoke.yml` | Called by `ci.yml`: starts the local stack from nothing, asks each app whether it is ready, and runs the commands under `stack.after` |
 | `workflows/images.yml` | Called by `ci.yml`: builds and scans the images. Publishes and signs them only once the owner has turned that on |
-| `workflows/e2e-matrix.yml` | By hand only: a milestone's scenarios on the systems and browsers of its `matrix` |
+| `workflows/e2e-matrix.yml` | By hand only: a milestone's scenarios on the systems and browsers of its `matrix`. Each job keeps its JUnit report under its system's name, for `matrix-report.mjs` |
 | `scripts/` | What the workflows run, each with a test: `ci-changes`, `ci-gate`, `e2e-cells`, `actions-pinned`, `images-pinned`, `workflow-permissions`, `scanner-exceptions`, `minutes`, `run-commands`. No dependencies; each explains itself with `--help` |
 | `scanners/` | The settings of the secret and dependency scanners, and the list of accepted risks (empty) |
 | `renovate.json`, `CODEOWNERS`, templates | Updates as pull requests; who must review the files that decide how all others are checked; forms for issues and pull requests |
@@ -50,7 +50,9 @@ Change the settings first; a workflow only for what no setting can say. `.github
 | Is one package in the root | `"folder": "."`, and `changes` that name its source folders and manifests |
 | Uses another package manager | `packageManager` and the commands. `npm`, `yarn` and `pnpm` have their cache built in |
 | Has files that need no check | Name them under `verify.notChecked` in `delivery.config.json`, as `{ "files": [patterns], "why": "the reason" }`. CI and `verify.mjs` read the same list |
-| Has scenarios without a browser (a command line tool, a service) | `scenarios` in the part's file, without `{browser}`. `e2e-matrix.yml` then has one job for each system of the milestone's matrix |
+| Has scenarios without a browser (a command line tool, a service) | `scenarios` in the part's file, without `{browser}`, and with the JUnit file its commands write as `report`. `e2e-matrix.yml` then has one job for each system of the milestone's matrix |
+| Has a check that compares with an earlier commit (an API's document, the size of a bundle) | `"compares": true` in that check, and `$BASE_COMMIT` in its command. Every other check has only the newest commit |
+| Compares pictures | Only in one pinned image, started by the check itself, as `Frontend: pictures` does: fonts differ between a runner, a Windows and a Mac. On all systems the rest of the tests runs |
 | Has no runners from GitHub | `runner`, and the repository variable `CI_RUNNER` for the jobs that start before the settings are read. The runner needs Docker, Node and `jq` |
 | Tests on more browsers or needs more shards | `browsers` and `shards` of the check. Each one is a job, and each job is rounded up to a whole minute |
 | Has other languages to scan | `scan` in the steps file of that part: `semgrepRules` from Semgrep's registry, and `files`, the language they are for. CI and `verify.mjs` both read it |
@@ -212,6 +214,7 @@ release. What was left out waits and is named; by the release every cell has run
 | gitleaks | Secrets, in every commit | Always |
 | Semgrep | Risky patterns in our own code | From the severity in `security.blocks` on |
 | Trivy | Known holes in dependencies and images, risky settings in container and infrastructure files | Serious ones that have a fix |
+| actionlint | Mistakes in the workflows: an output that nobody writes, a wrong expression, a fault in a shell line | Always |
 | The scripts here, and `compose-lint.mjs` of the docker module | Unpinned actions and images, permissions nobody uses, Compose files against the rules | Always |
 
 A slice answers for what it brought in. A hole that was published overnight in an old dependency is a note for the coordinator, who has it fixed before the milestone's pass, where everything blocks.
@@ -227,7 +230,8 @@ Everything is pinned: actions to a commit, images to a digest, packages in lockf
 gives a major its own pull request, and waits a few days after each release, because a release with malicious code is usually found within days.
 
 Installing the Renovate app gives a third party access to the repository, so it needs the owner's yes. Until then the file does nothing. Without it, look for updates by hand at each milestone. Afterwards check that the first pull request really arrives, and
-that GitHub's own security alerts are on: a guard that was never switched on looks the same as one that finds nothing.
+that GitHub's own security alerts are on: a guard that was never switched on looks the same as one that finds nothing. For the same reason try the scanners once, on a branch that is thrown away: an old package with a known hole, and a
+made-up key. Both have to turn `ci-gate` red.
 
 An update gets the checks of a slice before it is merged. Nothing merges by itself.
 
@@ -235,7 +239,7 @@ An update gets the checks of a slice before it is merged. Nothing merges by itse
 
 - **Publishing is off.** The images are built, tried and scanned on the runner and thrown away. The owner turns it on with the repository variable `PUBLISH_IMAGES` set to `true`. Tell them first: signing without a key of their own writes the
   repository's name and the image's digest into a public log, also for a private repository.
-- An image gets its tag only after it was pulled back, checked, scanned and signed. A deployment names the digest, never the tag.
+- An image gets its tag only after it was pulled back, checked, scanned and signed. A deployment names the digest, never the tag: `infra/docker/release.mjs` finds it, and refuses an image without our signature ([going-live.md](going-live.md)).
 - **A release** is a tag on a commit whose gate the owner signed: `git tag -a v1.0.0 -m "<one line>"`, then `gh release create v1.0.0 --notes-file <file>`. The notes are the release's part of `docs/whats-new.md`. Both are visible to others, so they are part of
   the question at the gate. Never move a tag that is out; make a new one.
 

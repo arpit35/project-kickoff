@@ -1,0 +1,108 @@
+// How the parts that the product stands on are: does each one answer, is the database or the cache nearly full, does
+// telemetry arrive. Alloy asks for it, because a service that is down cannot say so itself.
+//
+// The addresses are the names of the services in compose.yaml. Delete the block of a service that the project does not
+// have, together with its password in compose.yaml and its row in docs/runbooks/service-down.md: a part that never answered raises no alarm, but it stands
+// on the dashboard as missing. Nothing here leaves the network: production uses this file with its own names.
+
+// Whether they answer. `service` is a name from this list and never an id, because each one is a series that is stored.
+prometheus.exporter.blackbox "parts" {
+	config = "{ modules: { http: { prober: http, timeout: 5s, http: { preferred_ip_protocol: ip4 } }, tcp: { prober: tcp, timeout: 5s, tcp: { preferred_ip_protocol: ip4 } } } }"
+
+	target {
+		name    = "web"
+		address = "http://web:8080/healthz"
+		module  = "http"
+		labels  = {"service" = "web"}
+	}
+
+	target {
+		name    = "api"
+		address = "http://api:8000/readyz"
+		module  = "http"
+		labels  = {"service" = "api"}
+	}
+
+	target {
+		name    = "postgres"
+		address = "postgres:5432"
+		module  = "tcp"
+		labels  = {"service" = "postgres"}
+	}
+
+	target {
+		name    = "valkey"
+		address = "valkey:6379"
+		module  = "tcp"
+		labels  = {"service" = "valkey"}
+	}
+
+	target {
+		name    = "storage"
+		address = "http://storage:8333/healthz"
+		module  = "http"
+		labels  = {"service" = "storage"}
+	}
+
+	target {
+		name    = "keycloak"
+		address = "http://keycloak:9000/health/ready"
+		module  = "http"
+		labels  = {"service" = "keycloak"}
+	}
+}
+
+prometheus.scrape "parts" {
+	targets         = prometheus.exporter.blackbox.parts.targets
+	scrape_interval = "15s"
+	forward_to      = [prometheus.remote_write.metrics.receiver]
+}
+
+// The database, asked as the role `monitor`, which sees numbers and no rows. The text of a statement stays out: it can
+// hold what somebody typed. The number of a slow one (queryid) leads to it, inside the database.
+prometheus.exporter.postgres "database" {
+	data_source_names  = [sys.env("MONITOR_DATABASE_URL")]
+	enabled_collectors = ["database", "locks", "stat_database", "stat_statements"]
+
+	stat_statements {
+		include_query = false
+	}
+}
+
+// The cache. Its keys are not read, because they can hold ids.
+prometheus.exporter.redis "cache" {
+	redis_addr     = "valkey:6379"
+	redis_password = sys.env("VALKEY_PASSWORD")
+}
+
+// The collector itself. When these stop, everything else is silent too: the alert TelemetrySilent.
+prometheus.exporter.self "alloy" { }
+
+prometheus.scrape "stores" {
+	targets = array.concat(
+		prometheus.exporter.postgres.database.targets,
+		prometheus.exporter.redis.cache.targets,
+		prometheus.exporter.self.alloy.targets,
+	)
+	scrape_interval = "15s"
+	forward_to      = [prometheus.remote_write.metrics.receiver]
+}
+
+// Sign-in: how many tried and how many failed, without a name. Of its other measurements none is kept, because it counts
+// each of its many addresses in dozens of steps.
+prometheus.scrape "sign_in" {
+	targets         = [{"__address__" = "keycloak:9000", "job" = "keycloak"}]
+	metrics_path    = "/metrics"
+	scrape_interval = "15s"
+	forward_to      = [prometheus.relabel.sign_in.receiver]
+}
+
+prometheus.relabel "sign_in" {
+	rule {
+		source_labels = ["__name__"]
+		regex         = "up|keycloak_user_events_total"
+		action        = "keep"
+	}
+
+	forward_to = [prometheus.remote_write.metrics.receiver]
+}

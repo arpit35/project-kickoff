@@ -104,6 +104,13 @@
       "prBodyNotes": ["The data has to be moved to a new major. Do it first with a copy, and write down the steps in a runbook."]
     },
     {
+      "description": "A minor of Tempo can change its settings, and a store that does not start would hold up all other images.",
+      "matchPackageNames": ["grafana/tempo"],
+      "matchUpdateTypes": ["minor"],
+      "groupName": "tempo minor",
+      "prBodyNotes": ["Compare infra/observability/tempo.yaml with the release notes, and start the stack with it before the merge."]
+    },
+    {
       "description": "Keycloak supports only its newest minor, and a minor can change the realm's format.",
       "matchPackageNames": ["quay.io/keycloak/keycloak"],
       "matchUpdateTypes": ["minor"],

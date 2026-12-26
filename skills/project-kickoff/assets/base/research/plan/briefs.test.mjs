@@ -91,6 +91,19 @@ test('the validator works from the write set the implementer was given', (t) => 
   assert.ok(!brief.includes('main flows'))
 })
 
+test('the validator is told what lies outside the write set, and what of it the report does not name', (t) => {
+  const root = projectWith(t)
+  commitAll(root)
+  implementer(root, 'S-002', '--no-touch', 'src/other.ts')
+  const line = () => /^Changed outside it.*$/m.exec(validator(root, 'S-002', '--stdout').stdout)?.[0]
+  writeDocs(root, { 'src/s-002/a.ts': 'mine\n', 'research/PROGRESS.md': 'the coordinator writes here\n', 'research/delivery/reports/S-002-implementation.md': 'Status: implemented\n' })
+  assert.equal(line(), 'Changed outside it: none.')
+  writeDocs(root, { 'src/other.ts': 'x\n', 'package.json': '{}\n' })
+  assert.match(line(), /^Changed outside it: `package\.json`, `src\/other\.ts`\. Not named in the report: all of these\./)
+  writeDocs(root, { 'research/delivery/reports/S-002-implementation.md': 'Status: implemented\n\n`package.json`: a new script.\n' })
+  assert.match(line(), /Not named in the report: `src\/other\.ts`\./)
+})
+
 test('without --base the validator starts where the implementer did', (t) => {
   const root = projectWith(t)
   const base = commitAll(root)

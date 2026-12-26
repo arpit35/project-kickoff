@@ -1,0 +1,35 @@
+# Looks at the WEB_* values before nginx gets them. They are written into a policy, a header and a JSON file, where a
+# quote, a semicolon or a missing https:// breaks every page or opens the policy, and nothing says so. A container that
+# does not start says it in one line, and the version that ran before stays in service.
+#
+# nginx's image reads this file into its own start script, before it fills the templates. So nothing here changes an
+# option of the shell, and every name starts with web_check. A message names the variable and never shows its value.
+
+web_check_fail() {
+    echo "check-settings: $1 $2" >&2
+    exit 1
+}
+
+# web_check <name> <value> <pattern> <what it has to be>
+web_check() {
+    # grep looks at one line at a time, so a second line would go in unseen.
+    case "$2" in
+        *'
+'*) web_check_fail "$1" 'has a line break' ;;
+    esac
+    printf '%s\n' "$2" | grep -Eq "^($3)\$" || web_check_fail "$1" "has to be $4"
+}
+
+web_check_host='([A-Za-z0-9-]+\.)*[A-Za-z0-9-]+'
+web_check_rest='(:[0-9]{1,5})?(/[A-Za-z0-9._~%:@+=/-]*)?'
+web_check_url="(https://$web_check_host|http://(localhost|127\.0\.0\.1))$web_check_rest"
+web_check_source="'self'|$web_check_url|https://\*\.$web_check_host$web_check_rest|wss://(\*\.)?$web_check_host$web_check_rest"
+web_check_says='an https:// address (http:// only for localhost)'
+
+web_check WEB_ENVIRONMENT "$WEB_ENVIRONMENT" '[a-z][a-z0-9-]*' 'a short name like production'
+web_check WEB_API_URL "$WEB_API_URL" "/([A-Za-z0-9._~%-][A-Za-z0-9._~%/-]*)?|$web_check_url" "a path like /api, or $web_check_says"
+web_check WEB_SIGN_IN_URL "$WEB_SIGN_IN_URL" "|$web_check_url" "empty or $web_check_says"
+web_check WEB_SIGN_IN_CLIENT_ID "$WEB_SIGN_IN_CLIENT_ID" '[A-Za-z0-9._-]+' 'the id of the client in the sign-in service'
+web_check WEB_TELEMETRY_URL "$WEB_TELEMETRY_URL" "|$web_check_url" "empty or $web_check_says"
+web_check WEB_CSP_CONNECT_SRC "$WEB_CSP_CONNECT_SRC" " *($web_check_source)( +($web_check_source))* *" "'self' and https:// or wss:// addresses with blanks between them"
+web_check WEB_HSTS "$WEB_HSTS" '|max-age=[0-9]+(; ?includeSubDomains)?(; ?preload)?' 'empty or like max-age=31536000; includeSubDomains'

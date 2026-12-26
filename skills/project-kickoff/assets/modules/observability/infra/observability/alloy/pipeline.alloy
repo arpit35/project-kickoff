@@ -31,75 +31,134 @@ otelcol.processor.memory_limiter "all" {
 	}
 }
 
-// Three rules, repeated for each kind of telemetry because the language has no variables:
-//   1. A field whose name ends in password, token, secret, cookie, key, email and so on is deleted.
-//   2. Secrets inside a text are masked: in an address, after "Bearer", a signed token, an email address.
-//   3. What identifies a person or quotes them is deleted: the client's address, the raw path and query of a request
-//      (http.route stays), and the messages of exceptions, which often quote input. The type and the frames stay.
+// What is cleaned, written once and used for every kind of telemetry below:
+//   names   fields that go because of what they are called: secrets; what identifies a person (their address, their name);
+//           the query of an address
+//   texts   secrets inside a text: they are masked, and the text around them stays
+// ../tests/cases.mjs is the list of what has to go and of what has to stay. Change a line here together with a case there:
+// tests/redaction.test.mjs runs them through the lines of this file. A list or a group of values inside one field is not
+// looked into, so the code sends plain values.
+declare "clean" {
+	// The beginning of the masks' statement: what they are used on.
+	argument "on" { }
+
+	export "names" {
+		value = [
+			`delete_matching_keys(attributes, "(?i)(pass(word|wd|phrase|code)|pwd|token|secret|authorization|cookies?|credentials?|(api|access|private|secret|signing|encryption)[._-]?key([._-]?id)?|e[_-]?mail([._-]?address)?)$")`,
+			`delete_matching_keys(attributes, "^(client|network[.]peer|net[.]peer|net[.]sock[.]peer)[.](address|addr|ip|port)$|^(http[.]client_ip|enduser[.]id|user[.](name|full_name)|url[.]query)$")`,
+			`replace_pattern(attributes["url.full"], "[?#].*$", "")`,
+			`replace_pattern(attributes["http.url"], "[?#].*$", "")`,
+		]
+	}
+
+	export "texts" {
+		value = [
+			// A header with the rest of its line: Authorization, Cookie, Set-Cookie.
+			argument.on.value + `, "(?i)((authorization|cookie)[^A-Za-z0-9 ]{0,4} *[:=] *[\"'\\\\([]{0,4})[^\"\\\\, [:cntrl:]]([^\"[:cntrl:]]*[^\"\\\\[:cntrl:]])?", "${1}[REDACTED]")`,
+			// The user and password in an address.
+			argument.on.value + `, "(?i)([a-z][a-z0-9+.-]*://)[^/ \"'<>]+@", "${1}[REDACTED]@")`,
+			// After "Bearer" or "Basic". An ordinary word there stays: "basic authentication failed".
+			argument.on.value + `, "(bearer|Bearer|BEARER|basic|Basic|BASIC) +([a-z._~-]*[A-Z0-9+/=][A-Za-z0-9._~+/=-]{5,}|[a-z._~-]{24,})", "${1} [REDACTED]")`,
+			// password=…, "token": …, SECRET_KEY: …
+			argument.on.value + `, "(?i)((pass(word|wd|phrase|code)([ _-]?hash)?|pwd|token|secret|credentials?|(api|access|private|secret|signing|encryption)[ _-]?key([ _-]?id)?)[^A-Za-z0-9 ]{0,4} *[:=] *[\"'\\\\([]{0,4})([^[:space:],;&\"'<>{}\\\\]|[,;\\\\][^[:space:]\"'\\\\])+", "${1}[REDACTED]")`,
+			// The same in quotation marks, where a value can have blanks.
+			argument.on.value + `, "(?i)((pass(word|wd|phrase|code)([ _-]?hash)?|pwd|token|secret|credentials?|(api|access|private|secret|signing|encryption)[ _-]?key([ _-]?id)?)[^A-Za-z0-9 ]{0,4} *[:=] *[\\\\([]{0,4}[\"'])([^\"']|[\"'][A-Za-z0-9])*[^\"'\\\\]", "${1}[REDACTED]")`,
+			// In the query of an address, also of one that is written into another address or into JSON: Go and others write
+			// the & there as \u0026, and so does this collector with a line that was sent as a group of fields.
+			argument.on.value + `, "(?i)(([?&;]|%3f|%26|\\\\u0026)([a-z0-9_-]*(token|secret|password|signature|credential|key)|sig|code)(=|%3d))[^&# \"'<>\\\\]+", "${1}[REDACTED]")`,
+			// A signed token, an email address.
+			argument.on.value + `, "eyJ[A-Za-z0-9_-]{2,}[.][A-Za-z0-9_-]{2,}([.][A-Za-z0-9_-]*)*|[A-Za-z0-9._%+-]+(@|%40)[A-Za-z0-9-]+([.][A-Za-z0-9-]+)*[.][A-Za-z]{2,}", "[REDACTED]")`,
+			// Keys that one knows by their beginning. Add those of the services you use here, and in browser.alloy.
+			argument.on.value + `, "-----BEGIN [A-Z ]*PRIVATE KEY-----[^-\"]*|\\b((gh[pousr]|github_pat|whsec|[sr]k_(live|test))_|xox[abeoprs]-|glpat-|sk-)[A-Za-z0-9_-]{16,}|\\b(AKIA|ASIA)[A-Z0-9]{16}\\b", "[REDACTED]")`,
+		]
+	}
+}
+
+clean "attributes" {
+	on = `replace_all_patterns(attributes, "value"`
+}
+
+clean "name" {
+	on = `replace_pattern(name`
+}
+
+clean "body" {
+	on = `replace_pattern(body`
+}
+
 otelcol.processor.transform "clean" {
 	// A record that a statement cannot be applied to goes on instead of being lost.
 	error_mode = "ignore"
 
 	trace_statements {
 		context    = "resource"
-		statements = [
-			`set(attributes["deployment.environment.name"], "` + coalesce(sys.env("DEPLOYMENT_ENVIRONMENT"), "local") + `") where attributes["deployment.environment.name"] == nil`,
-		]
+		statements = array.concat(
+			[`set(attributes["deployment.environment.name"], "` + coalesce(sys.env("DEPLOYMENT_ENVIRONMENT"), "local") + `") where attributes["deployment.environment.name"] == nil`],
+			clean.attributes.names,
+			clean.attributes.texts,
+		)
 	}
 
 	trace_statements {
 		context    = "span"
-		statements = [
-			`delete_matching_keys(attributes, "(?i)^(.*[._-])?(password|passwd|token|secret|authorization|cookie|api[_-]?key|private[_-]?key|credentials?|email)$")`,
-			`delete_matching_keys(attributes, "^(client|network[.]peer)[.](address|port)$")`,
-			`delete_matching_keys(attributes, "^(url[.](path|query|full)|http[.](url|target))$") where kind == SPAN_KIND_SERVER`,
-			`set(status.message, "")`,
-			`replace_all_patterns(attributes, "value", "(?i)([a-z][a-z0-9+.-]*://)[^/ :@]*:[^/ @]+@", "${1}[REDACTED]@")`,
-			`replace_all_patterns(attributes, "value", "(?i)([?&;]([a-z0-9_-]*(token|secret|password|signature|credential|key)|sig|code)=)[^&# <>]+", "${1}[REDACTED]")`,
-			`replace_all_patterns(attributes, "value", "(?i)(bearer|basic) +[A-Za-z0-9._~+/=-]{6,}", "${1} [REDACTED]")`,
-			`replace_all_patterns(attributes, "value", "eyJ[A-Za-z0-9_-]{2,}[.][A-Za-z0-9_-]{2,}([.][A-Za-z0-9_-]*)?|[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+([.][A-Za-z0-9-]+)*[.][A-Za-z]{2,}", "[REDACTED]")`,
-		]
+		statements = array.concat(
+			[
+				// The raw address of a request can hold anything. http.route, its template, stays.
+				`delete_matching_keys(attributes, "^(url[.](path|full)|http[.](url|target))$") where kind == SPAN_KIND_SERVER`,
+				`set(status.message, "")`,
+			],
+			clean.attributes.names,
+			clean.attributes.texts,
+			clean.name.texts,
+		)
 	}
 
 	trace_statements {
 		context    = "spanevent"
-		statements = [
-			`delete_key(attributes, "exception.message")`,
-			// A stack trace repeats the message in the lines that begin in the first column. Its frames are indented.
-			`replace_pattern(attributes["exception.stacktrace"], "(?m)^[^[:space:]].*$", "")`,
-			`delete_matching_keys(attributes, "(?i)^(.*[._-])?(password|passwd|token|secret|authorization|cookie|api[_-]?key|private[_-]?key|credentials?|email)$")`,
-			`replace_all_patterns(attributes, "value", "eyJ[A-Za-z0-9_-]{2,}[.][A-Za-z0-9_-]{2,}([.][A-Za-z0-9_-]*)?|[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+([.][A-Za-z0-9-]+)*[.][A-Za-z]{2,}", "[REDACTED]")`,
-		]
+		statements = array.concat(
+			[
+				// The message of an exception often quotes input. Its type and the frames of its stack stay: the message is
+				// repeated there in the lines that begin in the first column, and the frames are indented.
+				`delete_key(attributes, "exception.message")`,
+				`replace_pattern(attributes["exception.stacktrace"], "(?m)^[^[:space:]].*$", "")`,
+			],
+			clean.attributes.names,
+			clean.attributes.texts,
+		)
 	}
 
 	log_statements {
 		context    = "resource"
-		statements = [
-			`set(attributes["deployment.environment.name"], "` + coalesce(sys.env("DEPLOYMENT_ENVIRONMENT"), "local") + `") where attributes["deployment.environment.name"] == nil`,
-		]
+		statements = array.concat(
+			[`set(attributes["deployment.environment.name"], "` + coalesce(sys.env("DEPLOYMENT_ENVIRONMENT"), "local") + `") where attributes["deployment.environment.name"] == nil`],
+			clean.attributes.names,
+			clean.attributes.texts,
+		)
 	}
 
 	log_statements {
 		context    = "log"
-		statements = [
-			`delete_matching_keys(attributes, "(?i)^(.*[._-])?(password|passwd|token|secret|authorization|cookie|api[_-]?key|private[_-]?key|credentials?|email)$")`,
-			`delete_matching_keys(attributes, "^(client|network[.]peer)[.](address|port)$")`,
-			`delete_key(attributes, "exception.message")`,
-			`replace_pattern(attributes["exception.stacktrace"], "(?m)^[^[:space:]].*$", "")`,
-			`replace_all_patterns(attributes, "value", "(?i)([?&;]([a-z0-9_-]*(token|secret|password|signature|credential|key)|sig|code)=)[^&# <>]+", "${1}[REDACTED]")`,
-			`replace_all_patterns(attributes, "value", "eyJ[A-Za-z0-9_-]{2,}[.][A-Za-z0-9_-]{2,}([.][A-Za-z0-9_-]*)?|[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+([.][A-Za-z0-9-]+)*[.][A-Za-z]{2,}", "[REDACTED]")`,
-			`replace_pattern(body, "(?i)([a-z][a-z0-9+.-]*://)[^/ :@]*:[^/ @]+@", "${1}[REDACTED]@") where IsString(body)`,
-			`replace_pattern(body, "(?i)([?&;]([a-z0-9_-]*(token|secret|password|signature|credential|key)|sig|code)=)[^&# <>]+", "${1}[REDACTED]") where IsString(body)`,
-			`replace_pattern(body, "(?i)(bearer|basic) +[A-Za-z0-9._~+/=-]{6,}", "${1} [REDACTED]") where IsString(body)`,
-			`replace_pattern(body, "eyJ[A-Za-z0-9_-]{2,}[.][A-Za-z0-9_-]{2,}([.][A-Za-z0-9_-]*)?|[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+([.][A-Za-z0-9-]+)*[.][A-Za-z]{2,}", "[REDACTED]") where IsString(body)`,
-		]
+		statements = array.concat(
+			[
+				`delete_key(attributes, "exception.message")`,
+				`replace_pattern(attributes["exception.stacktrace"], "(?m)^[^[:space:]].*$", "")`,
+				// A line that was sent as a group of fields becomes its JSON text, or the masks would not see it.
+				`set(body, String(body)) where not IsString(body)`,
+			],
+			clean.attributes.names,
+			clean.attributes.texts,
+			clean.body.texts,
+		)
 	}
 
+	// The store keeps these too, in one series for each service (target_info).
 	metric_statements {
 		context    = "resource"
-		statements = [
-			`set(attributes["deployment.environment.name"], "` + coalesce(sys.env("DEPLOYMENT_ENVIRONMENT"), "local") + `") where attributes["deployment.environment.name"] == nil`,
-		]
+		statements = array.concat(
+			[`set(attributes["deployment.environment.name"], "` + coalesce(sys.env("DEPLOYMENT_ENVIRONMENT"), "local") + `") where attributes["deployment.environment.name"] == nil`],
+			clean.attributes.names,
+			clean.attributes.texts,
+		)
 	}
 
 	// The labels a metric may have. Every value of a label is a series that is stored and paid for, so a label holds

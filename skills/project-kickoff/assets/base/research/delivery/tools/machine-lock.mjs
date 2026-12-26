@@ -2,7 +2,8 @@
 // One heavy command at a time on this computer, across every agent and worktree of this repository.
 import { onSignal, runAsProgram } from './lib/cli.mjs'
 import { loadConfig } from './lib/config.mjs'
-import { laneEnv, laneOf } from './lib/lanes.mjs'
+import { leftContainers } from './lib/containers.mjs'
+import { laneEnv, laneOf, openLanes } from './lib/lanes.mjs'
 import { describeOwner, lockEnv, lockOwner, takeLock, waitingRuns } from './lib/lock.mjs'
 import { findLeftovers, noteRun } from './lib/processes.mjs'
 import { ROOT, UsageError, trueCase } from './lib/repo.mjs'
@@ -12,7 +13,8 @@ export const HELP = `usage: node research/delivery/tools/machine-lock.mjs <comma
 
   run -- <program> <arguments…>   wait for the lock, run the program, give the lock back; its exit code is passed on
   status                          who holds the lock and who waits, as JSON
-  leftovers                       test runs whose owner is gone; exit 1 when there are any. It ends nothing itself
+  leftovers                       test runs whose owner is gone, and containers that a closed lane left or that keep
+                                  restarting, each with the command that ends it; exit 1 when there are any
 
 verify.mjs, prove.mjs take the lock by themselves. Use "run" for every other heavy command: a browser suite, coverage,
 a Docker build, a load test. In a worktree the program gets the lane's ports and Compose project name.`
@@ -31,14 +33,17 @@ function status() {
 }
 
 function leftovers() {
-  const found = findLeftovers({ patterns: loadConfig().verify.leftovers })
-  for (const l of found.leftovers) console.log(JSON.stringify(l))
+  const { project, verify } = loadConfig()
+  const found = findLeftovers({ patterns: verify.leftovers })
+  const containers = leftContainers(project.slug, openLanes())
+  for (const l of [...found.leftovers, ...containers.left, ...containers.up]) console.log(JSON.stringify(l))
   for (const o of found.others ?? []) console.log(JSON.stringify({ notOurs: true, ...o }))
   console.log(JSON.stringify({
-    leftovers: found.leftovers.length,
+    leftovers: found.leftovers.length + containers.left.length,
+    ...(containers.note ? { containers: containers.note } : {}),
     ...(found.others === null ? { note: 'this system did not list its processes' } : { notOurs: found.others.length }),
   }))
-  return found.leftovers.length ? 1 : 0
+  return found.leftovers.length + containers.left.length ? 1 : 0
 }
 
 async function run(argv) {

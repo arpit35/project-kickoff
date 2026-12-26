@@ -50,13 +50,15 @@ export function variablesOf(texts) {
 }
 
 /** The names an example file documents, whether they are set or commented out (`# NAME=value`). */
-export const documentedIn = (text) => new Set([...text.matchAll(/^[ \t]*(?:#[ \t]*)?([A-Z][A-Z0-9_]*)=/gm)].map((m) => m[1]))
+export const documentedIn = (text) =>
+  new Set([...text.matchAll(/^[ \t]*(?:#[ \t]*)?([A-Z][A-Z0-9_]*)=/gm)].map((m) => m[1]))
 
 /** A password inside a URL, `scheme://user:password@host`. */
 const passwordIn = (value) => /^[a-z][a-z0-9+.-]*:\/\/[^:/@\s]*:([^@/\s]+)@/i.exec(value)?.[1]
 
 /** A password behind an option, `--db-password=x` or `--requirepass x`; a variable or a path is none. */
-const passwordOption = (text) => /(?:^|\s)--?[\w-]*(?:pass|password|passwd|secret|token|api-?key)(?:=|\s+)(?!["']?[$/-])(\S+)/i.exec(text)?.[1]
+const passwordOption = (text) =>
+  /(?:^|\s)--?[\w-]*(?:pass|password|passwd|secret|token|api-?key)(?:=|\s+)(?!["']?[$/-])(\S+)/i.exec(text)?.[1]
 
 function secretIn(name, value) {
   if (value === null || value === undefined || value === '') return false
@@ -71,18 +73,28 @@ export function unpinnedIn(text) {
   const args = new Map()
   const stages = new Set(['scratch'])
   const look = (ref) => {
-    const image = ref.replace(/\$\{?(\w+)(?::?-([^}]*))?\}?/g, (whole, name, fallback) => args.get(name) ?? fallback ?? whole)
+    const image = ref.replace(
+      /\$\{?(\w+)(?::?-([^}]*))?\}?/g,
+      (whole, name, fallback) => args.get(name) ?? fallback ?? whole,
+    )
     if (!stages.has(image.toLowerCase()) && !/^\d+$/.test(image) && !DIGEST.test(image)) found.push(image)
   }
   const syntax = /^#\s*syntax\s*=\s*(\S+)/i.exec(text)
   if (syntax) look(syntax[1])
-  const lines = text.replace(/^\s*#.*$/gm, '').replace(/\\[ \t]*\r?\n(\s*\n)*/g, ' ').split(/\r?\n/)
+  const lines = text
+    .replace(/^\s*#.*$/gm, '')
+    .replace(/\\[ \t]*\r?\n(\s*\n)*/g, ' ')
+    .split(/\r?\n/)
   for (const line of lines) {
     const [, word = '', rest = ''] = /^\s*(\w+)\s+(.*)$/.exec(line) ?? []
     const instruction = word.toUpperCase()
-    if (instruction === 'ARG') for (const [, name, value] of rest.matchAll(/(\w+)=(\S+)/g)) args.set(name, value.replace(/^["']|["']$/g, ''))
+    if (instruction === 'ARG')
+      for (const [, name, value] of rest.matchAll(/(\w+)=(\S+)/g)) args.set(name, value.replace(/^["']|["']$/g, ''))
     else if (instruction === 'FROM') {
-      const [image, , stage] = rest.trim().split(/\s+/).filter((part) => !part.startsWith('--'))
+      const [image, , stage] = rest
+        .trim()
+        .split(/\s+/)
+        .filter((part) => !part.startsWith('--'))
       look(image)
       if (stage) stages.add(stage.toLowerCase())
     } else for (const [, source] of line.matchAll(/--(?:from=|mount=\S*?\bfrom=)([^\s,]+)/g)) look(source)
@@ -105,7 +117,11 @@ export function lintModel(model, { variables, documented, readDockerfile } = {})
       add('env', name, `is read by a Compose file but is not in .env.example`)
     }
     if (secretIn(name, fallback)) {
-      add('secrets', name, `has a default in a Compose file; write \${${name}:?…} and ${PLACEHOLDER} in the example file`)
+      add(
+        'secrets',
+        name,
+        `has a default in a Compose file; write \${${name}:?…} and ${PLACEHOLDER} in the example file`,
+      )
     }
     if (!name.endsWith('_HOST_PORT') || !fallback) continue
     if (movable.has(fallback)) add('ports', name, `has the default ${fallback}, which another variable has too`)
@@ -114,7 +130,8 @@ export function lintModel(model, { variables, documented, readDockerfile } = {})
 
   for (const [name, service] of Object.entries(model.services ?? {})) {
     if (service.container_name) add('names', name, 'has a container_name, so it can run only once on a machine')
-    if (service.network_mode === 'host') add('ports', name, 'uses the network of the machine itself, so each of its ports is open')
+    if (service.network_mode === 'host')
+      add('ports', name, 'uses the network of the machine itself, so each of its ports is open')
     for (const port of service.ports ?? []) {
       const where = `${port.published || 'a random port'} to ${port.target}`
       if (port.host_ip !== '127.0.0.1') add('ports', name, `${where} is open on ${port.host_ip || 'every interface'}`)
@@ -125,7 +142,8 @@ export function lintModel(model, { variables, documented, readDockerfile } = {})
     if (service.build) {
       const { context, dockerfile = 'Dockerfile', dockerfile_inline: inline } = service.build
       const text = inline ?? readDockerfile?.(isAbsolute(dockerfile) ? dockerfile : join(context, dockerfile))
-      for (const image of text ? unpinnedIn(text) : []) add('images', name, `is built from ${image}, which has no digest`)
+      for (const image of text ? unpinnedIn(text) : [])
+        add('images', name, `is built from ${image}, which has no digest`)
     } else if (!DIGEST.test(service.image ?? '')) add('images', name, `${service.image ?? 'no image'} has no digest`)
 
     const limit = service.mem_limit ?? service.deploy?.resources?.limits?.memory
@@ -142,8 +160,12 @@ export function lintModel(model, { variables, documented, readDockerfile } = {})
     }
     for (const key of ['command', 'entrypoint']) {
       const words = [service[key] ?? []].flat()
-      const secret = [...words.flatMap((word) => word.split(/\s+/)).map(passwordIn), passwordOption(words.join(' '))].find(Boolean)
-      if (secret && !secret.includes(PLACEHOLDER)) add('secrets', name, `its ${key} holds a password; hand it over as a variable from .env`)
+      const secret = [
+        ...words.flatMap((word) => word.split(/\s+/)).map(passwordIn),
+        passwordOption(words.join(' ')),
+      ].find(Boolean)
+      if (secret && !secret.includes(PLACEHOLDER))
+        add('secrets', name, `its ${key} holds a password; hand it over as a variable from .env`)
     }
   }
   for (const kind of ['volumes', 'networks']) {
@@ -160,22 +182,37 @@ export function lintModel(model, { variables, documented, readDockerfile } = {})
 function resolve(root) {
   const env = { COMPOSE_DISABLE_ENV_FILE: '1' }
   // What the docker program itself needs to run on each system.
-  const needed = /^(PATH|HOME|USERPROFILE|APPDATA|LOCALAPPDATA|SYSTEMROOT|TEMP|TMP|PROGRAMDATA|PROGRAMFILES|DOCKER_.*)$/i
+  const needed =
+    /^(PATH|HOME|USERPROFILE|APPDATA|LOCALAPPDATA|SYSTEMROOT|TEMP|TMP|PROGRAMDATA|PROGRAMFILES|DOCKER_.*)$/i
   for (const [key, value] of Object.entries(process.env)) if (needed.test(key)) env[key] = value
   const files = examplesOf(root).flatMap((file) => ['--env-file', file])
   const args = ['compose', ...files, '--profile', '*', 'config', '--format', 'json']
-  const { status, stdout, stderr, error } = spawnSync('docker', args, { cwd: root, env, encoding: 'utf8', windowsHide: true, maxBuffer: 64 * 1024 * 1024 })
+  const { status, stdout, stderr, error } = spawnSync('docker', args, {
+    cwd: root,
+    env,
+    encoding: 'utf8',
+    windowsHide: true,
+    maxBuffer: 64 * 1024 * 1024,
+  })
   if (error?.code === 'ENOENT') throw new UsageError('docker is not installed; use --model <file>')
-  if (error || status !== 0) throw new UsageError(`docker compose config failed: ${String(error?.message ?? stderr).trim()}`)
+  if (error || status !== 0)
+    throw new UsageError(`docker compose config failed: ${String(error?.message ?? stderr).trim()}`)
   return stdout
 }
 
 /** The Compose files of the repository, new ones too, but not what git ignores. */
 function composeFiles(root) {
   const args = ['ls-files', '-z', '--cached', '--others', '--exclude-standard']
-  const { status, stdout } = spawnSync('git', args, { cwd: root, encoding: 'utf8', windowsHide: true, maxBuffer: 64 * 1024 * 1024 })
+  const { status, stdout } = spawnSync('git', args, {
+    cwd: root,
+    encoding: 'utf8',
+    windowsHide: true,
+    maxBuffer: 64 * 1024 * 1024,
+  })
   if (status !== 0) throw new UsageError('git cannot list the files: is this a repository?')
-  return [...new Set(stdout.split('\0'))].filter((path) => COMPOSE_FILE.test(basename(path)) && existsSync(join(root, path)))
+  return [...new Set(stdout.split('\0'))].filter(
+    (path) => COMPOSE_FILE.test(basename(path)) && existsSync(join(root, path)),
+  )
 }
 
 function check(argv, root) {

@@ -59,6 +59,7 @@ const DEFAULTS = {
   areas: [],
   imports: {},
   leftovers: [],
+  versions: [],
   steps: [],
   prove: [],
 }
@@ -74,7 +75,7 @@ const REMADE = [
   ...['test-results', 'playwright-report', 'blob-report', '.DS_Store'],
 ]
 /** The lists of a file in steps/, each added to the one of the same name under "verify". */
-const PART_LISTS = ['steps', 'sharedCode', 'mainFlows', 'notChecked', 'notScanned', 'areas', 'leftovers', 'prove']
+const PART_LISTS = ['steps', 'sharedCode', 'mainFlows', 'notChecked', 'notScanned', 'areas', 'leftovers', 'versions', 'prove']
 const PART_KEYS = new Set([...PART_LISTS, 'module', 'about', 'imports', 'ports', 'scan'])
 
 const isObject = (x) => typeof x === 'object' && x !== null && !Array.isArray(x)
@@ -190,6 +191,9 @@ export function configProblems(config, parts = []) {
     const list = (key) => (Array.isArray(data[key]) ? data[key].entries() : [])
     for (const [i, a] of list('areas'))
       if (typeof a?.code !== 'string' || !isStrings(a?.tests)) say(`${name}areas[${i}] needs code (a pattern) and tests (patterns)`)
+    for (const [i, v] of list('versions'))
+      if (!isStrings([v?.program, v?.pinnedIn]) || (v.field !== undefined && !isStrings([v.field])) || (v.args !== undefined && !isStrings(v.args)))
+        say(`${name}versions[${i}] needs program and pinnedIn, the file that pins it; field and args only when it needs them`)
     for (const [key, what] of [['notChecked', 'step reads them'], ['notScanned', 'scan has rules for them']])
       for (const [i, n] of list(key))
         if (!isStrings(n?.files) || typeof n?.why !== 'string' || !n.why.trim()) say(`${name}${key}[${i}] needs files (patterns) and why, the reason that no ${what}`)
@@ -230,7 +234,9 @@ export function withDefaults(config, parts = []) {
   const joined = (key) => [...new Set([config, ...parts.map((p) => p.data)].flatMap((d) => d.scan?.[key] ?? []))]
   const scan = { semgrepRules: joined('semgrepRules'), files: joined('files') }
   const steps = all.flatMap(({ file, data }) => stepsOf(data).map((s) => ({ ...s, file })))
+  const versions = all.flatMap(({ file, data }) => (data.versions ?? []).map((v) => ({ ...v, file })))
   for (const key of PART_LISTS) verify[key] = all.flatMap(({ data }) => data[key] ?? [])
+  verify.versions = versions
   verify.imports = all.map(({ data }) => data.imports).filter((i) => i?.code) // two parts may give "@/" two meanings
   verify.steps = steps.map((step, i) => {
     const kind = KINDS[step.kind]

@@ -13,6 +13,7 @@ Either way the key of the part that is not there goes out of `plan.folders` and 
 
 - `docs/adr/`: `0001-repository-layout.md`, a new `0002-stack.md` from the template, the index
 - the nested `CLAUDE.md` of each part: the modules' ones, renamed when the folder has another name, and one you write for a part that no module covers. For a landing page beside a product never anything in `site/`: [`site.md`](site.md) is the brief of another agent
+- the settings files of the checks, which a module brings into its part (lint, types, tests, coverage) with `tests/guards/`
 - `research/delivery/delivery.config.json`, and in `research/delivery/steps/` the files of your parts (not those of `site`, `docker`, `observability` and `github`)
 - the version pins that the tools, CI and containers read (for example `.nvmrc` or `.python-version`), in the project folder they belong to
 - `.mcp.json`, only when the spawn message says that the owner agreed to a server; for a product with screens that is 21st.dev by default. Says the message nothing about it, ask in your answer
@@ -21,15 +22,17 @@ Either way the key of the part that is not there goes out of `plan.folders` and 
 
 1. **Settle the versions.** The note that answers the stack track may have a version table. Look up every row that is more than a few days old, and every layer it lacks. Take the newest line with support, check the pairs that must fit together (runtime and framework, linter and language, driver and database),
    and prefer long-term support for runtimes. Correct the versions of `kickoff.json` in your own files, and report every other file that still shows an old one.
+   With the web module `frontend/playwright.Dockerfile` gets the tag and the digest of the Playwright version you chose (`docker buildx imagetools inspect mcr.microsoft.com/playwright:v<version>-noble`).
 2. **Write ADR 0002**: the table of layers with choice, version, licence, supported until, source and date; why each choice fits this product, in a line; what was rejected and why; what would make us change it.
 3. **Finish ADR 0001**: the shape and the folders this product really has. One library or tool may stay at the root; several parts each get a folder. In an existing repository, describe its layout; do not move files. When the product is delivered as a package, say what goes into it and check it by building one: `research/`, `.claude/` and the tools stay in the repository and out of the package.
 4. **Fill the nested `CLAUDE.md` files.** Remove rules for things this product does not have (for example a queue, sign-in, uploads), because a rule about nothing costs every agent attention. Add the rules that this product's hard parts need, and only those, each with its reason from
-   the research. For a part without a module follow "A part that has no module" in `references/stack.md`.
+   the research. For a part without a module follow "A part that has no module" in `references/stack.md`. Do the same with the settings files: hold the names of rules and options against the versions
+   of step 1, and take out what guards something this product does not have (no database: the migration lint and `research/delivery/templates/migrations/`; no API: the step and the CI check of its document). Name those files in your reply, for `leftOut`.
 5. **Fill `delivery.config.json`**: `plan.folders` and `uiSkills`, `areas` and `imports`, the rules for static analysis in the languages of this project, the names of the port variables. Keep a default (coverage limit, repeats) unless the project gives a reason. `references/tools.md` and the tools' README explain each setting.
 6. **Fit or write the steps.** A module brings `research/delivery/steps/<module>.json` for `verify.mjs` and `<module>.ci.json` for CI: correct folders and commands. For a part without a module **write both yourself**, `<name>.json` and, when the project has CI on GitHub, `<name>.ci.json`; take the files
    of a module in `<skill>/assets/modules/` as the pattern. Without them every check is green because it checks nothing. A good set of steps
    - looks for each kind of mistake this stack can show: compiler or types, lint, format, the build of what is shipped, the slice's own tests, the tests of the changed code with coverage, tests against the real database or device where there is one, a flow from end to end in the form the product has, known holes in dependencies;
-   - reads every source file: each one is in the `inputs` of a step, or in `verify.notChecked` with its reason. A run does not count while a changed file is read by nobody;
+   - reads every source file: each one is in the `inputs` of a step, or in `verify.notChecked` with its reason. A run does not count while a changed file is read by nobody. A package in `shared/` gets steps of its own: as an input of the app's steps its files count as read, and its own tests run nowhere;
    - has a short form for what changed (`scoped`), names the files after whose change everything runs (`wholeWhen`), and writes a JUnit report, so that after a fix only the failed tests run again. A runner that writes none gets a small wrapper of your own, with a test: one `testcase` for each test, with its file and name, and a `failure` where it failed;
    - names `sharedCode`, the code most of the product uses. `mainFlows` stays empty until those tests exist;
    - uses each step id once in the whole project, and the same commands in CI as here;

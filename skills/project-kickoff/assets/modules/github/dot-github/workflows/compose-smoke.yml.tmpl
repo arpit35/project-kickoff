@@ -1,12 +1,12 @@
 # Starts the local stack from nothing, as a new developer would: prepare it (write .env), start the services, start each
-# app that exists, and ask it whether it is ready. The rules for the files are among the quick checks in security.yml.
+# app that exists, and ask it whether it is ready. Then come the commands that need a running stack. The rules for the files are among the quick checks in security.yml.
 name: Local stack
 
 on:
   workflow_call:
     inputs:
       settings:
-        description: The settings, as JSON (`stack` names the preparation, the profiles, the apps and the limits)
+        description: The settings, as JSON (`stack` names the preparation, the profiles, the apps, what follows and the limits)
         type: string
         required: true
 
@@ -57,6 +57,11 @@ jobs:
             docker compose up --build --detach --wait --wait-timeout "$WAIT_SECONDS" "$service" < /dev/null
             curl -fsS --max-time 10 -o /dev/null -w "$service: %{http_code} from $url\n" "$url"
           done <<< "$list"
+      - name: What only a running stack can show
+        if: fromJSON(inputs.settings).stack.after[0]
+        env:
+          COMMANDS: ${{ toJSON(fromJSON(inputs.settings).stack.after) }}
+        run: bash "$GITHUB_WORKSPACE/.github/scripts/run-commands.sh" all
       - name: What is running
         if: always()
         run: docker compose --profile '*' ps --all

@@ -23,6 +23,9 @@ Each one replaces something that agents do differently every time, and that went
 | `prove.mjs` | A test that fails sometimes is run again until it is green, and comes back in the milestone |
 | `advisories.mjs` | An advisory published this morning stops a slice that has nothing to do with it, or all of them are ignored |
 | `bundle-size.mjs` | The page gets a little heavier with every slice, and nobody notices until it is slow |
+| `matrix-report.mjs` | "Tested on every system and in every browser" stands in the report, and nobody notices the cell that never ran |
+| `changed-coverage.mjs` | One changed line in an old file without tests turns a slice red for code it never touched |
+| `generated.mjs` | The API client is older than the API, and only CI finds out |
 | `worktree.mjs` | A worktree starts from the remote branch and lacks today's work; two lanes share a port; a folder with unmerged work is deleted |
 | `watch-stuck.mjs` | An agent waits a whole night for a run that ended with a restart |
 | `check-records.mjs`, `record.mjs` | The ledger, the plan and the reports each tell another story, and a new session believes the wrong one |
@@ -39,14 +42,15 @@ is not there yet is told as "not set up yet". So:
 1. **Same stack, other folders.** Replace the folder names in the steps files, and set `plan.folders`. Then the same names in the `.ci.json` files beside them, `site/boundaries.json` and the nested `CLAUDE.md` files.
 2. **Another stack.** Leave the module out and write `steps/<part>.json` yourself. The README of the tools has examples for Go, for Rust and for a plain Node library. The steps in `delivery.config.json` stay; the
    rule sets for your language go under `scan` in the new file.
-3. **Existing project.** Take the commands its developers and its CI use today, not better ones. If the whole repository is below the coverage limit, set the limit of the full form to today's value and keep the normal one for what a slice writes.
+3. **Existing project.** Take the commands its developers and its CI use today, not better ones. If the whole repository is below the coverage limit, set the limit of the full form to today's value and keep the normal one for what a slice writes. A runner that writes lcov can be judged by `changed-coverage.mjs`: then an old file counts only where the slice changed it.
 4. **For each check ask five things**: which command checks everything, which one only the changed files, which files it reads (`inputs`), after which change it must run whole (`wholeWhen`), and how it writes a JUnit report. If there is
    no form for changed files, leave `scoped` out: the step then runs whole when its inputs changed.
 5. **Shared code** (`sharedCode`): what most of the product uses. Ask "if I break this, how many screens or commands break?" Leave ordinary features out, or every slice becomes a large one.
 6. **Tests of the code's users** (`areas`, `imports`): if the browser tests carry the name of the feature they test, one line under `areas` connects them. Agree on that naming now, because it costs nothing at the start.
-7. **Files that nobody has to check** (`notChecked`): a changed file that no step reads keeps a run from being final. Documents and records are excused already. Before you excuse anything else, ask which step should read it.
+7. **Files that nobody has to check** (`notChecked`): a changed file that no step reads, or a changed test that no step runs, keeps a run from being final. Documents and records are excused already. Before you excuse anything else, ask which step should read it.
 8. **Lanes** (`lanes`, `ports`): the names of the port variables that servers, tests and containers read. A name that nothing reads does no harm; a server with a fixed port does.
 9. **Numbers.** Keep the defaults unless this project gives a reason: money, health or data that cannot be restored is one for more `repeats` and `coverage`; a prototype that is thrown away is one for less. Write the reason into the decisions log.
+10. **Versions** (`versions`): one line for each program whose version decides the result, with the file that pins it. A run with another version is refused before it starts.
 
 Leave `mainFlows` empty until the tests exist: a name that is not there is an error, so that a renamed test cannot drop out unnoticed.
 
@@ -56,9 +60,10 @@ The commands of the modules expect these names. The first slice of each part cre
 
 | Part | Expected |
 |---|---|
-| App | Scripts `typecheck`, `lint`, `format:check`, `build`, and for CI `test:coverage` and `test:e2e`; tests in `tests/**/*.test.ts(x)` and `e2e/**/*.spec.ts`; `.prettierrc.json`. The module brings the `.prettierignore` |
-| Playwright | Projects named `<browser>-<size>`, made from `plan.testMatrix`, of which the slices use one (`chromium-desktop` in the steps file); the built app as server; ports from the environment |
-| Services | A uv workspace with ruff, pyright, pytest and pytest-cov; tests named `test_*.py`; tests that need Postgres or a cache take their address from the environment |
+| App | The module brings the settings (types, lint, format, tests, browser tests); each names at its top what it expects. The slice brings, in `package.json`, `"type": "module"` and these scripts: `dev`, `build`, `preview`, `typecheck` (`tsc -b`), `lint` (`eslint . --max-warnings=0`), `test` (`vitest run`), `test:coverage`, `test:e2e` (`playwright test`), `test:visual` (`node ./scripts/playwright-docker.ts pictures`), `test:visual:update` (the same with `--update`), and `format:check`: `cd .. && prettier --check --config frontend/.prettierrc.json --ignore-path .gitignore --ignore-path frontend/.prettierignore .` With an API also `gen:api`, which writes into `src/lib/api/`. `vite.config.ts` takes the ports from `ports.ts` and the plugin `webImage()` from `./scripts/lib/web-image`, and sets the alias `@/` and `build.manifest: true`. A tsconfig, an `eslint.config.js` or an `index.css` that a generator wants to write does not replace the module's |
+| Its packages | `react`, `react-dom`; for the build `vite`, `@vitejs/plugin-react`, `tailwindcss`, `@tailwindcss/vite`; for the checks `typescript`, `@types/{node,react,react-dom}`, `eslint`, `@eslint/js`, `typescript-eslint`, `eslint-plugin-react-hooks`, `eslint-plugin-react-refresh`, `prettier`, `vitest`, `@vitest/coverage-v8`, `jsdom`, `@testing-library/{react,dom,jest-dom,user-event}`, `@playwright/test` and `@axe-core/playwright` |
+| Playwright | The projects come from `plan.testMatrix` by themselves, named `<browser>-<size>`; the slices use one (`chromium-desktop` in the steps file). The slice fills `e2e/screens.ts` with every screen: the layout, accessibility and header checks are red until then. `playwright.Dockerfile` and `@playwright/test` are one version |
+| Services | A uv workspace with ruff, pyright, pytest and pytest-cov; tests named `test_*.py`; tests that need Postgres or a cache take their address from the environment; every member of the workspace stands in the `dev` group of the root, and `[tool.uv]` has a `required-version`; `python -m api.openapi` prints the API's document, which is committed as `backend/apps/api/openapi.json`. The module brings the settings of Ruff, pyright, pytest and coverage |
 | Landing site | Scripts `check`, `build`, `test` and `test:e2e` |
 | Every part | A folder for **guard tests** (`tests/guards` in the steps files): quick tests that hold a list to the code. The first ones: every route is declared once, every setting is documented, the generated API client is the one the API's description gives |
 
@@ -87,11 +92,12 @@ Then, in the first slice that has code, one check that people skip: **break some
 
 ## After the first slices
 
-Three settings can only be filled when there is a product:
+Some settings can only be filled when there is a product:
 
 - **`mainFlows`**, with the slice that finishes the first flow from beginning to end: open the product, do the main thing, save it, find it again. Add a flow when a break got past the ones you have, not before.
 - **The limits of `first-load`**. The step only tells the size until you add `--max-js` and `--max-css` after the first real build: that size plus a little. They may be raised with a reason in the report, never in silence.
 - **`sharedCode`**, once it is clear what everybody uses. `--list-steps` on a change there should show the main flows.
+- **Steps for a new shared folder** (`shared/<name>/`), in the slice that makes it: types, its own tests, coverage. The tools' README has an example under "Other stacks".
 
 After each milestone look at what its run found that no slice had found. Each such failure asks one question: was a test not connected to the code (`areas`), was a file not known as shared, or was there no test at all?
 
@@ -101,7 +107,7 @@ These belong to a mature product. Each costs care for ever, so wait for the sign
 
 | Tool | Add it when | What it does |
 |---|---|---|
-| Visual baselines | The design is settled and a change of style has broken a screen nobody looked at | Compares pictures of chosen screens, made in one pinned container, because fonts differ between systems. A changed picture is looked at before it is accepted |
+| Visual baselines | The design is settled and a change of style has broken a screen nobody looked at | With the web module the tools are there: write a `*.visual.spec.ts` and run `pnpm test:visual:update` once. From then on the step and the CI check compare the pictures, made in one pinned container, because fonts differ between systems. A changed picture is looked at before it is accepted |
 | Spec-area mapping | Names under `areas` no longer say which browser tests a change can break | Records which source files each browser test really loads, and chooses by that |
 | Load and speed measurements | A goal of the plan names a number, or users complain | Measures in a run of its own, alone on the machine, against a stored figure with a tolerance. Never a clock inside an ordinary test |
 | Evidence packs | A release gate has so much to show that the owner cannot find it | Collects screenshots, transcripts and result files of a milestone into one page, by scenario |

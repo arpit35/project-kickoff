@@ -36,9 +36,16 @@ describe('the commands of a step', { skip }, () => {
 })
 
 describe("this repository's workflows", () => {
-  const steps = Object.entries(ownWorkflows()).flatMap(([file, text]) =>
-    Object.values(parseYaml(text).jobs).flatMap((job) => (job.steps ?? []).map((step) => ({ at: `${file}: ${step.name}`, ...step }))),
+  const flows = Object.entries(ownWorkflows()).map(([file, text]) => ({ file, ...parseYaml(text) }))
+  const steps = flows.flatMap(({ file, jobs }) =>
+    Object.values(jobs).flatMap((job) => (job.steps ?? []).map((step) => ({ at: `${file}: ${step.name}`, ...step }))),
   )
+
+  it('run in bash on every system, also in a job whose own defaults take the place of those at the top', () => {
+    for (const { file, defaults, jobs } of flows)
+      for (const [name, job] of Object.entries(jobs))
+        if (job.steps?.some((step) => step.run && !step.shell)) assert.equal((job.defaults?.run ?? defaults?.run)?.shell, 'bash', `${file}: ${name}`)
+  })
 
   it('hide no exit code: what fails inside `< <(…)` is not seen by the shell', () => {
     assert.deepEqual(steps.filter((step) => /<\s*<\(/.test(step.run ?? '')).map((step) => step.at), [])

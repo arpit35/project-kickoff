@@ -86,7 +86,8 @@ Then write into the vision brief what the answers changed, and settle the module
 3. **One integrator**, a `plan-writer` with `slices-and-milestones.md` from the same folder: links between areas,
    slices, milestones, examples. One head, because the order of a whole product cannot be cut in parallel. It starts
    when every feature file is finished. With a landing page name `<skill>/landing-page/brief-template.md`, part 3, in
-   its spawn message and in that of the writer of `SIT`.
+   its spawn message and in that of the writer of `SIT`. With a server name `<skill>/references/going-live.md` in the
+   message to the integrator and to whoever writes the features of the last milestone.
 4. **The `plan-validator`** with `validate-plan.md`: always a fresh agent that wrote none of it.
 5. **You:** `build-roadmap.mjs --strict` is green, read the validator's verdict and the first milestone, set the
    ledger's rows. The owner sees the plan on the review page (K7), or, in the lean form and whenever they prefer it, in the

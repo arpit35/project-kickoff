@@ -1,5 +1,10 @@
-# Alerts as code. Each one says what a person feels and names what to do about it. No dollar sign in a value here:
-# Grafana would replace it with a variable of its environment.
+# Alerts as code. Each one stands for something that people feel, or will feel soon, and names what to do about it. Keep
+# them few: an alarm that nobody acts on teaches everybody to look away. No dollar sign in a value here: Grafana would
+# replace it with a variable of its environment. infra/observability/check.mjs holds every rule to its runbook.
+#
+#   severity       page wakes somebody, ticket waits for the working day. Production's contact points decide how
+#   noDataState    OK where silence only means that nobody asked. Alerting where silence itself is the fault
+#   runbook_url    a path in this repository. With the repository's address in front of it, Grafana shows a link
 apiVersion: 1
 
 groups:
@@ -10,7 +15,7 @@ groups:
     rules:
       - uid: server-errors-high
         title: ServerErrorsHigh
-        condition: high
+        condition: limit
         data:
           - refId: share
             relativeTimeRange: { from: 600, to: 0 }
@@ -23,11 +28,11 @@ groups:
               expr: >-
                 sum by (service_name) (rate(http_server_request_duration_seconds_count{http_response_status_code=~"5.."}[5m]))
                 / sum by (service_name) (rate(http_server_request_duration_seconds_count[5m]))
-          - refId: high
+          - refId: limit
             relativeTimeRange: { from: 0, to: 0 }
             datasourceUid: __expr__
             model:
-              refId: high
+              refId: limit
               type: threshold
               expression: share
               conditions:
@@ -35,12 +40,229 @@ groups:
                 - evaluator: { type: gt, params: [0.05] }
         # Long enough that one bad minute wakes nobody.
         for: 5m
-        # Without requests there is no share, and nothing is wrong.
+        # Without requests there is no share, and nothing is wrong. That a service is gone is ServiceDown.
         noDataState: OK
         execErrState: Error
-        labels:
-          severity: page
+        labels: { severity: page }
         annotations:
           summary: More than 5% of a service's answers are server errors
-          description: People see failures now. The label service_name says where.
-          runbook: 'infra/observability/README.md, section ServerErrorsHigh'
+          description: >-
+            People see failures now. The label service_name says where.
+          runbook_url: docs/runbooks/service-down.md#servererrorshigh
+
+      - uid: slow-answers
+        title: SlowAnswers
+        condition: limit
+        data:
+          - refId: seconds
+            relativeTimeRange: { from: 600, to: 0 }
+            datasourceUid: prometheus
+            model:
+              refId: seconds
+              instant: true
+              range: false
+              # The slowest 5% take at least this long. Below twenty requests in five minutes one of them would decide alone.
+              expr: >-
+                histogram_quantile(0.95, sum by (service_name, le) (rate(http_server_request_duration_seconds_bucket[5m])))
+                and on (service_name) sum by (service_name) (increase(http_server_request_duration_seconds_count[5m])) >= 20
+          - refId: limit
+            relativeTimeRange: { from: 0, to: 0 }
+            datasourceUid: __expr__
+            model:
+              refId: limit
+              type: threshold
+              expression: seconds
+              conditions:
+                # In seconds. The step of the measurement nearest to it has to exist, or the number jumps.
+                - evaluator: { type: gt, params: [1] }
+        for: 10m
+        noDataState: OK
+        execErrState: Error
+        labels: { severity: ticket }
+        annotations:
+          summary: One answer in twenty takes longer than a second
+          description: >-
+            People wait. The label service_name says for whom.
+          runbook_url: docs/runbooks/service-down.md#slowanswers
+
+      - uid: sign-in-failures
+        title: SignInFailuresSpike
+        condition: limit
+        data:
+          - refId: failures
+            relativeTimeRange: { from: 600, to: 0 }
+            datasourceUid: prometheus
+            model:
+              refId: failures
+              instant: true
+              range: false
+              # More than 30 a minute, and more than half of all attempts: no morning on which some people forgot a password.
+              expr: >-
+                sum(rate(keycloak_user_events_total{event="login",error=~"invalid_user_credentials|user_not_found|user_disabled|user_temporarily_disabled"}[5m]))
+                and on () (
+                sum(rate(keycloak_user_events_total{event="login",error=~"invalid_user_credentials|user_not_found|user_disabled|user_temporarily_disabled"}[5m]))
+                / sum(rate(keycloak_user_events_total{event="login"}[5m])) > 0.5
+                )
+          - refId: limit
+            relativeTimeRange: { from: 0, to: 0 }
+            datasourceUid: __expr__
+            model:
+              refId: limit
+              type: threshold
+              expression: failures
+              conditions:
+                - evaluator: { type: gt, params: [0.5] }
+        for: 5m
+        # Without Keycloak, or without sign-ins, there is nothing to count. Without accounts, delete this rule.
+        noDataState: OK
+        execErrState: Error
+        labels: { severity: page }
+        annotations:
+          summary: Sign-ins fail far more often than people forget passwords
+          description: >-
+            Somebody is probably trying a list of stolen passwords. Accounts that use one of them are open to them.
+          runbook_url: docs/runbooks/sign-in-failures.md#many-sign-ins-fail
+
+  - orgId: 1
+    name: infrastructure
+    folder: Product
+    interval: 1m
+    rules:
+      - uid: service-down
+        title: ServiceDown
+        condition: limit
+        data:
+          - refId: answers
+            relativeTimeRange: { from: 600, to: 0 }
+            datasourceUid: prometheus
+            model:
+              refId: answers
+              instant: true
+              range: false
+              # 1 answers, 0 does not. Only a part that has answered in the last three days, and only once the collector has
+              # looked for nine minutes (35 looks): a part that was never there, or a stack that is starting, is no fault.
+              expr: >-
+                min by (service) (probe_success)
+                and on (service) max by (service) (max_over_time(probe_success[3d])) == 1
+                and on () count_over_time(up{job="integrations/self"}[10m]) >= 35
+          - refId: limit
+            relativeTimeRange: { from: 0, to: 0 }
+            datasourceUid: __expr__
+            model:
+              refId: limit
+              type: threshold
+              expression: answers
+              conditions:
+                - evaluator: { type: lt, params: [1] }
+        # Longer than one instance takes to start again.
+        for: 2m
+        # That nobody looks any more is TelemetrySilent.
+        noDataState: OK
+        execErrState: Error
+        labels: { severity: page }
+        annotations:
+          summary: A part of the product does not answer
+          description: >-
+            The label service says which. Without web, api or postgres nobody can work; without keycloak nobody
+            can sign in; without storage no file arrives.
+          runbook_url: docs/runbooks/service-down.md#servicedown
+
+      - uid: telemetry-silent
+        title: TelemetrySilent
+        condition: limit
+        data:
+          - refId: looks
+            relativeTimeRange: { from: 600, to: 0 }
+            datasourceUid: prometheus
+            model:
+              refId: looks
+              instant: true
+              range: false
+              # How often the collector has said how it is. It says so every 15 seconds.
+              expr: >-
+                sum(count_over_time(up{job="integrations/self"}[2m]))
+          - refId: limit
+            relativeTimeRange: { from: 0, to: 0 }
+            datasourceUid: __expr__
+            model:
+              refId: limit
+              type: threshold
+              expression: looks
+              conditions:
+                - evaluator: { type: lt, params: [1] }
+        for: 3m
+        # Silence is the fault here: with the collector gone, every other rule sees nothing and stays quiet.
+        noDataState: Alerting
+        execErrState: Alerting
+        labels: { severity: page }
+        annotations:
+          summary: No telemetry arrives, so no other alert can fire
+          description: >-
+            Nobody notices anything yet. A fault that comes now would be found by the people who use the product.
+          runbook_url: docs/runbooks/service-down.md#telemetrysilent
+
+      - uid: database-connections-high
+        title: DatabaseConnectionsHigh
+        condition: limit
+        data:
+          - refId: share
+            relativeTimeRange: { from: 600, to: 0 }
+            datasourceUid: prometheus
+            model:
+              refId: share
+              instant: true
+              range: false
+              expr: >-
+                sum(pg_stat_database_numbackends) / max(pg_settings_max_connections)
+          - refId: limit
+            relativeTimeRange: { from: 0, to: 0 }
+            datasourceUid: __expr__
+            model:
+              refId: limit
+              type: threshold
+              expression: share
+              conditions:
+                - evaluator: { type: gt, params: [0.8] }
+        for: 10m
+        noDataState: OK
+        execErrState: Error
+        labels: { severity: ticket }
+        annotations:
+          summary: More than 80% of the connections of the database are taken
+          description: >-
+            Nobody notices anything yet. When they are all taken, requests fail, nobody can sign in, and no migration
+            can start.
+          runbook_url: docs/runbooks/database.md#databaseconnectionshigh
+
+      - uid: cache-memory-high
+        title: CacheMemoryHigh
+        condition: limit
+        data:
+          - refId: share
+            relativeTimeRange: { from: 600, to: 0 }
+            datasourceUid: prometheus
+            model:
+              refId: share
+              instant: true
+              range: false
+              # Nothing while no limit is set (0).
+              expr: >-
+                max(redis_memory_used_bytes / (redis_memory_max_bytes > 0))
+          - refId: limit
+            relativeTimeRange: { from: 0, to: 0 }
+            datasourceUid: __expr__
+            model:
+              refId: limit
+              type: threshold
+              expression: share
+              conditions:
+                - evaluator: { type: gt, params: [0.8] }
+        for: 10m
+        noDataState: OK
+        execErrState: Error
+        labels: { severity: ticket }
+        annotations:
+          summary: The cache is more than 80% full
+          description: >-
+            Nobody notices anything yet. A full one refuses to write: jobs are not taken on, and limits no longer count.
+          runbook_url: docs/runbooks/database.md#cachememoryhigh

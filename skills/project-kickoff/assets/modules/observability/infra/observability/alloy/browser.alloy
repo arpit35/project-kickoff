@@ -32,20 +32,65 @@ faro.receiver "browser" {
 	}
 }
 
-// The same masks as in pipeline.alloy: browser logs arrive in Loki's own form and do not pass through it.
+// The same masks as `texts` in pipeline.alloy: browser logs arrive in Loki's own form and do not pass through it. Here
+// what stands in a group is replaced, not what stands around it. tests/redaction.test.mjs holds both to the same list.
 loki.process "browser" {
+	// A header with the rest of its line.
 	stage.replace {
-		expression = "(?i)[?&;](?:[a-z0-9_-]*(?:token|secret|password|signature|credential|key)|sig|code)=([^&# \"<>]+)"
+		expression = `(?i)(?:authorization|cookie)[^A-Za-z0-9 ]{0,4} *[:=] *["'\\([]{0,4}([^"\\, [:cntrl:]](?:[^"[:cntrl:]]*[^"\\[:cntrl:]])?)`
+		replace    = "[REDACTED]"
+	}
+
+	// The user and password in an address.
+	stage.replace {
+		expression = `(?i)[a-z][a-z0-9+.-]*://([^/ "'<>]+)@`
+		replace    = "[REDACTED]"
+	}
+
+	// After "Bearer" or "Basic".
+	stage.replace {
+		expression = `(?:bearer|Bearer|BEARER|basic|Basic|BASIC) +([a-z._~-]*[A-Z0-9+/=][A-Za-z0-9._~+/=-]{5,}|[a-z._~-]{24,})`
+		replace    = "[REDACTED]"
+	}
+
+	// password=…, "token": …
+	stage.replace {
+		expression = `(?i)(?:pass(?:word|wd|phrase|code)(?:[ _-]?hash)?|pwd|token|secret|credentials?|(?:api|access|private|secret|signing|encryption)[ _-]?key(?:[ _-]?id)?)[^A-Za-z0-9 ]{0,4} *[:=] *["'\\([]{0,4}((?:[^[:space:],;&"'<>{}\\]|[,;\\][^[:space:]"'\\])+)`
+		replace    = "[REDACTED]"
+	}
+
+	// The same in quotation marks, where a value can have blanks.
+	stage.replace {
+		expression = `(?i)(?:pass(?:word|wd|phrase|code)(?:[ _-]?hash)?|pwd|token|secret|credentials?|(?:api|access|private|secret|signing|encryption)[ _-]?key(?:[ _-]?id)?)[^A-Za-z0-9 ]{0,4} *[:=] *[\\([]{0,4}["']((?:[^"']|["'][A-Za-z0-9])*[^"'\\])`
+		replace    = "[REDACTED]"
+	}
+
+	// In the query of an address.
+	stage.replace {
+		expression = `(?i)(?:[?&;]|%3f|%26|\\u0026)(?:[a-z0-9_-]*(?:token|secret|password|signature|credential|key)|sig|code)(?:=|%3d)([^&# "'<>\\]+)`
+		replace    = "[REDACTED]"
+	}
+
+	// A signed token, an email address.
+	stage.replace {
+		expression = `(eyJ[A-Za-z0-9_-]{2,}[.][A-Za-z0-9_-]{2,}(?:[.][A-Za-z0-9_-]*)*|[A-Za-z0-9._%+-]+(?:@|%40)[A-Za-z0-9-]+(?:[.][A-Za-z0-9-]+)*[.][A-Za-z]{2,})`
+		replace    = "[REDACTED]"
+	}
+
+	// Keys that one knows by their beginning.
+	stage.replace {
+		expression = `(-----BEGIN [A-Z ]*PRIVATE KEY-----[^-"]*|\b(?:(?:gh[pousr]|github_pat|whsec|[sr]k_(?:live|test))_|xox[abeoprs]-|glpat-|sk-)[A-Za-z0-9_-]{16,}|\b(?:AKIA|ASIA)[A-Z0-9]{16}\b)`
+		replace    = "[REDACTED]"
+	}
+
+	// What Faro itself adds to a line: the query of the page's address, and who is signed in.
+	stage.replace {
+		expression = ` page_url="?[^ "?#]*[?#]([^ "]+)`
 		replace    = "[REDACTED]"
 	}
 
 	stage.replace {
-		expression = "(?i)(?:bearer|basic) +([A-Za-z0-9._~+/=-]{6,})"
-		replace    = "[REDACTED]"
-	}
-
-	stage.replace {
-		expression = "(eyJ[A-Za-z0-9_-]{2,}[.][A-Za-z0-9_-]{2,}(?:[.][A-Za-z0-9_-]*)?|[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:[.][A-Za-z0-9-]+)*[.][A-Za-z]{2,})"
+		expression = ` user_(?:username|email)=("[^"]*"|[^ "]+)`
 		replace    = "[REDACTED]"
 	}
 

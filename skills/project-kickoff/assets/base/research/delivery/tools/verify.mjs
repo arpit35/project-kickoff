@@ -7,7 +7,7 @@ import { join } from 'node:path'
 import { onSignal, runAsProgram, short } from './lib/cli.mjs'
 import { inOrder, loadConfig } from './lib/config.mjs'
 import { execute } from './lib/execute.mjs'
-import { answering, notesOf, readByNone, unscanned, whyNotFinal } from './lib/final.mjs'
+import { answering, notesOf, readByNone, runByNone, unscanned, whyNotFinal } from './lib/final.mjs'
 import { laneEnv, laneOf } from './lib/lanes.mjs'
 import { planFix, planStep } from './lib/plan.mjs'
 import { readJson } from './lib/processes.mjs'
@@ -18,6 +18,7 @@ import {
 import { endRunning } from './lib/runner.mjs'
 import { makeSelector, namedFiles } from './lib/select.mjs'
 import { shownCommand } from './lib/spawn.mjs'
+import { checkVersions } from './lib/versions.mjs'
 import {
   ALONE, factsOf, freshState, isInstalled, keepTrees, loadState, loadTree, logsOf, newRun, newestState, relativeLogs,
   saveState, statusOf, union,
@@ -233,6 +234,7 @@ function list(plan, verify) {
     leftToValidator: idsWhere((p) => p.later === 'validator'), leftToMilestone: idsWhere((p) => p.later === 'milestone'),
     notSetUp: idsWhere((p) => p.notSetUp), notInstalled: idsWhere((p) => p.notInstalled),
     readByNoStep: readByNone(plan.changed, readers, verify),
+    testsOfNoStep: runByNone(plan.changed, verify),
     readByNoScan: unscanned(Object.keys(plan.map), verify),
   })
 }
@@ -296,6 +298,8 @@ export async function main(argv) {
     list(plan, config.verify)
     return 0
   }
+  const running = new Set(plan.plans.filter((p) => p.run).map((p) => p.id))
+  checkVersions({ versions: config.verify.versions, steps: config.verify.steps.filter((s) => running.has(s.id)) })
   const state = openState(args, plan)
   saveState(state)
   keepTrees(state, plan.map)

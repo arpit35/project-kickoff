@@ -4,6 +4,7 @@
   "scan": { "semgrepRules": ["p/python"], "files": ["**/*.py"] },
   "imports": { "code": ["backend/**/*.py"], "pythonRoots": ["backend", "backend/apps/*/src", "backend/libs/*/src"] },
   "leftovers": ["pytest"],
+  "versions": [{ "program": "uv", "pinnedIn": "backend/pyproject.toml", "field": "tool.uv.required-version" }],
   "steps": [
     {
       "id": "backend-install", "kind": "static", "cwd": "backend", "onlyIf": ["backend/uv.lock"],
@@ -16,7 +17,7 @@
       "needs": ["backend-install"],
       "inputs": ["backend/**/*.py", "backend/**/pyproject.toml"],
       "files": ["backend/**/*.py"],
-      "wholeWhen": ["backend/pyproject.toml"],
+      "wholeWhen": ["backend/{pyproject.toml,ruff.toml}"],
       "command": ["uv", "run", "--frozen", "ruff", "check"],
       "scoped": ["uv", "run", "--frozen", "ruff", "check", "{file}"]
     },
@@ -25,20 +26,30 @@
       "onlyIf": ["backend/pyproject.toml"], "needs": ["backend-install"],
       "inputs": ["backend/**/*.py", "backend/**/pyproject.toml"],
       "files": ["backend/**/*.py"],
-      "wholeWhen": ["backend/pyproject.toml"],
+      "wholeWhen": ["backend/{pyproject.toml,ruff.toml}"],
       "command": ["uv", "run", "--frozen", "ruff", "format", "--check"],
       "scoped": ["uv", "run", "--frozen", "ruff", "format", "--check", "{file}"]
     },
     {
       "id": "backend-types", "kind": "static", "cwd": "backend", "onlyIf": ["backend/pyproject.toml"],
       "needs": ["backend-install"],
-      "inputs": ["backend/**/{*.py,pyproject.toml}", "backend/uv.lock"],
+      "inputs": ["backend/**/{*.py,*.pyi,pyproject.toml}", "backend/{uv.lock,pyrightconfig.json}"],
       "command": ["uv", "run", "--frozen", "pyright"]
     },
     {
-      "id": "backend-guards", "kind": "static", "cwd": "backend", "onlyIf": ["backend/tests/guards"],
-      "needs": ["backend-install"],
+      "id": "backend-guards", "kind": "static", "cwd": "backend",
+      "onlyIf": ["backend/pyproject.toml", "backend/tests/guards"], "needs": ["backend-install"],
       "command": ["uv", "run", "--frozen", "pytest", "-q", "--junitxml={report}", "tests/guards"]
+    },
+    {
+      "id": "api-contract", "kind": "static", "onlyIf": ["backend/pyproject.toml", "backend/apps/api"],
+      "needs": ["backend-install"],
+      "note": "The committed document is the one the app makes, and breaks no client of the base commit",
+      "inputs": ["backend/{apps,libs}/**/*.py", "backend/**/pyproject.toml", "backend/uv.lock", "backend/apps/api/openapi.json"],
+      "command": [
+        "node", "research/delivery/tools/openapi-check.mjs", "--document", "backend/apps/api/openapi.json", "--base",
+        "{base}", "--", "uv", "--directory", "backend", "run", "--frozen", "python", "-m", "api.openapi"
+      ]
     },
     {
       "id": "backend-own-tests", "kind": "own-tests", "cwd": "backend", "onlyIf": ["backend/pyproject.toml"],
@@ -50,20 +61,25 @@
       "id": "backend-tests", "kind": "unit", "cwd": "backend", "onlyIf": ["backend/pyproject.toml"],
       "needs": ["backend-install"],
       "inputs": ["backend/**", "shared/**", "infra/docker/postgres/**"],
-      "tests": ["backend/**/test_*.py"],
-      "command": ["uv", "run", "--frozen", "pytest", "-q", "--junitxml={report}", "--cov", "--cov-report="],
+      "tests": ["backend/**/test_*.py"], "stopAfter": 50,
+      "command": [
+        "uv", "run", "--frozen", "pytest", "-q", "--maxfail={stopAfter}", "--junitxml={report}", "--cov",
+        "--cov-report="
+      ],
       "rerun": [
         "uv", "run", "--frozen", "pytest", "-q", "--junitxml={report}", "--cov", "--cov-append", "--cov-report=",
         "{test}"
       ]
     },
     {
-      "id": "backend-coverage", "kind": "unit", "cwd": "backend", "lock": false,
+      "id": "backend-coverage", "kind": "unit", "cwd": "backend", "program": "uv", "lock": false,
       "onlyIf": ["backend/pyproject.toml"], "needs": ["backend-tests"],
       "inputs": ["backend/**"],
-      "files": ["backend/{apps,libs}/*/src/**/*.py"],
-      "command": ["uv", "run", "--frozen", "coverage", "report", "--skip-covered", "--fail-under={coverage}"],
-      "scoped": ["uv", "run", "--frozen", "coverage", "report", "--fail-under={coverage}", "{file}"]
+      "command": [
+        "node", "../research/delivery/tools/changed-coverage.mjs", "--base", "{base}", "--lcov",
+        "{logs}/{step}/lcov.info", "--limit", "{coverage}", "--", "uv", "run", "--frozen", "coverage", "lcov", "-o",
+        "{logs}/{step}/lcov.info"
+      ]
     },
     {
       "id": "backend-audit", "kind": "scan", "program": "trivy", "ifMissing": "note", "onlyIf": ["backend/uv.lock"],

@@ -53,7 +53,7 @@ export function renderMilestoneBrief(milestone, plan, { notes } = {}) {
         `**The scenarios** above, as automated tests in the folder the "Testing" table of \`CLAUDE.md\` gives, with real clicks, keys or commands.`,
         browsers.length > 1 && '**The wide run**: every browser test in the browsers of the matrix that the full run left out.',
         `**Proofs**: \`node research/delivery/tools/prove.mjs --slice ${milestone.id} "<test file>::<title>"\` for new and repaired tests.`,
-        '**The matrix**: the scenarios in every cell.',
+        `**The matrix**: the scenarios in every cell, each system with its JUnit report in \`research/delivery/logs/${milestone.id}/matrix/\`. Then \`node research/delivery/tools/matrix-report.mjs --milestone ${milestone.id}\` says which cells are still open.`,
         `**After a fix**: \`${verify} --after-fix\`; after a cut: \`${verify} --resume\`; one step alone: \`${verify} --steps <a,b>\`.`,
         plan.parts.includes('server') && '**Last**: tests against a running local stack, where the project has them, because they delete its data.',
       ].filter(Boolean)),

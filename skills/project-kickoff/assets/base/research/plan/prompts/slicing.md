@@ -165,7 +165,9 @@ in a plan of a few slices the milestone's pass does this.
 
 **Go-live comes last.** Everything is built and tested on a local stack with stand-ins. Real accounts, keys, paid
 services, the domain and the deployment come in a milestone of their own, right before the product is put online,
-together with a run against the real services. The owner then pays for nothing that is not needed yet.
+together with a run against the real services. The owner then pays for nothing that is not needed yet. It begins with the
+way back to the version before, tried while nobody is there yet, and its gate has a point for each of these that the
+product has: the way back, a restored backup, an alarm that reached somebody, the real services.
 
 One exception: an outside service the product stands or falls with (speech recognition in a rare language, a telephone
 provider) is the greatest risk, so it is tried early, in one spike, with a trial access from the owner.

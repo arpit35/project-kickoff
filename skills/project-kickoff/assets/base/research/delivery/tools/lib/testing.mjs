@@ -1,9 +1,9 @@
 // For the tests of these tools only: a small git repository of its own in the system's temporary folder, with a copy of
 // the tools and a stand-in for every program, so that no test touches the real repository or starts a real suite.
 import { execFileSync, spawn } from 'node:child_process'
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { dirname, join } from 'node:path'
+import { delimiter, dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const TOOLS = fileURLToPath(new URL('..', import.meta.url))
@@ -54,10 +54,10 @@ export function makeRepo({ files = {}, config, tools = TOOLS } = {}) {
   commit('start')
 
   const env = { ...process.env, DELIVERY_LOCK_TOKEN: '', DELIVERY_STATE_DIR: '' }
-  /** Starts a tool; gives the child and a promise of `{ code, out, err, lines }`. */
-  const startTool = (tool, args, { cwd = root, more = {} } = {}) => {
+  /** Starts a tool of the tree `cwd`, in its folder `from`; gives the child and a promise of `{ code, out, err, lines }`. */
+  const startTool = (tool, args, { cwd = root, from = '.', more = {} } = {}) => {
     const script = join(cwd, 'research/delivery/tools', `${tool}.mjs`)
-    const child = spawn(process.execPath, [script, ...args], { cwd, env: { ...env, ...more }, windowsHide: true })
+    const child = spawn(process.execPath, [script, ...args], { cwd: join(cwd, from), env: { ...env, ...more }, windowsHide: true })
     let out = ''
     let err = ''
     child.stdout.on('data', (d) => (out += d))
@@ -82,6 +82,16 @@ export function makeRepo({ files = {}, config, tools = TOOLS } = {}) {
     read: (path) => readFileSync(join(root, path), 'utf8'),
     has: (path) => existsSync(join(root, path)),
     fake: (name, does) => write(`.fake/${name}.json`, does),
+    /** Puts a program with this name first on the PATH, as an installation would. Gives the options for `run` that find it. */
+    program: (name, code) => {
+      const isWindows = process.platform === 'win32'
+      const file = `.fake/bin/${name}${isWindows ? '.cmd' : ''}`
+      write(`.fake/bin/${name}.mjs`, code)
+      write(file, isWindows ? `@"${process.execPath}" "%~dp0${name}.mjs" %*\r\n` : `#!/bin/sh\nexec "${process.execPath}" "$(dirname "$0")/${name}.mjs" "$@"\n`)
+      if (!isWindows) chmodSync(join(root, file), 0o755)
+      const key = Object.keys(process.env).find((k) => k.toUpperCase() === 'PATH')
+      return { more: { [key]: `${join(root, '.fake/bin')}${delimiter}${process.env[key]}` } }
+    },
     /** What the stand-ins were asked since the last look: `[{ name, args }]`. */
     calls: ({ from = root } = {}) => {
       const file = join(from, '.fake/calls')

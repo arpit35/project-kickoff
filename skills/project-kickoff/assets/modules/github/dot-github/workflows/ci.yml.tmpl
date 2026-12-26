@@ -44,6 +44,7 @@ jobs:
       # To ask which push was green last.
       actions: read
     outputs:
+      base: ${{ steps.plan.outputs.base }}
       checks: ${{ steps.plan.outputs.checks }}
       check_list: ${{ steps.plan.outputs.check_list }}
       stack: ${{ steps.plan.outputs.stack }}
@@ -65,6 +66,7 @@ jobs:
         id: plan
         env:
           EVENT_NAME: ${{ github.event_name }}
+          BEFORE: ${{ github.event.before }}
           GITHUB_TOKEN: ${{ github.token }}
           # A repository variable. Images are published only after the owner has set it to true.
           PUBLISH_IMAGES: ${{ vars.PUBLISH_IMAGES }}
@@ -93,12 +95,16 @@ jobs:
       fail-fast: false
       matrix:
         include: ${{ fromJSON(needs.changes.outputs.check_list) }}
+    # The shell again: these defaults take the place of the ones at the top, and are not added to them.
     defaults:
       run:
+        shell: bash
         working-directory: ${{ matrix.folder }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          # One commit, or all of them for a check that compares with an earlier one.
+          fetch-depth: ${{ matrix.history }}
           persist-credentials: false
 
       # The toolchains. A language that is not here is set up by the check's `install` commands (`toolchain: none`), or
@@ -120,7 +126,8 @@ jobs:
           version: ${{ matrix.uvVersion }}
           working-directory: ${{ matrix.folder }}
           enable-cache: true
-          cache-dependency-glob: ${{ matrix.lockfile }}
+          # Whole, because this action looks for it from its working directory.
+          cache-dependency-glob: ${{ github.workspace }}/${{ matrix.lockfile }}
       - if: matrix.toolchain == 'go'
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
@@ -141,6 +148,7 @@ jobs:
       - name: Check
         env:
           COMMANDS: ${{ toJSON(matrix.run) }}
+          BASE_COMMIT: ${{ needs.changes.outputs.base }}
         run: bash "$GITHUB_WORKSPACE/.github/scripts/run-commands.sh" all
       # A report helps to find the cause; that it could not be uploaded is never a reason for a red run.
       - name: Keep the report of a failure

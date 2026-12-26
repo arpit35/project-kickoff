@@ -27,6 +27,9 @@ services:
     memswap_limit: ${ALLOY_MEMORY:-1g}
     environment:
       DEPLOYMENT_ENVIRONMENT: local
+      # For infrastructure.alloy, which asks the database and the cache how full they are.
+      MONITOR_DATABASE_URL: postgresql://monitor:${MONITOR_DB_PASSWORD:?run node infra/docker/init-env.mjs}@postgres:5432/app?sslmode=disable
+      VALKEY_PASSWORD: ${VALKEY_PASSWORD:?run node infra/docker/init-env.mjs}
       # The addresses the web app runs under: the image, the development server and the preview.
       BROWSER_ORIGINS: http://localhost:${WEB_HOST_PORT:-8080},http://localhost:${DEV_PORT:-5173},http://localhost:${PREVIEW_PORT:-4173}
     ports:

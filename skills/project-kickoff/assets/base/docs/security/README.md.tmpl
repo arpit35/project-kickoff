@@ -1,0 +1,56 @@
+# Security register
+
+What protects the product, and which test would notice if it stopped. One row for each requirement that the product touches, so that nobody has to trust a memory before a release. It is for what answers strangers over a network: without a server, delete this folder.
+
+<!-- only: server -->
+The list to go by is [OWASP ASVS 5.0](https://github.com/OWASP/ASVS/tree/v5.0.0/5.0/en), Level 2. Do not read all of it at once: a slice reads the chapter it touches.
+
+## How it is kept
+
+- A slice that adds or changes a protection writes its row in the same change, and so does a slice that brings a new way in: a route, a file that somebody uploads, a token, an address that is called back.
+- **A row without a test is not met.** The test fails when the protection is taken out; the one who writes the row has seen it fail.
+- Before a release, no row is `partial` or `owed` without the slice that will bring it, or the owner's yes to go without. The milestone tester reads the chapters the milestone touched and adds a line to the review log.
+- A hole that somebody reports becomes a failing test first, then a fix, then a row.
+- What does not hold is written down as it is. A register that is only green has not been read.
+
+| Status | Means |
+|---|---|
+| `met` | The protection is there, and a test holds it |
+| `partial` | The row names what is missing, and the slice that owes it |
+| `owed` | Not built; the row names the slice |
+| `not applicable` | The product has no such thing; the row says what would change that |
+
+## Chapters
+
+| Chapter | In short | Touched by | Last review |
+|---|---|---|---|
+| V1 Encoding and Sanitization | Text from outside never becomes code: SQL, HTML, shell commands, templates | | |
+| V2 Validation and Business Logic | Every input has a shape, a size and a rate; steps cannot be skipped or done twice | | |
+| V3 Web Frontend Security | Content policy, cookies, frames, other origins | | |
+| V4 API and Web Service | Content types, methods, one answer for each error | | |
+| V5 File Handling | Type, size, name and unpacked size of an uploaded file; where it lies and how it is handed out | | |
+| V6 Authentication | Passwords, second factor, recovery, limits on trying | | |
+| V7 Session Management | How long a session lives and what ends it | | |
+| V8 Authorization | Who may do what with whose data, on every route | | |
+| V9 Self-contained Tokens | Signature, issuer, audience, time | | |
+| V10 OAuth and OIDC | Redirect addresses, PKCE, state, scopes | | |
+| V11 Cryptography | Known algorithms, random numbers, how a key is changed | | |
+| V12 Secure Communication | TLS on every way, inside too | | |
+| V13 Configuration | Secrets, defaults, debug switches, what a service may reach | | |
+| V14 Data Protection | What is kept, cached or written to a log; see the [data map](../data-map.md) | | |
+| V15 Secure Coding and Architecture | Dependencies, limits on what one request may cost, two requests at once | | |
+| V16 Security Logging and Error Handling | What is recorded, what must not be, and that an error tells a stranger nothing | | |
+| V17 WebRTC | Only with calls from browser to browser | | |
+
+## Requirements
+
+The number is the one of ASVS: chapter, section, requirement.
+
+| Requirement | Protection | Where | Test | Status |
+|---|---|---|---|---|
+
+## Review log
+
+| Milestone | Chapters | Read by | Date | What was found |
+|---|---|---|---|---|
+<!-- /only -->

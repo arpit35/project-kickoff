@@ -8,7 +8,7 @@ import { describe, it } from 'node:test'
 
 import { expand, fromFolder, inBatches, lineLength } from './commands.mjs'
 import { configProblems, withDefaults } from './config.mjs'
-import { unscanned } from './final.mjs'
+import { runByNone, unscanned } from './final.mjs'
 import { captures, inWriteSet, matcher } from './globs.mjs'
 import { directUsers, importGraph, usersOfAny } from './imports.mjs'
 import { readJunit, summarise } from './junit.mjs'
@@ -208,6 +208,22 @@ describe('settings', () => {
     assert.equal(verify.records.includes('research/PROGRESS.md'), true)
     assert.equal(matcher(verify.records)('research/plan/slices.json'), false, 'tests may read the plan')
     assert.deepEqual(lanePorts(worktrees, 2), { WEB_PORT: 30_200, API_PORT: 30_201 })
+  })
+})
+
+describe('the tests that a step runs', () => {
+  const of = (steps, ...paths) => runByNone(paths.map((path) => ({ path })), withDefaults({ project: { name: 'T', slug: 't' }, verify: { steps: steps.map((s) => ({ id: 'a', kind: 'static', ...s })) } }).verify)
+  it('are its tests, and the patterns and folders its command names', () => {
+    const [web, tool, py] = ['shared/x/a.test.ts', 'tools/deep/b.test.mjs', 'api/tests/guards/test_layout.py']
+    assert.deepEqual(of([], web, 'shared/x/a.ts', 'docs/attest.ts'), [web])
+    assert.deepEqual(of([{ inputs: ['**'], command: ['pnpm', '-C', 'shared', 'lint'] }], web), [web], 'reading a test is not running it')
+    assert.deepEqual(of([{ kind: 'unit', tests: ['shared/**/*.test.ts'], command: ['x'] }], web, tool), [tool])
+    assert.deepEqual(of([{ command: ['node', '--test', 'tools/**/*.test.mjs'] }, { cwd: 'api', command: ['pytest', '--junitxml={report}', './tests/guards'] }], tool, py), [])
+    assert.deepEqual(of([{ command: ['node', '--test', 'tools/*.test.mjs'] }], tool), [tool])
+  })
+  it('are all that it reads when it is a step of tests and names none', () => {
+    assert.deepEqual(of([{ kind: 'unit', inputs: ['shared/**'], command: ['pnpm', 'test', '{"a*"}'] }], 'shared/x/a.test.ts', 'pay/pay_test.go'), ['pay/pay_test.go'])
+    assert.deepEqual(of([{ kind: 'unit', cwd: 'pay', command: ['go', 'test', './...'] }], 'pay/pay_test.go'), [])
   })
 })
 

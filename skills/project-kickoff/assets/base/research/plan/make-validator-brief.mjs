@@ -20,10 +20,15 @@ import {
 import { UsageError, emit, isMain, readArgs, readText, run } from './lib/cli.mjs'
 import { bullets, page } from './lib/markdown.mjs'
 import { criteriaOf, loadSoundPlan, pick } from './lib/plan.mjs'
+import { short } from '../delivery/tools/lib/cli.mjs'
+import { matcher } from '../delivery/tools/lib/globs.mjs'
+import { changedSince } from '../delivery/tools/lib/repo.mjs'
+import { outsideWriteSet, writeSetIn } from '../delivery/tools/lib/write-set.mjs'
 
 const USAGE = `Usage: node research/plan/make-validator-brief.mjs S-001 [options]
 
-Writes research/delivery/briefs/S-001-validator.md and prints its path.
+Writes research/delivery/briefs/S-001-validator.md and prints its path. The brief lists what the slice changed
+outside its write set, so make it when the implementer has finished.
 
   --base <commit>   the commit before the slice's work, as a hash or a name such as HEAD, so that the
                     validator sees the slice and no more; without it, the one in the implementer's
@@ -44,6 +49,20 @@ function baseIn(brief, id) {
     `research/delivery/briefs/${id}.md does not name the commit its slice begins at: add --base <the commit before the slice's work> ` +
       '(for a slice from a worktree git rev-parse HEAD^1, right after its merge)',
   )
+}
+
+/** The coordinator changes these beside a slice; the brief tells the validator to ignore them. */
+const COORDINATORS = matcher(['research/plan/', 'research/artifact/', '.claude/agents/', 'research/PROGRESS.md', 'research/delivery/{actuals.csv,decisions-log.md,followups.md,owner-actions.md}'])
+
+/** What the slice changed outside its write set, as one paragraph of the brief. */
+function outsideLine(slice, plan, base, implementerBrief) {
+  const changed = changedSince(base, plan.root).map((c) => c.path).filter((path) => !COORDINATORS(path))
+  const report = readText(join(plan.root, 'research', 'delivery', 'reports', `${slice.id}-implementation.md`)) ?? ''
+  const { outside, unexplained } = outsideWriteSet(changed, { writeSet: writeSetIn(implementerBrief), appendOnly: plan.config.plan.appendOnly, report })
+  if (!outside.length) return 'Changed outside it: none.'
+  const list = (paths) => short(paths.map((path) => `\`${path}\``), 20).join(', ')
+  if (!unexplained.length) return `Changed outside it, and named in the report: ${list(outside)}. Judge whether the reasons hold.`
+  return `Changed outside it: ${list(outside)}. Not named in the report: ${unexplained.length === outside.length ? 'all of these' : list(unexplained)}. Find out why.`
 }
 
 const TIER = {
@@ -79,7 +98,7 @@ export function renderValidatorBrief(slice, plan, { base, notes, implementerBrie
     [
       '## Commands',
       [
-        `1. \`git status --porcelain -uall\` and \`git diff --stat ${base}\`: what changed, and what lies outside the write set.`,
+        `1. \`git status --porcelain -uall\` and \`git diff --stat ${base}\`: what changed.`,
         '2. While you review and fix: single test files only.',
         `3. \`${verify} --check --specs <files> --list-steps\` shows what the check would run and what it leaves to the milestone. \`--specs\` names the older tests you have a reason to suspect and the check does not find itself; leave it out when there are none, and say why in the report.`,
         `4. \`${verify} --check --specs <files>\`, once, when your fixes are in. Change no file while it runs.${mainFlows(slice, plan)}`,
@@ -87,7 +106,7 @@ export function renderValidatorBrief(slice, plan, { base, notes, implementerBrie
       ].join('\n'),
       `What each run covers, and why no slice runs everything: ${PROCESS}, section 15.`,
     ],
-    ['## Write set, from the implementer\'s brief', writeSet],
+    ['## Write set, from the implementer\'s brief', writeSet, outsideLine(slice, plan, base, implementerBrief)],
     ['## Criteria', criteriaLines([...owned, ...sliceWide])],
     followUps.length && ['## Follow-ups that land here, to check like criteria', bullets(followUps)],
     ['## Decisions to find in the code', decisionLines(slice, plan)],

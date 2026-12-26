@@ -2,7 +2,8 @@ name: test
 
 on:
   push:
-    branches: [main]
+    # A release is tested on a branch of its own first: people install what is on main.
+    branches: [main, 'release/**']
   pull_request:
 
 permissions:
@@ -52,3 +53,52 @@ jobs:
           node-version: 26
       - name: Set up projects and run their own checks
         run: node --test --test-concurrency=1 skills/project-kickoff/scripts/whole-skill.test.mjs
+
+  module-tests:
+    name: the modules' own tests (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 26
+      - name: Set up a project with every module
+        run: node .github/scripts/sample-project.mjs "$RUNNER_TEMP/project"
+      - name: Run the tests it came with
+        run: |
+          cd "$RUNNER_TEMP/project"
+          git init --quiet --initial-branch main
+          git add --all
+          git -c user.name=test -c user.email=test@example.com commit --quiet --message "Set up"
+          node --test --test-concurrency=2 ".github/scripts/*.test.mjs" "infra/**/*.test.mjs" "site/scripts/*.test.mjs" "research/**/*.test.mjs"
+
+  secret-scan:
+    name: a new project passes its own secret scan
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 26
+      - name: Set up a project with every module
+        run: node .github/scripts/sample-project.mjs "$RUNNER_TEMP/project"
+      - name: Scan it, and this repository, with gitleaks
+        run: |
+          scan() { docker run --rm -v "$1:/repo:ro" "$IMAGE" dir /repo "${@:2}" --redact --no-banner --verbose --exit-code 1; }
+          scan "$RUNNER_TEMP/project" --config /repo/.github/scanners/gitleaks.toml
+          scan "$GITHUB_WORKSPACE"
+        env:
+          IMAGE: ghcr.io/gitleaks/gitleaks:v8.30.1@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f

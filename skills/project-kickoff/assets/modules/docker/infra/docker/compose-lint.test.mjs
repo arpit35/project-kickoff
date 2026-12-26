@@ -67,7 +67,10 @@ describe('a service', () => {
   })
 
   it('fails on the network of the machine itself, where every port is open', () => {
-    assert.match(found(model({ ports: undefined, network_mode: 'host' }))[0], /^ports db: uses the network of the machine/)
+    assert.match(
+      found(model({ ports: undefined, network_mode: 'host' }))[0],
+      /^ports db: uses the network of the machine/,
+    )
   })
 
   it('fails without a memory limit, or when it may swap', () => {
@@ -85,7 +88,12 @@ describe('a service', () => {
   it('fails when a secret is written in the file, by itself or inside an address', () => {
     assert.match(found(model({ environment: { POSTGRES_PASSWORD: 'hunter2' } }))[0], /^secrets db: POSTGRES_PASSWORD/)
     assert.match(found(model({ environment: { DATABASE_URL: 'postgresql://app:hunter2@db/app' } }))[0], /DATABASE_URL/)
-    const fine = { DATABASE_URL: 'postgresql://app:CHANGE_ME@db/app', S3_ACCESS_KEY_ID: 'local', TOKEN: '', WEB_URL: 'http://web:80' }
+    const fine = {
+      DATABASE_URL: 'postgresql://app:CHANGE_ME@db/app',
+      S3_ACCESS_KEY_ID: 'local',
+      TOKEN: '',
+      WEB_URL: 'http://web:80',
+    }
     assert.deepEqual(found(model({ environment: fine })), [])
   })
 
@@ -95,12 +103,20 @@ describe('a service', () => {
       { command: ['app', '--db-password=hunter2'] },
       { entrypoint: ['sh', '-c', 'app --url postgres://app:hunter2@db/app'] },
     ]
-    for (const change of wrong) assert.match(found(model(change))[0], /^secrets db: its (command|entrypoint)/, JSON.stringify(change))
+    for (const change of wrong)
+      assert.match(found(model(change))[0], /^secrets db: its (command|entrypoint)/, JSON.stringify(change))
     const build = { context: '/repo', args: { NPM_TOKEN: 'hunter2', APP: 'api' } }
     assert.deepEqual(found(model({ image: undefined, build })), [
       'secrets db: NPM_TOKEN is written in a Compose file; take it from .env',
     ])
-    const fine = ['redis-server', '--requirepass', '"$REDISCLI_AUTH"', '--password-file', '/run/secrets/x', '--token=CHANGE_ME']
+    const fine = [
+      'redis-server',
+      '--requirepass',
+      '"$REDISCLI_AUTH"',
+      '--password-file',
+      '/run/secrets/x',
+      '--token=CHANGE_ME',
+    ]
     assert.deepEqual(found(model({ command: fine })), [])
   })
 
@@ -123,7 +139,10 @@ describe('a service', () => {
     const message = 'images db: is built from python:3.14, which has no digest'
     assert.deepEqual(found(built, { variables, readDockerfile }), [message])
     assert.deepEqual(paths, [join('/repo', 'infra/docker/api.Dockerfile')])
-    assert.deepEqual(found(model({ image: undefined, build: { context: '/repo', dockerfile_inline: 'FROM python:3.14' } })), [message])
+    assert.deepEqual(
+      found(model({ image: undefined, build: { context: '/repo', dockerfile_inline: 'FROM python:3.14' } })),
+      [message],
+    )
   })
 })
 
@@ -176,7 +195,12 @@ describe('the variables', () => {
   })
 
   it('may not give a secret a default, which would then be the password of everybody', () => {
-    const read = variablesOf(['a: ${DB_PASSWORD:-postgres}', 'b: ${APP_URL:-redis://:hunter2@cache}', 'c: ${API_TOKEN:-}', 'd: ${DB_HOST_PORT:-5432}'])
+    const read = variablesOf([
+      'a: ${DB_PASSWORD:-postgres}',
+      'b: ${APP_URL:-redis://:hunter2@cache}',
+      'c: ${API_TOKEN:-}',
+      'd: ${DB_HOST_PORT:-5432}',
+    ])
     assert.deepEqual(found(model({ ports: undefined }), { variables: read }), [
       'secrets DB_PASSWORD: has a default in a Compose file; write ${DB_PASSWORD:?…} and CHANGE_ME in the example file',
       'secrets APP_URL: has a default in a Compose file; write ${APP_URL:?…} and CHANGE_ME in the example file',

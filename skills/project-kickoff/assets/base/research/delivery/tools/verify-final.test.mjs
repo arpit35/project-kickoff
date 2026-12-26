@@ -222,6 +222,17 @@ describe('a changed file', TOGETHER, () => {
     assert.equal((await p.verify('--check')).last.final, true)
   })
 
+  it('that is a test keeps the run open when no step runs it, also when one reads its folder', async (t) => {
+    const p = sampleProject(t, (verify, steps) => steps.types.inputs.push('shared/**'))
+    p.repo.write('shared/graph/tests/graph.test.ts', 'red\n')
+    p.repo.write('web/tests/day.test.ts', 'x\n')
+    const r = await p.verify('--check')
+    assert.equal(r.last.final, false)
+    assert.match(why(r), /no step runs the test shared\/graph\/tests\/graph\.test\.ts/)
+    assert.doesNotMatch(why(r), /no step that ran reads/)
+    assert.deepEqual((await p.verify('--check', '--list-steps')).last.testsOfNoStep, ['shared/graph/tests/graph.test.ts'])
+  })
+
   it('in shared code is named when there is no main flow to test it', async (t) => {
     const p = sampleProject(t, (verify) => (verify.mainFlows = []))
     p.repo.write('web/src/app/shell.ts', '// 2\n')

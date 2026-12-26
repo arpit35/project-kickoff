@@ -28,8 +28,8 @@ slice's implementer may work in a worktree beside you: its folder is not yours, 
 
 Write the report as you go. Start no large test run before step 5: it would describe a tree you are about to change.
 
-1. **The diff.** `git status --porcelain` and `git diff --stat <base>`. Name every file outside the write set and every file the report does
-   not mention. Ignore the coordinator's files (`research/plan/**`, the ledger, the briefs, `actuals.csv`).
+1. **The diff.** `git diff --stat <base>`, and `git status --porcelain -uall` for the new files, which the first does not show. Name every file
+   the report does not mention. Your brief lists what lies outside the write set: judge whether each reason holds. Ignore the coordinator's files (`research/plan/**`, the ledger, the briefs, `actuals.csv`).
 2. **The implementer's run.** Take the results from `research/delivery/logs/S-NNN/`, not from the prose. It ran only its own tests. So
    search the older tests for every name, text and state the slice changed, and note the files: they are your `--specs`.
 3. **Acceptance, feature by feature.** For each criterion, open the test that is said to prove it.
@@ -110,7 +110,10 @@ The JSON record `research/delivery/reports/S-NNN-validation-r1.json` has the sch
 A question that stops you is asked here and nowhere else: hand back with `blocked: <the question>`, and you are continued with the
 answer. A message sent while you work may reach somebody who does not know your task.
 
-1. `node research/delivery/tools/machine-lock.mjs leftovers` finds nothing of yours.
+1. `node research/delivery/tools/machine-lock.mjs leftovers` finds nothing of yours: no test run, no program you started.
+<!-- only: server -->
+   So with containers: `docker compose down` for a stack that you started.
+<!-- /only -->
 2. In the shared tree, set your own row in `research/PROGRESS.md` to `validated`, or to `blocked` after a REJECT. In a worktree, leave it.
 3. Reply in at most 20 lines: the verdict, the report's path, each defect fixed or deferred in one line, the files you changed, what waits
    for the owner, and the last line of the check.

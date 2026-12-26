@@ -18,11 +18,13 @@ const config = {
     runners: { linux: 'linux-runner', macos: 'mac-runner' },
     shards: 2,
     timeoutMinutes: 30,
+    keep: ['app/pictures'],
+    report: 'app/junit.xml',
   },
 }
 const matrix = (os, browsers) => ({ milestones: [{ id: 'M0', matrix: { os, browsers } }] })
-const cells = (options, plan = matrix(['linux', 'macos'], ['chromium', 'webkit'])) =>
-  cellsOf({ milestone: 'M0', ...options }, plan, config, () => true)
+const cells = (options, plan = matrix(['linux', 'macos'], ['chromium', 'webkit']), runners = config.scenarios.runners) =>
+  cellsOf({ milestone: 'M0', ...options }, plan, { ...config, scenarios: { ...config.scenarios, runners } }, () => true)
 
 describe('the jobs of a milestone', () => {
   it("are its matrix's systems and browsers, in shards", () => {
@@ -55,6 +57,17 @@ describe('the jobs of a milestone', () => {
     assert.deepEqual(all.map((cell) => [cell.name, cell.run[0]]), [['linux', 'play M0'], ['macos', 'play M0']])
     // A command that asks for a browser would run with none, and could be green without a test.
     assert.throws(() => cells({}, plan), /use \{browser\}, but the matrix of M0 names none/)
+  })
+
+  it('keep their report under the name of their system, so that it can be counted afterwards', () => {
+    const [first] = cells({}, matrix(['Windows (Python 3.13)', 'linux'], ['webkit']), { windows: 'windows-runner', linux: 'x' })
+    assert.deepEqual(
+      [first.system, first.artifact, first.report, first.keep],
+      ['Windows (Python 3.13)', 'windows-python-3-13-webkit-1-of-2', 'app/junit.xml', 'app/pictures\napp/junit.xml'],
+    )
+    const { report, ...without } = config.scenarios
+    const silent = { ...config, scenarios: without }
+    assert.throws(() => cellsOf({ milestone: 'M0' }, matrix(['linux'], ['webkit']), silent, () => true), /scenarios\.report is missing/)
   })
 
   it('need a known milestone, a runner for each system, and scenarios in the settings', () => {

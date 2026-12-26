@@ -11,6 +11,8 @@ Wrong use gives one line and exit code 2.
 | `prove.mjs` | Whoever fixes a test that fails only sometimes | Runs one test many times and names every failure |
 | `check-records.mjs` | Agents before they hand back, the coordinator | Whether a report, or all the records together, are complete and agree |
 | `conflict-markers.mjs`, `advisories.mjs`, `bundle-size.mjs` | Steps of `verify.mjs` | Conflict markers left in a file; which security advisories the slice brought in; how much the first page load weighs |
+| `changed-coverage.mjs`, `generated.mjs` | Steps of `verify.mjs` | Coverage of what the slice wrote, and not of the old lines beside it; whether generated files are as their generator makes them |
+| `matrix-report.mjs` | Milestone tester | Whether every cell of the milestone's matrix really ran and passed |
 | `worktree.mjs` | Coordinator | Opens, checks and closes the worktrees of slices that are built side by side |
 | `watch-stuck.mjs` | Coordinator | Says when a run stands still or an agent waits for something that is gone |
 | `record.mjs`, `agent-time.mjs` | Coordinator | [Keep the records](#record-keeping) and measure where time went |
@@ -28,14 +30,15 @@ node research/delivery/tools/verify.mjs --slice S-001 --steps <step>,<step>
 
 **Which tests run where, and why, is in [section 15 of the delivery process](../../plan/delivery-process.md#15-which-tests-run-where).** Here is how the tool carries it out.
 
-- **Look first.** `--list-steps` with any of these prints what would run, why, and what is left to the milestone. It starts nothing. Its last line also names changed files that no step reads (`readByNoStep`) and
-  languages and lockfiles that no scan reads (`readByNoScan`): something new in the project needs a step of its own, or a reason under `notScanned`.
+- **Look first.** `--list-steps` with any of these prints what would run, why, and what is left to the milestone. It starts nothing. Its last line also names changed files that no step reads (`readByNoStep`), changed
+  tests that no step runs (`testsOfNoStep`), and languages and lockfiles that no scan reads (`readByNoScan`): something new in the project needs a step of its own, or a reason under `notChecked` or `notScanned`.
 - **What changed** is the difference between the base commit and the files on disk, new files too. The base is `--base`, else the line `Base commit: <commit>` in the slice's brief, else, in a
   worktree of its own, the commit where the lane's branch left the default branch, else `HEAD`. The first line of a run says which one. With `--full` everything counts as changed.
 - **`--tests` and `--specs`** add test files by name, from the root or as the step's folder sees them. `none` stands for none. What the slice itself added or changed is found without naming it.
 - **Cheap checks come first.** Then each long step takes the machine lock for itself. A step whose need (`needs`) is red waits, because it would only repeat that failure in other words. It is still owed.
 - **Three ways on.** `--after-fix` runs what failed and what the fix reaches, and merges it into the newest run. `--resume` finishes a run that stopped, on the same tree. `--steps` runs named steps again;
   on an unchanged tree a red step may run `maxReruns` times more. Add `--own`, `--check` or `--full` to mean that run instead of the newest one.
+- **Wrong versions stop it before it begins.** With `versions` in the settings a run asks each program for its version and compares it with the number the project pins. A run with another one proves nothing.
 - **Start a long run in the background** and wait for its end; do not poll the log.
 
 ### Reading a run
@@ -49,8 +52,8 @@ Each step gives one line; the last line counts:
 
 | In the last line | Means |
 |---|---|
-| `final: true` | The run counts. Everything it owed was checked on the tree as it is now: each step has a green result or a stated reason, a test ran in each test file the slice wrote or named, coverage was judged, and each changed file was read by a step. Quote this line in the report |
-| `notFinal` | Everything that keeps it from counting. For a changed file that no step reads: add a step that reads it, or a reason under `notChecked`. For new code no test is known for: name its tests with `--specs`. When nothing has changed because the slice is committed: name its first commit's parent with `--base` |
+| `final: true` | The run counts. Everything it owed was checked on the tree as it is now: each step has a green result or a stated reason, a test ran in each test file the slice wrote or named, coverage was judged, each changed file was read by a step and each changed test is run by one. Quote this line in the report |
+| `notFinal` | Everything that keeps it from counting. For a changed file that no step reads: add a step that reads it, or a reason under `notChecked`. For a test that no step runs, such as those of a new shared package: `inputs` only say when a step runs, so it needs a step with a pattern for it under `tests`. For new code no test is known for: name its tests with `--specs`. When nothing has changed because the slice is committed: name its first commit's parent with `--base` |
 | `stopped` | It ended early: a program is missing (`by: programs`, before the first step), a cheap check is red, or files changed while it ran. `next` gives the ways on |
 | `unstable` | A step was red and then green without a change. That is a defect, not luck; see `prove.mjs` |
 | `notInstalled`, `notSetUp`, `takenOut` | Nobody checked this: a program is missing ([Scanners](#scanners)), the folder is not there yet, or the owner has taken the step out, with the decision's id. A milestone's run cannot be final while a program is missing |
@@ -71,23 +74,33 @@ verdict rests on to `verdict/` beside it. A slice or milestone can be run again 
 ```bash
 node research/delivery/tools/machine-lock.mjs run -- docker compose build    # also: status, leftovers
 node research/delivery/tools/prove.mjs --slice S-001 "frontend/tests/unit/items.test.ts::keeps the order after a delete"
+node research/delivery/tools/matrix-report.mjs --milestone M0
 node research/delivery/tools/watch-stuck.mjs --once
 node research/delivery/tools/worktree.mjs open S-002                         # also: status, check, close
 ```
 
 - **Machine lock.** `verify.mjs` and `prove.mjs` take it by themselves. Use `run --` for any other heavy command, with the program and its arguments as separate words. It serves in the order of asking, and
   a holder that died is noticed, so nobody ever removes the lock by hand. `leftovers` lists test runs whose owner is gone, with the command that ends them; it ends nothing itself.
+  With a Compose file at the root it also names this project's containers that nobody uses any more: a test stack left running takes memory from every later run.
 - **prove.mjs** needs an entry for the runner under `prove`, with a JUnit report, because only the report shows that the test ran. `--times 50` changes the number of runs, `--load 4` keeps four processor cores
   busy beside it, for a test that fails only on a busy computer. It leaves `proof.json` in the slice's log folder.
+- **matrix-report.mjs** holds what ran against the milestone's `matrix`: each system, with each browser at each size. It reads JUnit reports in `research/delivery/logs/M0/matrix/`, each named after its system: `windows.xml`,
+  `linux.xml`, or a folder `macos-1/` with what CI kept. A cell without a report is "not run", and a pass on the second try is "flaky"; both leave it open. With Playwright, in the app's folder:
+  `PLAYWRIGHT_JUNIT_INCLUDE_RETRIES=1 PLAYWRIGHT_JUNIT_OUTPUT_FILE=../research/delivery/logs/M0/matrix/linux.xml pnpm exec playwright test e2e/milestones/M0.spec.ts --reporter=line,junit`.
 - **watch-stuck.mjs** runs in the background of the coordinator's session while agents work, and ends with one line when somebody has to look. `--once` is for the start of a session and after a restart: a
   restart ends the runs of agents, who then wait for ever. When an agent last wrote is read from Claude Code's own session files; if their form changes, that part says "unknown" and the rest goes on.
 - **worktree.mjs** never merges, commits, pushes or forces. `open` branches from the *local* default branch and gives the lane its own ports and Compose project name. It refuses a slice that `next-slices.mjs` calls
-  not ready, unless you add `--anyway`. `check` says whether a lane is ready to merge, and lists files outside its write set and conflicts. `close` removes a lane only when it is merged and clean, and keeps
+  not ready, unless you add `--anyway`. `check` says whether a lane is ready to merge, and lists files outside its write set and conflicts. `close` removes a lane only when it is merged and clean and its containers are down, and keeps
   its logs. Files that git ignores and that are nowhere else, such as a typed-in key, stop it until you have copied what is needed and add `--discard-ignored`. The steps around it are in
   [running-slices.md](../running-slices.md#several-slices-at-once).
 - **advisories.mjs** runs an audit and compares with the lockfiles at the base commit. A package the slice brought in blocks it; any other finding goes to `advisories.md` in the slice's log folder. In a milestone's run
   every finding blocks. It reads the reports of `trivy`, `pnpm audit`, `npm audit`, `pip-audit` and `uv audit`, and the lockfiles of pnpm, npm, uv, Poetry and Cargo; in any other lockfile it looks for name and version as text.
 - **bundle-size.mjs** adds up what a built page loads at once, packed with gzip. Without limits it only tells the size. After the first real build give it `--max-js` and `--max-css`, a little above that.
+  With `--manifest dist/.vite/manifest.json --pages src/pages/` (Vite, `build.manifest: true`) it holds the largest page to the limits, with everything that page loads at once: where pages are loaded lazily, `index.html` does not show one that pulls in a chart library.
+- **changed-coverage.mjs** runs the tests, then reads the lcov report they wrote. A new file counts whole, an older one only in its changed lines, all of it together against the limit. Vitest, Jest, coverage.py and others write lcov:
+  `["node", "../research/delivery/tools/changed-coverage.mjs", "--base", "{base}", "--lcov", "{logs}/{step}/lcov.info", "--limit", "{coverage}", "--", "pnpm", "vitest", …]`. A repair of three lines is let pass with a few open places in older files (`--spare`), and says so.
+- **generated.mjs** answers whether an API client, a schema or a list was made anew after its source changed: `generated.mjs --writes "src/api/**" -- pnpm gen:api`. `git diff` cannot tell that in a slice, whose own changes are not committed. It puts
+  the files back as they were, and `--keep <folder>` holds what the generator made. Where a generator has a check option of its own, use that one.
 
 ## Scanners
 
@@ -207,13 +220,14 @@ and write the reason into the decisions log.
 | `steps` | The checks. Cheap ones run first, then by `order`, then as they are listed |
 | `sharedCode` | Patterns of code that most of the product uses. A change there adds the main flows |
 | `mainFlows` | Test files of the few flows that show the product works as a whole. A name that is not there is an error |
-| `areas` | Which tests belong to which code, by name: `{ "code": "src/features/{area}/**", "tests": ["e2e/{area}*.spec.ts"] }`. The word in braces is yours |
+| `areas` | Which tests belong to which code, by name: `{ "code": "src/features/{area}/**", "tests": ["e2e/{area}*.spec.ts"] }`. The word in braces is yours. It chooses tests only in a step whose `inputs` hold that code |
 | `imports` | To follow imports in JavaScript, TypeScript and Python: `code` (patterns), `aliases`, `pythonRoots` (folders that imports start from, `*` allowed) |
 | `notChecked` | `[{ "files": [patterns], "why": "…" }]`: changed files that no step has to read, each with the reason. CI reads this list too |
 | `notScanned` | `[{ "files": ["**/*.gd"], "why": "Semgrep has no rules for it" }]`: a language that no scan has rules for, or a lockfile that no audit reads, each with the reason. The doctor shows it as decided and stops asking |
 | `leftovers` | Words by which a test runner is known in the process list, for `machine-lock.mjs leftovers` |
 | `prove` | For `prove.mjs`: `tests`, `cwd`, `command`, `env`. Besides the words below, `{times}` when the runner repeats by itself, `{title}`, `{titlePattern}` |
 | `scan` (only in `steps/`) | `{ "semgrepRules": ["p/python"], "files": ["**/*.py"] }`: rule sets of this part and the files they are for. A language that neither a part names here nor `notScanned` is told as `readByNoScan` |
+| `versions` | `[{ "program": "uv", "pinnedIn": "backend/pyproject.toml", "field": "tool.uv.required-version" }]`: the file, and for JSON and TOML the field, where the project pins a program's version. `args` when the program is not asked by `--version`. A pin counts when a step of its part runs; a file that is not there yet is no error |
 | `ports` (only in `steps/`) | Environment variables that hold a port of this part's servers and containers. Each lane gets its own numbers, and a `COMPOSE_PROJECT_NAME`. Name every port a lane really opens |
 
 ### A step
@@ -241,7 +255,7 @@ Only `id`, `kind` and a command are needed. A command is a list of words, one fo
 | `order`, `group` | Smaller numbers first; neighbours with the same group run side by side |
 | `program`, `ifMissing` | `"ifMissing": "note"` lets a slice pass without a program that is not installed; a milestone needs it all the same. `program` names it when it is not the first word |
 | `off` | The id of the owner's decision that takes this step out; see [Scanners](#scanners) |
-| `stopAfter` | A number for the runner's own limit of failures, given as `{stopAfter}` |
+| `stopAfter` | A number for the runner's own limit of failures, given as `{stopAfter}`: hundreds of failures with one cause cost an hour and say no more than fifty. After a step reached it nobody knows the rest, so after a fix it runs whole again. Not below 50, or that costs more than it saves; 0 is no limit |
 | `env`, `timeoutMinutes`, `note` | Its own environment; a limit, if you want one; a word for the reader |
 
 | `kind`, in the order of a run | Runs in | What is special |
@@ -307,6 +321,27 @@ A library in plain Node. Its suite is quick, so it always runs whole, and Node j
 }
 ```
 
+A package that two parts share, `shared/price/`, with a manifest and a lockfile of its own. The app's steps read it, and none of them runs its tests. So it brings its own file, `shared-price.json`, in the slice that makes it:
+
+```json
+{
+  "imports": { "code": ["shared/price/**/*.ts"] },
+  "steps": [
+    { "id": "price-install", "kind": "static", "cwd": "shared/price", "runIfMissing": "shared/price/node_modules",
+      "inputs": ["shared/price/{package.json,pnpm-lock.yaml}"], "command": ["pnpm", "install", "--frozen-lockfile"] },
+    { "id": "price-types", "kind": "static", "cwd": "shared/price", "needs": ["price-install"],
+      "inputs": ["shared/price/**/*.{ts,json}"], "command": ["pnpm", "exec", "tsc", "--noEmit"] },
+    { "id": "price-own-tests", "kind": "own-tests", "cwd": "shared/price", "needs": ["price-install"], "tests": ["shared/price/tests/**/*.test.ts"],
+      "scoped": ["pnpm", "exec", "vitest", "run", "--reporter=default", "--reporter=junit", "--outputFile.junit={report}", "{test}"] },
+    { "id": "price-tests", "kind": "unit", "cwd": "shared/price", "needs": ["price-install"], "tests": ["shared/price/tests/**/*.test.ts"], "inputs": ["shared/price/**"],
+      "command": ["pnpm", "exec", "vitest", "run", "--reporter=default", "--reporter=junit", "--outputFile.junit={report}", "--coverage", "--coverage.include=src/**",
+        "--coverage.thresholds.lines={coverage}", "--coverage.thresholds.branches={coverage}", "--coverage.thresholds.functions={coverage}"] }
+  ]
+}
+```
+
+With CI it also needs `shared-price.ci.json`, like those of the other parts.
+
 After a change try `--list-steps` on a slice, then a run that you break on purpose: put one mistake into a source file and see that the right step finds it.
 
 ## Changing the tools
@@ -315,3 +350,6 @@ They have tests of their own, which use small repositories in the system's tempo
 Are there none here? Then the set-up is the lean one. Before you change a tool, bring them: `"form": "whole"` in `research/kickoff.json`, and one more run of the scaffold of the skill `project-kickoff`.
 State that all worktrees share (the lock, its queue, running commands, open lanes) is in the folder `delivery/` inside `.git`, and can be deleted when nothing runs. A tool is changed in a tooling step
 of its own, never in the middle of a slice.
+
+**Taking over a newer version of the skill** is such a step too, while no agent works. Update the skill, then run its scaffold with `research/kickoff.json`, first with `--dry-run`. It replaces the files that nobody changed. Beside one
+that you changed the new one lies as `.kickoff-new`: merge each of these, the tools and their settings first, and delete it. Then the tools' tests, `verify.mjs --list-steps` on the last slice, `check-records.mjs`, and one line in the decisions log with both versions: the old one stands in the scaffold's record, `.kickoff-files.json` in the folder `research/`, until the scaffold ran, and the new one after it.

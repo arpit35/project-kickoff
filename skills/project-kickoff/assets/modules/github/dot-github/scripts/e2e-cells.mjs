@@ -2,6 +2,9 @@
 // names. A product without browsers names none, and has one job for each system. The commands, shards and limits come
 // from `scenarios` (ci-config.mjs). It says how many minutes the run can last at most, because some systems cost many
 // times what Linux does (minutes.mjs calculates it).
+//
+// What a job keeps is named after its system, browser and part, for example `windows-chromium-1-of-2`: so
+// matrix-report.mjs knows afterwards which cell a report is from.
 import { appendFileSync, existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 
@@ -35,6 +38,8 @@ function parseArgs(argv) {
 /** "windows (Python 3.13)" begins with windows: the plan may say more about a system than its name. */
 const begins = (entry, name) => new RegExp(`^${name.replace(/[^\w ]/g, '\\$&')}(?!\\w)`, 'i').test(entry)
 
+const nameOf = (text) => text.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')
+
 /** The wanted items of a list, or all of them for an empty choice; a wrong one is an error, never a smaller run. */
 function choose(all, wanted, what) {
   const names = (wanted ?? '').split(',').map((name) => name.trim()).filter(Boolean)
@@ -47,6 +52,7 @@ function choose(all, wanted, what) {
 export function cellsOf({ milestone: id, systems, browsers }, plan, config, exists) {
   const { scenarios } = config
   if (!scenarios) throw new UsageError('e2e-cells: no file in research/delivery/steps/ has scenarios')
+  if (!scenarios.report) throw new UsageError('e2e-cells: scenarios.report is missing: the JUnit file that proves which tests ran')
   const milestone = plan.milestones?.find((each) => each.id === id)
   if (!milestone) throw new UsageError(`e2e-cells: ${id} is not a milestone of ${PLAN}`)
   const { os = [], browsers: named = [] } = milestone.matrix ?? {}
@@ -60,7 +66,9 @@ export function cellsOf({ milestone: id, systems, browsers }, plan, config, exis
     if (!runner) throw new UsageError(`e2e-cells: scenarios.runners has no runner for ${system}`)
     return (chosen.length ? chosen : ['']).flatMap((browser) => {
       const name = browser ? `${system}, ${browser}` : system
-      return jobsOf({ ...scenarios, name, runner, browsers: [browser] }, config, exists, { milestone: id })
+      const keep = [...new Set([...(scenarios.keep ?? []), scenarios.report])]
+      const jobs = jobsOf({ ...scenarios, name, runner, keep, browsers: [browser] }, config, exists, { milestone: id })
+      return jobs.map((job) => ({ ...job, system, report: scenarios.report, artifact: nameOf(job.name) }))
     })
   })
 }

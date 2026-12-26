@@ -24,7 +24,11 @@
       "name": "Frontend: unit and component tests",
       "folder": "frontend",
       "exists": "frontend/package.json",
-      "changes": ["frontend/**", "shared/**"],
+      "changes": [
+        "frontend/**", "shared/**", "infra/docker/web/**", "infra/docker/web.Dockerfile", "docs/design/**",
+        "research/delivery/delivery.config.json", "research/delivery/steps/**"
+      ],
+      "alsoOn": ["README.md"],
       "toolchain": "node",
       "packageManager": "pnpm",
       "versionFile": "frontend/.nvmrc",
@@ -38,7 +42,10 @@
       "name": "Frontend: browser tests",
       "folder": "frontend",
       "exists": "frontend/package.json",
-      "changes": ["frontend/**", "shared/**"],
+      "changes": [
+        "frontend/**", "shared/**", "infra/docker/web/**", "infra/docker/web.Dockerfile",
+        "research/delivery/delivery.config.json"
+      ],
       "toolchain": "node",
       "packageManager": "pnpm",
       "versionFile": "frontend/.nvmrc",
@@ -48,6 +55,20 @@
       "run": ["pnpm test:e2e --project='{browser}*' --shard={shard}"],
       "browsers": ["chromium"],
       "shards": 2,
+      "timeoutMinutes": 25,
+      "keepOnFailure": ["frontend/playwright-report", "frontend/test-results"]
+    },
+    {
+      "name": "Frontend: pictures",
+      "folder": "frontend",
+      "exists": "frontend/e2e/__screenshots__",
+      "changes": ["frontend/**", "shared/**"],
+      "toolchain": "node",
+      "packageManager": "pnpm",
+      "versionFile": "frontend/.nvmrc",
+      "lockfile": "frontend/pnpm-lock.yaml",
+      "install": ["pnpm install --frozen-lockfile"],
+      "run": ["pnpm test:visual"],
       "timeoutMinutes": 25,
       "keepOnFailure": ["frontend/playwright-report", "frontend/test-results"]
     }
@@ -63,6 +84,7 @@
     "runners": { "linux": "ubuntu-latest", "windows": "windows-latest", "macos": "macos-latest" },
     "shards": 1,
     "timeoutMinutes": 30,
+    "report": "frontend/test-results/junit.xml",
     "keep": ["frontend/playwright-report", "frontend/test-results"]
   }
 }

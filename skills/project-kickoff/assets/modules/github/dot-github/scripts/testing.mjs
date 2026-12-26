@@ -57,7 +57,9 @@ export async function capture(fn) {
  * end in `.tmpl` and hold placeholders. The same tests run in both places, so a broken template is found at its source.
  */
 const FOLDER = join(ROOT, existsSync(join(ROOT, '.github')) ? '.github' : 'dot-github')
-const readOwn = (path) => readFileSync(path, 'utf8').replace(/(?<!\$)\{\{[A-Z][A-Z0-9_]*\}\}/g, 'filled-in')
+/** A template's text with something in its placeholders, and without the marks around what only some projects get. */
+const filled = (text, by) => text.replace(/(?<!\$)\{\{[A-Z][A-Z0-9_]*\}\}/g, by).replace(/^\s*<!-- (only: .*|\/only) -->\r?\n/gm, '')
+const readOwn = (path) => filled(readFileSync(path, 'utf8'), 'filled-in')
 
 /** The workflows: `{ 'ci.yml': text }`. */
 export function ownWorkflows() {
@@ -79,8 +81,8 @@ const roots = BASE === ROOT ? [ROOT] : readdirSync(join(ROOT, '..')).map((name) 
 /** The settings that CI shares with verify.mjs: `{ delivery, steps }`, steps being `{ file: its JSON }`. */
 export function ownDelivery() {
   const file = join(BASE, 'research', 'delivery', 'delivery.config.json')
-  const text = readFileSync(existsSync(file) ? file : `${file}.tmpl`, 'utf8').replace(/\{\{[A-Z][A-Z0-9_]*\}\}/g, '1')
-  return { delivery: JSON.parse(text), steps: Object.assign({}, ...roots.map(stepsIn)) }
+  const text = readFileSync(existsSync(file) ? file : `${file}.tmpl`, 'utf8')
+  return { delivery: JSON.parse(filled(text, '1')), steps: Object.assign({}, ...roots.map(stepsIn)) }
 }
 
 /** A module of the delivery tools, for comparing what CI reads with what they read. */

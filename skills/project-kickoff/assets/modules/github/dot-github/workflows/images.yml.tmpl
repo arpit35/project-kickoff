@@ -76,6 +76,8 @@ jobs:
           load: true
           tags: under-test:latest
           labels: ${{ steps.meta.outputs.labels }}
+          # The last stage brings the system's packages up to date, and a cached one would keep those of its first day.
+          no-cache-filters: runtime
           cache-from: type=gha,scope=${{ matrix.image.name }}
           cache-to: type=gha,mode=max,scope=${{ matrix.image.name }}
 
@@ -98,6 +100,7 @@ jobs:
           outputs: type=image,name=${{ steps.name.outputs.name }},push-by-digest=true,name-canonical=true,push=true
           provenance: mode=max
           sbom: true
+          no-cache-filters: runtime
           cache-from: type=gha,scope=${{ matrix.image.name }}
           cache-to: type=gha,mode=max,scope=${{ matrix.image.name }}
       - name: Pull it back, to check what was really pushed

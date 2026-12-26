@@ -42,7 +42,8 @@ every area that you could say how good it is; if a sample shows the same mistake
   spike where a belief is unproven.
 - [ ] Write sets are as narrow as the work and name every place the work needs, tests, migrations and `README.md` too.
   No slice has a user interface in two parts.
-- [ ] The first slices bring what the scaffold expects: start commands, ports, health addresses, test projects.
+- [ ] The first slices bring what the scaffold expects: start commands, ports, health addresses, test projects. Every line
+  of [`foundation-checklist.md`](foundation-checklist.md) is a criterion of an early slice, or has a reason why not.
 - [ ] `scope.out` names what a builder would be tempted to add.
 - [ ] Tests fit the criteria: nothing that needs a browser is planned as a unit test, nothing simple only through the
   browser.
@@ -66,7 +67,8 @@ every area that you could say how good it is; if a sample shows the same mistake
   word on what the others do.
 - [ ] With a date that cannot move, the parts in "What falls first" can really be dropped alone, and they come late.
 - [ ] The matrix fits the people in the vision brief. Each release ends in a gate with points that can be proven, and
-  has an audit slice before it when its size or risk asks for one.
+  has an audit slice before it when its size or risk asks for one. The gate that opens the product to others asks for the
+  first steps, a way to get help and to report a security hole, the legal texts and the licence, as far as they apply.
 - [ ] Accounts, keys, paid services and go-live come last, and nothing earlier waits for them. An outside service the
   product stands or falls with is tried early, in one spike.
 

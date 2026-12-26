@@ -1,9 +1,9 @@
 # The security checks that ci.yml runs on every push and pull request. The images are scanned in images.yml, where they
 # are built.
 #
-#   policy         the CI scripts' own tests, pinned actions and images, least privilege, accepted risks, the `quick`
-#                  checks of the project's parts, the plan and the delivery records, Renovate's settings, and a scan of
-#                  the whole history for secrets
+#   policy         the CI scripts' own tests, the workflows' own mistakes, pinned actions and images, least privilege,
+#                  accepted risks, the `quick` checks of the project's parts, the plan and the delivery records,
+#                  Renovate's settings, and a scan of the whole history for secrets
 #   code           Semgrep: risky patterns in our own code
 #   dependencies   Trivy: known holes in every lockfile, and risky settings in Dockerfiles and infrastructure code
 #
@@ -25,6 +25,7 @@ defaults:
     shell: bash
 
 env:
+  ACTIONLINT_IMAGE: rhysd/actionlint:1.7.12@sha256:b1934ee5f1c509618f2508e6eb47ee0d3520686341fec936f3b79331f9315667
   GITLEAKS_IMAGE: ghcr.io/gitleaks/gitleaks:v8.30.1@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f
   SEMGREP_IMAGE: semgrep/semgrep:1.181.0@sha256:81474464c1f07483ba0682a44787fd93c91397419762a04abe2bafaae396304b
   TRIVY_IMAGE: aquasec/trivy:0.76.0@sha256:2416d1f74045b57274df1a340eee6b510cacd73c66a6ccb8da092b117eb7d222
@@ -58,6 +59,11 @@ jobs:
         if: ${{ !cancelled() && hashFiles('research/**/*.test.mjs') != '' }}
         run: node --test "research/**/*.test.mjs"
       <!-- /only -->
+      # A misspelt output is empty in GitHub, not an error, and then a job is skipped in silence. It reads every workflow,
+      # and the shell lines in them.
+      - name: The workflows have no mistakes of their own
+        if: ${{ !cancelled() }}
+        run: docker run --rm -v "$PWD:/repo:ro" -w /repo "$ACTIONLINT_IMAGE" -color
       - name: Actions are pinned to commits
         if: ${{ !cancelled() }}
         run: node .github/scripts/actions-pinned.mjs

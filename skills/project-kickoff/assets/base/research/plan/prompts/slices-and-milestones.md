@@ -39,6 +39,7 @@ below.
      addresses and settings in `infra/docker/README.md` and in the workflows under `.github/`, and the scripts and
      test projects that the steps in `research/delivery/delivery.config.json` and `research/delivery/steps/` call,
      as far as these files exist;
+   - so does every line of [`foundation-checklist.md`](foundation-checklist.md), or your note says why not;
    - vertical: each ends in something that can be used and proven;
    - `dependsOn` only for a real need;
    - `writeSet` as narrow as the work, so that slices of the same milestone can run side by side where that comes
@@ -66,7 +67,16 @@ below.
 8. **For each release** the `releaseGate` in its last milestone: points that can each be proven. Where size or risk asks
    for it, an audit slice over the whole before it (layout, accessibility, security, leftovers). Accounts, keys, paid
    services and go-live come last; only a service the product stands or falls with is tried early, in one spike. The
-   milestone that opens the product to its people also says how they hear of it, how they switch, and who tells them.
+   milestone that opens the product to its people also says how they hear of it, how they switch, and who tells them, and
+   its gate has an item for each of these that applies. A tool for one person needs none of them:
+   - a page for the first steps, kept true by every slice that changes what it shows;
+   - a way to get help, and another to report a security hole in private: `SECURITY.md`, for a site also
+     `/.well-known/security.txt`;
+   - the legal texts that the research names (privacy, imprint, terms), which say the same as `docs/data-map.md`. A
+     lawyer's look takes weeks: it is a line for `owner-actions.md` in your note now, not at the end;
+   - where people have accounts: they can delete theirs and take their data along;
+   - the licence of the code, also when it is "all rights reserved". Until the owner has chosen, every manifest says
+     private and unlicensed; they choose before a repository becomes public.
 9. **`matrix`** for each milestone: everything `plan.testMatrix` names, and what the people in the vision brief use
    besides. `--strict` asks for whatever is missing without a reason under `leftOut`. No browser and no viewport for a
    product without a user interface. A trap you find here (another system, a clone without history) also goes into the

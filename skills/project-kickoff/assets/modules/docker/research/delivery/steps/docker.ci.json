@@ -4,8 +4,11 @@
     {
       "name": "The Compose files keep to the rules",
       "exists": "infra/docker/compose-lint.mjs",
-      "changes": ["compose.yaml", "infra/**/compose*.yaml", "infra/**/env.example", "infra/docker/*.mjs", ".env.example"],
-      "run": ["node --test \"infra/docker/*.test.mjs\"", "node infra/docker/compose-lint.mjs"]
+      "changes": [
+        "compose.yaml", "infra/**/compose*.yaml", "infra/**/env.example", ".env.example", "infra/docker/**/*.mjs",
+        "infra/docker/backup/policy.json", "infra/docker/web/*.envsh", "research/delivery/steps/docker.ci.json"
+      ],
+      "run": ["node --test \"infra/docker/**/*.test.mjs\"", "node infra/docker/compose-lint.mjs"]
     }
   ],
   "stack": {
@@ -22,6 +25,23 @@
       },
       { "service": "web", "exists": "frontend/package.json", "url": "http://127.0.0.1:8080/healthz" }
     ],
+    "after": [
+      "node infra/docker/stack-smoke.mjs",
+      "node infra/docker/keycloak/sign-in-check.mjs"
+    ],
+    "smoke": [
+      {
+        "service": "api",
+        "exists": "backend/pyproject.toml",
+        "port": 8000,
+        "alive": "/livez",
+        "ready": "/readyz",
+        "needs": ["postgres"],
+        "degradedWithout": ["valkey"],
+        "noticesSeconds": 10,
+        "recoversSeconds": 30
+      }
+    ],
     "waitSeconds": 600,
     "timeoutMinutes": 25
   },
@@ -29,6 +49,7 @@
     "registry": "ghcr.io",
     "changes": [".dockerignore", ".github/scanners/**"],
     "timeoutMinutes": 25,
+    "release": { "compose": "compose.yaml", "branch": "main", "url": null, "readySeconds": 180, "watchSeconds": 120, "backSeconds": 300 },
     "list": [
       {
         "name": "web",
@@ -41,7 +62,9 @@
         "name": "api",
         "dockerfile": "infra/docker/api.Dockerfile",
         "exists": "backend/pyproject.toml",
-        "changes": ["backend/**", "shared/**", "infra/docker/api.Dockerfile"]
+        "changes": ["backend/**", "shared/**", "infra/docker/api.Dockerfile"],
+        "services": ["api"],
+        "migrate": "migrate"
       }
     ]
   }

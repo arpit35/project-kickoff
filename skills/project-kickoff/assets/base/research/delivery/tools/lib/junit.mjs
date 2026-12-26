@@ -18,9 +18,12 @@ const attributes = (text) =>
   )
 
 const TAG =
-  /<!--[\s\S]*?-->|<!\[CDATA\[([\s\S]*?)\]\]>|<(\/?)(testsuite|testcase|failure|error|skipped)\b((?:"[^"]*"|'[^']*'|[^"'>])*?)(\/?)>|[^<]+|</g
+  /<!--[\s\S]*?-->|<!\[CDATA\[([\s\S]*?)\]\]>|<(\/?)(testsuite|testcase|failure|error|skipped|flakyFailure|flakyError)\b((?:"[^"]*"|'[^']*'|[^"'>])*?)(\/?)>|[^<]+|</g
 
-/** Every test of a report: `[{ suite, classname, name, file, state, message, text }]`; passed, failed or skipped. */
+/**
+ * Every test of a report: `[{ suite, host, at, classname, name, file, state, flaky, message, text }]`; passed, failed or
+ * skipped. `host` is where Playwright puts its project. `flaky` is a pass on a second try, where the runner says so.
+ */
 export function readJunit(xml) {
   const tests = []
   const suites = []
@@ -36,12 +39,14 @@ export function readJunit(xml) {
       if (!closing) {
         const { classname = '', name = '', file } = attributes(inner)
         const suite = suites.at(-1) ?? {}
-        test = { suite: suite.name ?? '', classname, name, file: file ?? suite.file ?? '', state: 'passed', message: '', text: '' }
+        const from = { suite: suite.name ?? '', host: suite.hostname ?? '', at: suite.timestamp ?? '' }
+        test = { ...from, classname, name, file: file ?? suite.file ?? '', state: 'passed', flaky: false, message: '', text: '' }
         tests.push(test)
       }
       if (closing || selfClosed) test = null
       inside = false
     } else if (test && closing) inside = false
+    else if (test && tag.startsWith('flaky')) test.flaky = true
     else if (test) {
       const bad = tag !== 'skipped'
       if (bad) {

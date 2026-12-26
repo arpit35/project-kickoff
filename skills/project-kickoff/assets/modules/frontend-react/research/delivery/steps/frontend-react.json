@@ -5,18 +5,23 @@
   "sharedCode": [
     "frontend/index.html", "frontend/src/{main,App}.tsx", "frontend/src/index.css",
     "frontend/src/components/layout/**", "frontend/src/lib/routes.ts", "frontend/src/stores/**",
-    "frontend/{package.json,pnpm-lock.yaml}", "frontend/vite.config.ts"
+    "frontend/{package.json,pnpm-lock.yaml}", "frontend/{vite.config,playwright.config,ports}.ts"
   ],
   "mainFlows": [],
   "areas": [
     {
       "code": "frontend/src/features/{area}/**",
       "tests": ["frontend/e2e/{area}*.spec.ts", "frontend/e2e/{area}/**/*.spec.ts"]
-    }
+    },
+    { "code": "frontend/src/{features,pages,components}/**", "tests": ["frontend/e2e/{layout,a11y}.spec.ts"] },
+    { "code": "infra/docker/web/**", "tests": ["frontend/e2e/security-headers.spec.ts"] },
+    { "code": "infra/docker/web.Dockerfile", "tests": ["frontend/e2e/security-headers.spec.ts"] }
   ],
   "imports": { "code": ["frontend/{src,tests,e2e}/**/*.{ts,tsx}"], "aliases": { "@/": "frontend/src/" } },
   "leftovers": ["vitest", "playwright"],
   "ports": ["DEV_PORT", "PREVIEW_PORT", "E2E_PORT"],
+  "versions": [{ "program": "node", "pinnedIn": "frontend/.nvmrc" }],
+  "notChecked": [{ "files": [".vscode/**"], "why": "settings of the editor" }],
   "steps": [
     {
       "id": "frontend-install", "kind": "static", "cwd": "frontend", "onlyIf": ["frontend/pnpm-lock.yaml"],
@@ -40,7 +45,8 @@
       "scoped": ["pnpm", "exec", "eslint", "--max-warnings=0", "--no-warn-ignored", "{file}"]
     },
     {
-      "id": "format", "kind": "static", "proves": false, "onlyIf": ["frontend/.prettierrc.json"],
+      "id": "format", "kind": "static", "proves": false,
+      "onlyIf": ["frontend/package.json", "frontend/.prettierrc.json"],
       "needs": ["frontend-install"],
       "files": ["**", "!research/**", "!.claude/**", "!backend/**/*.py"],
       "wholeWhen": ["frontend/{.prettierrc.json,.prettierignore}"],
@@ -52,7 +58,18 @@
       ]
     },
     {
-      "id": "frontend-guards", "kind": "static", "cwd": "frontend", "onlyIf": ["frontend/tests/guards"],
+      "id": "frontend-api-client", "kind": "static",
+      "onlyIf": ["frontend/package.json", "frontend/src/lib/api", "backend/apps/api/openapi.json"],
+      "needs": ["frontend-install"],
+      "inputs": ["backend/apps/api/openapi.json", "frontend/src/lib/api/**", "frontend/{package.json,pnpm-lock.yaml}"],
+      "command": [
+        "node", "research/delivery/tools/generated.mjs", "--writes", "frontend/src/lib/api/**", "--keep",
+        "{logs}/{step}", "--", "pnpm", "-C", "frontend", "gen:api"
+      ]
+    },
+    {
+      "id": "frontend-guards", "kind": "static", "cwd": "frontend",
+      "onlyIf": ["frontend/package.json", "frontend/tests/guards"],
       "needs": ["frontend-install"],
       "command": [
         "pnpm", "exec", "vitest", "run", "--reporter=default", "--reporter=junit", "--outputFile.junit={report}",
@@ -68,9 +85,12 @@
     {
       "id": "first-load", "kind": "build", "lock": false, "proves": false, "onlyIf": ["frontend/package.json"],
       "needs": ["frontend-build"],
-      "note": "After the first real build add --max-js and --max-css, a little above what it says",
+      "note": "After the first real build add --max-js and --max-css, a little above what it says. Vite writes the manifest with build.manifest: true",
       "inputs": ["frontend/**", "!frontend/{tests,e2e}/**", "!frontend/**/*.md", "shared/**"],
-      "command": ["node", "research/delivery/tools/bundle-size.mjs", "--html", "frontend/dist/index.html"]
+      "command": [
+        "node", "research/delivery/tools/bundle-size.mjs", "--html", "frontend/dist/index.html", "--manifest",
+        "frontend/dist/.vite/manifest.json", "--pages", "src/pages/"
+      ]
     },
     {
       "id": "frontend-own-tests", "kind": "own-tests", "cwd": "frontend", "onlyIf": ["frontend/package.json"],
@@ -86,14 +106,17 @@
       "needs": ["frontend-build"],
       "env": { "PLAYWRIGHT_JUNIT_OUTPUT_FILE": "{report}" },
       "browsers": { "slice": ["chromium-desktop"], "full": ["*"] },
-      "tests": ["frontend/e2e/**/*.spec.ts"],
+      "tests": ["frontend/e2e/**/*.spec.ts", "!frontend/e2e/**/*.visual.spec.ts"],
+      "stopAfter": 50,
       "scoped": [
         "pnpm", "exec", "playwright", "test", "{testPattern}", "--project={browser}", "--repeat-each={repeats}",
-        "--retries=0", "--forbid-only", "--reporter=line,junit"
+        "--retries=0", "--forbid-only", "--max-failures={stopAfter}", "--output={logs}/{step}",
+        "--reporter=line,junit"
       ]
     },
     {
-      "id": "frontend-tests", "kind": "related-unit", "cwd": "frontend", "onlyIf": ["frontend/package.json"],
+      "id": "frontend-tests", "kind": "related-unit", "cwd": "frontend", "program": "pnpm",
+      "onlyIf": ["frontend/package.json"],
       "needs": ["frontend-install"],
       "inputs": ["frontend/**", "!frontend/e2e/**", "!frontend/**/*.md", "shared/**"],
       "files": ["frontend/{src,tests}/**/*.{ts,tsx}"],
@@ -109,13 +132,13 @@
         "--coverage.thresholds.functions={coverage}", "--coverage.thresholds.lines={coverage}"
       ],
       "scoped": [
-        "pnpm", "exec", "vitest", "related", "--run", "--reporter=default", "--reporter=junit",
-        "--outputFile.junit={report}", "{file}"
+        "node", "../research/delivery/tools/changed-coverage.mjs", "--base", "{base}", "--lcov",
+        "{logs}/{step}/lcov.info", "--limit", "{coverage}", "--", "pnpm", "exec", "vitest", "related", "--run",
+        "--reporter=default", "--reporter=junit", "--outputFile.junit={report}", "{file}"
       ],
       "coverageArgs": [
-        "--coverage", "--coverage.include={source}", "--coverage.thresholds.statements={coverage}",
-        "--coverage.thresholds.branches={coverage}", "--coverage.thresholds.functions={coverage}",
-        "--coverage.thresholds.lines={coverage}"
+        "--coverage", "--coverage.include={source}", "--coverage.reporter=lcovonly",
+        "--coverage.reportsDirectory={logs}/{step}"
       ],
       "rerun": [
         "pnpm", "exec", "vitest", "run", "--reporter=default", "--reporter=junit", "--outputFile.junit={report}",
@@ -127,15 +150,37 @@
       "needs": ["frontend-build"],
       "env": { "PLAYWRIGHT_JUNIT_OUTPUT_FILE": "{report}" },
       "browsers": { "slice": ["chromium-desktop"], "full": ["*"] },
-      "inputs": ["frontend/**", "!frontend/tests/**", "!frontend/**/*.md", "shared/**"],
-      "tests": ["frontend/e2e/**/*.spec.ts"],
+      "inputs": [
+        "frontend/**", "!frontend/tests/**", "!frontend/**/*.md", "shared/**", "infra/docker/web/**",
+        "infra/docker/web.Dockerfile"
+      ],
+      "tests": ["frontend/e2e/**/*.spec.ts", "!frontend/e2e/**/*.visual.spec.ts"],
+      "stopAfter": 50,
+      "note": "A run that is broken as a whole ends after this many failures; 0 is no limit. Below 50 a milestone hides separate ones",
       "command": [
         "pnpm", "exec", "playwright", "test", "--project={browser}", "--retries=0", "--forbid-only",
-        "--reporter=line,junit"
+        "--max-failures={stopAfter}", "--output={logs}/{step}", "--reporter=line,junit"
       ],
       "scoped": [
         "pnpm", "exec", "playwright", "test", "{testPattern}", "--project={browser}", "--retries=0",
-        "--forbid-only", "--reporter=line,junit"
+        "--forbid-only", "--max-failures={stopAfter}", "--output={logs}/{step}", "--reporter=line,junit"
+      ]
+    },
+    {
+      "id": "frontend-pictures", "kind": "docker", "modes": ["own", "check", "full"], "cwd": "frontend",
+      "program": "docker", "ifMissing": "note",
+      "onlyIf": ["frontend/package.json", "frontend/e2e/__screenshots__"], "needs": ["frontend-install"],
+      "note": "In a slice only when it changed what every screen is made of; the milestone compares all of them",
+      "env": { "PLAYWRIGHT_JUNIT_OUTPUT_FILE": "{report}" },
+      "inputs": [
+        "frontend/src/index.css", "frontend/src/components/**", "frontend/public/**", "frontend/pnpm-lock.yaml",
+        "frontend/playwright.Dockerfile", "frontend/e2e/**/*.visual.spec.ts", "frontend/e2e/__screenshots__/**"
+      ],
+      "tests": ["frontend/e2e/**/*.visual.spec.ts"],
+      "stopAfter": 50,
+      "command": [
+        "node", "scripts/playwright-docker.ts", "pictures", "--max-failures={stopAfter}", "--output={logs}/{step}",
+        "--reporter=line,junit"
       ]
     },
     {
@@ -160,7 +205,7 @@
       ]
     },
     {
-      "tests": ["frontend/e2e/**/*.spec.ts"],
+      "tests": ["frontend/e2e/**/*.spec.ts", "!frontend/e2e/**/*.visual.spec.ts"],
       "cwd": "frontend",
       "env": { "PLAYWRIGHT_JUNIT_OUTPUT_FILE": "{report}" },
       "command": [

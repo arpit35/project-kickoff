@@ -6,7 +6,7 @@ import path from 'node:path';
 import { casesWith, inCases, markProblems, moduleOf, treeFor } from './lib/cases.mjs';
 import { UsageError, count, isMain, readArgs, runMain } from './lib/cli.mjs';
 import { countLines, lineAt, listTree, readText } from './lib/files.mjs';
-import { agentProblems, brokenLink, findLinks, namedPaths, readFrontmatter, stripCode } from './lib/markdown.mjs';
+import { agentProblems, brokenLink, findLinks, namedPaths, readFrontmatter, skillVersion, stripCode } from './lib/markdown.mjs';
 import { CASES, caseName, formOf, hasMarks, resolveMarks } from './lib/parts.mjs';
 import { CORE, budgetOf } from './lib/required.mjs';
 import { checkSmallSet } from './lib/small-set.mjs';
@@ -86,6 +86,17 @@ function readSkill(root) {
   return { root, files: tree.files, links: tree.links, text, textFor, assets: path.join(root, 'assets') };
 }
 
+/** The version stands in three files, because each is read alone: a copied skill, the plugin, the marketplace. */
+function versionProblems(root, version) {
+  if (!version) return ['metadata.version is missing: a project records which version set it up'];
+  const name = path.basename(root);
+  const read = (file) => JSON.parse(readText(path.join(root, '../../.claude-plugin', file)) ?? 'null');
+  const said = { 'plugin.json': read('plugin.json'), 'marketplace.json': read('marketplace.json')?.plugins?.find((p) => p.name === name) };
+  return Object.entries(said)
+    .filter(([, plugin]) => plugin?.name === name && plugin.version !== version)
+    .map(([file, plugin]) => `metadata.version is ${version}, .claude-plugin/${file} says ${plugin.version}`);
+}
+
 function checkFrontmatter({ root, files, text }) {
   if (!files.includes('SKILL.md')) return ['SKILL.md is missing'];
   const { values, problems } = readFrontmatter(text('SKILL.md'));
@@ -100,6 +111,7 @@ function checkFrontmatter({ root, files, text }) {
   if (description === '') items.push('the description is missing');
   if (description.length > 1024) items.push(`the description has ${description.length} characters, the limit is 1,024`);
   if (/[<>]/.test(description)) items.push('the description may not hold < or >');
+  items.push(...versionProblems(root, skillVersion(text('SKILL.md'))));
   // Upload to claude.ai refuses a skill with a second SKILL.md; templates end in .tmpl for that.
   const others = files.filter(
     (file) => /(^|\/)SKILL\.md$/.test(file) && file !== 'SKILL.md' && !file.startsWith('evals/'),

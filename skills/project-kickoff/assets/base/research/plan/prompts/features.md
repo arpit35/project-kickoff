@@ -42,6 +42,8 @@ release, or propose a decision that says why it is left out, so that nobody prop
   on what it rests.
 - `states`: all that can appear: empty, loading, partly loaded, error, offline, no permission, too much. For each:
   what the user sees and what they can do now. For a command: its output and its exit code.
+- With a screen, `behaviour` also says what a phone, a tablet and a desktop can each do here, and what the screen says
+  where something is left out. Tests at every size prove only what somebody has decided.
 - `acceptance`: the criteria (below).
 - `observability`: what would tell us in production that it is used and that it works. What is counted, never what
   somebody wrote.

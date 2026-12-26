@@ -1,11 +1,13 @@
 # The local stack of {{PROJECT_NAME}}: what production runs on, on one machine. README.md says what each service is for.
 #
-#   node infra/docker/init-env.mjs                    writes .env with random secrets (once)
-#   docker compose --profile core up -d --wait        starts the services and waits until they are healthy
-#   docker compose --profile '*' down                 stops everything and keeps the data
+#   node infra/docker/stack.mjs          checks, writes .env, starts, waits until all is healthy, shows the addresses
+#   node infra/docker/stack.mjs down     stops everything and keeps the data
+#
+# This file is the local stack only. What runs on a server has a Compose file of its own: docs/runbooks/release.md.
 #
 # Profiles: `core` is the database, the cache, the object storage and the mail catcher; `auth` is sign-in; `app` is our
-# own images, with what they need. `observability` is in infra/observability/compose.yaml.
+# own images, with what they need; `backup` is the store for copies of the database. `tools` holds what a script starts
+# for a moment and nobody starts by hand. `observability` is in infra/observability/compose.yaml.
 #
 # Rules, which infra/docker/compose-lint.mjs holds every service to:
 # - A port is published on 127.0.0.1 only and moves with its *_HOST_PORT variable. With another COMPOSE_PROJECT_NAME
@@ -77,7 +79,18 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?run node infra/docker/init-env.mjs}
       MIGRATOR_DB_PASSWORD: ${MIGRATOR_DB_PASSWORD:?run node infra/docker/init-env.mjs}
       APP_DB_PASSWORD: ${APP_DB_PASSWORD:?run node infra/docker/init-env.mjs}
+      BACKUP_DB_PASSWORD: ${BACKUP_DB_PASSWORD:?run node infra/docker/init-env.mjs}
+      MONITOR_DB_PASSWORD: ${MONITOR_DB_PASSWORD:?run node infra/docker/init-env.mjs}
       KEYCLOAK_DB_PASSWORD: ${KEYCLOAK_DB_PASSWORD:?run node infra/docker/init-env.mjs}
+    # Counts what each statement costs, and logs one that took half a second, without the values in it: those are what
+    # people typed. A value written into the statement itself does show, one more reason for parameters.
+    command:
+      - postgres
+      - -cshared_preload_libraries=pg_stat_statements
+      - -clog_min_duration_statement=500
+      - -clog_parameter_max_length=0
+    # Docker's own limit is ten seconds. A database that is cut off while it writes has to repair itself at the next start.
+    stop_grace_period: 1m
     ports:
       - 127.0.0.1:${POSTGRES_HOST_PORT:-5432}:5432
     volumes:
@@ -122,6 +135,27 @@ services:
       start_period: 60s
       start_interval: 1s
 
+  # The database's own programs in the server's version, so the same image. infra/docker/backup/ runs each of them in a
+  # new container, as the role `backup`, which can read everything and change nothing.
+  pg-client:
+    <<: *app
+    image: ${POSTGRES_IMAGE:-postgres:18.6@sha256:e3d24f6906d0760bf4da0dae872415391ededefad23fd471c47dc53b0ddf3c42}
+    profiles: [tools]
+    restart: 'no'
+    user: postgres
+    command: [pg_dump, --version]
+    mem_limit: 256m
+    memswap_limit: 256m
+    environment:
+      PGHOST: ${BACKUP_DB_HOST:-postgres}
+      PGPORT: ${BACKUP_DB_PORT:-5432}
+      PGUSER: ${BACKUP_DB_USER:-backup}
+      PGPASSWORD: ${BACKUP_DB_PASSWORD:?run node infra/docker/init-env.mjs}
+      # For a server elsewhere: verify-full.
+      PGSSLMODE: ${BACKUP_DB_SSLMODE:-prefer}
+      PGCONNECT_TIMEOUT: 10
+    healthcheck: { disable: true }
+
   # Stands in for the object storage of production, over the same S3 protocol. Only for local use and tests.
   storage:
     <<: *service
@@ -138,13 +172,31 @@ services:
       - 127.0.0.1:${STORAGE_HOST_PORT:-8333}:8333
     volumes:
       - storage-data:/data
-    healthcheck:
+    healthcheck: &storage-health
       test: [CMD, wget, -q, -O, /dev/null, 'http://127.0.0.1:8333/healthz']
       interval: 5s
       timeout: 3s
       retries: 20
       start_period: 120s
       start_interval: 1s
+
+  # Stands in for the bucket of the backups: a second store with its own user and its own volume, because in production
+  # it belongs to another account and another place. Only backup.mjs and restore.mjs know its keys.
+  backup-storage:
+    <<: *service
+    image: ${STORAGE_IMAGE:-chrislusf/seaweedfs:4.57@sha256:ac75168c58bd25cb9a01ae7e41647373c53a20894ed5696f3aa2d17f12a29e6f}
+    profiles: [backup]
+    command: [mini, -dir=/data, -admin.ui=false]
+    mem_limit: ${STORAGE_MEMORY:-1g}
+    memswap_limit: ${STORAGE_MEMORY:-1g}
+    environment:
+      AWS_ACCESS_KEY_ID: ${BACKUP_STORAGE_ACCESS_KEY_ID:?run node infra/docker/init-env.mjs}
+      AWS_SECRET_ACCESS_KEY: ${BACKUP_STORAGE_SECRET_ACCESS_KEY:?run node infra/docker/init-env.mjs}
+    ports:
+      - 127.0.0.1:${BACKUP_STORAGE_HOST_PORT:-8334}:8333
+    volumes:
+      - backup-storage-data:/data
+    healthcheck: *storage-health
 
   # Catches every email. None leaves this machine; read them in the browser on MAIL_HOST_PORT.
   mail:
@@ -186,6 +238,11 @@ services:
       KC_HOSTNAME: http://localhost:${KEYCLOAK_HOST_PORT:-8180}
       KC_HOSTNAME_BACKCHANNEL_DYNAMIC: 'true'
       KC_HEALTH_ENABLED: 'true'
+      # On port 9000 like the health: sign-ins that worked and that failed, without a name.
+      KC_METRICS_ENABLED: 'true'
+      KC_EVENT_METRICS_USER_ENABLED: 'true'
+      # Without this file and quarkus.properties below, sign-in goes on failing after the database is back.
+      JDK_JAVA_OPTIONS: -Djava.security.properties=/opt/keycloak/conf/java.security
       # Without a limit Java measures the machine and not the container.
       JAVA_OPTS_KC_HEAP: -XX:InitialHeapSize=64m -XX:MaxHeapSize=${KEYCLOAK_HEAP:-512m}
       # What the two files in infra/docker/keycloak/ leave open.
@@ -199,6 +256,8 @@ services:
       - 127.0.0.1:${KEYCLOAK_HOST_PORT:-8180}:8080
     volumes:
       - ./infra/docker/keycloak:/opt/keycloak/data/import:ro
+      - ./infra/docker/keycloak/conf/java.security:/opt/keycloak/conf/java.security:ro
+      - ./infra/docker/keycloak/conf/quarkus.properties:/opt/keycloak/conf/quarkus.properties:ro
     depends_on:
       postgres: { condition: service_healthy }
     healthcheck:
@@ -237,6 +296,8 @@ services:
     <<: *backend
     mem_limit: ${API_MEMORY:-512m}
     memswap_limit: ${API_MEMORY:-512m}
+    # How long the requests that are running may take after the stop signal. Then Docker ends the process.
+    stop_grace_period: 30s
     ports:
       - 127.0.0.1:${API_HOST_PORT:-8000}:8000
     depends_on:
@@ -248,8 +309,36 @@ services:
       interval: 10s
       timeout: 3s
       retries: 5
-      start_period: 60s
+      # Long enough for the first start on a slow disk. A minute ended the whole `up` there.
+      start_period: 180s
       start_interval: 1s
+    # `docker compose --profile app watch` builds the image again and starts it when a file changes.
+    develop:
+      watch:
+        - { action: rebuild, path: ./backend }
+
+  # Ready for the first job that runs outside of a request: take the comment signs off when the package `worker` is there.
+  # It has no port, so it touches a file every few seconds while it works, and the check looks at the file's age.
+  # worker:
+  #   <<: *backend
+  #   build:
+  #     context: .
+  #     dockerfile: infra/docker/api.Dockerfile
+  #     args: { APP: worker }
+  #   mem_limit: ${WORKER_MEMORY:-512m}
+  #   memswap_limit: ${WORKER_MEMORY:-512m}
+  #   # Longer than the longest step of a job, which then ends cleanly or is taken up again by the next worker.
+  #   stop_grace_period: 1m
+  #   depends_on:
+  #     migrate: { condition: service_completed_successfully }
+  #     valkey: { condition: service_healthy }
+  #   healthcheck:
+  #     test: [CMD, python, -c, "import os, sys, time; sys.exit(time.time() - os.stat('/tmp/alive').st_mtime > 60)"]
+  #     interval: 20s
+  #     timeout: 3s
+  #     retries: 3
+  #     start_period: 180s
+  #     start_interval: 1s
 
   # The image that goes to production, with one thing added: /api leads to the API of this stack.
   web:
@@ -261,7 +350,7 @@ services:
     memswap_limit: ${WEB_MEMORY:-128m}
     environment:
       WEB_ENVIRONMENT: local
-      WEB_AUTH_URL: http://localhost:${KEYCLOAK_HOST_PORT:-8180}/realms/app
+      WEB_SIGN_IN_URL: http://localhost:${KEYCLOAK_HOST_PORT:-8180}/realms/app
       WEB_TELEMETRY_URL: ${WEB_TELEMETRY_URL:-}
       WEB_CSP_CONNECT_SRC: "'self' http://localhost:${KEYCLOAK_HOST_PORT:-8180} http://localhost:${STORAGE_HOST_PORT:-8333} ${WEB_TELEMETRY_URL:-}"
       # Empty: a browser that was once told "HTTPS only" for localhost refuses every other project on it.
@@ -277,8 +366,14 @@ services:
       retries: 5
       start_period: 30s
       start_interval: 1s
+    develop:
+      watch:
+        - { action: rebuild, path: ./frontend }
 
 volumes:
+  # A restore goes into a new volume and never over the old one, so its name can be changed (POSTGRES_VOLUME).
   postgres-data:
+    name: ${COMPOSE_PROJECT_NAME:-{{PROJECT_SLUG}}}_${POSTGRES_VOLUME:-postgres-data}
   valkey-data:
   storage-data:
+  backup-storage-data:

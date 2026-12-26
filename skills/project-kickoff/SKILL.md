@@ -1,6 +1,8 @@
 ---
 name: project-kickoff
 license: MIT
+metadata:
+  version: "1.3.0"
 description: Finds out whether an idea is worth building, then sets up the project before the first line of product code. Several spawned agents do market research, a critic attacks the gaps and recommendations, and the answer may be a ready tool instead. If the owner goes on, it writes the plan (features, decisions, slices, milestones) and leaves a repository ready to be built by agents - CLAUDE.md files, .claude agents, a research folder with ledger, briefs and test tools, GitHub CI, Docker, observability, a review page, and an optional separate landing-page project. Use it whenever someone starts a new product, app, SaaS, tool or library, asks "is this idea worth building?" or "does this exist already?", says "set up my project", "plan this idea", "do market research and make a roadmap", "divide this into slices and milestones", "scaffold the repo with agents", or wants an existing repository to work this way, even if they do not name the skill. Not for a single feature, one page, or a quick question about a market.
 ---
 
@@ -61,7 +63,7 @@ The arguments may hold the idea, a path to a brief or an existing repository, `a
 | K2 | Research | `market-researcher` agents | notes and dossiers with sources | [research.md](references/research.md) |
 | K3 | Gaps and recommendations | a synthesis agent, then a critic | the report, the matrix, the gaps | [research.md](references/research.md) |
 | K4 | Decisions | you with the owner | the whole project tree, decisions with answers | [planning.md](references/planning.md) |
-| K5 | Plan | `plan-writer` agents, then `plan-validator` | features, slices, milestones, and the landing page's area when there is one | [planning.md](references/planning.md) |
+| K5 | Plan | `plan-writer` agents, then `plan-validator` | features, slices, milestones | [planning.md](references/planning.md); [going-live.md](references/going-live.md) with a server |
 | K6 | Foundation | foundation agents | rules, stack, GitHub, Docker, design | the table under K6 |
 | K7 | Review page | one agent | the page on which the owner reviews the plan, or in the lean form an outline in the chat | [review-artifact.md](references/review-artifact.md) |
 | K8 | Hand-over | you | a green readiness check, the first brief | [delivery.md](references/delivery.md) |
@@ -167,13 +169,13 @@ closes every row still open and sets the next step. Nothing has to be removed, b
 4. Every choice becomes an entry in `decisions.json` with options and a recommendation. Ask the owner the ones marked `needsOwner`, recommendation first. Take the recommendation on the others and log it.
 5. With a public page, ask whether its domain stays with today's provider, moves, or does not exist yet: the host and the framework follow from it ([hosting.md](landing-page/hosting.md)).
 6. Then settle the modules and run the scaffold again for any that were added: `--modules <a,b>`. It can be run at any time. A part that comes later, such as a landing page, is added to `parts` the same way:
-   untouched files are replaced, changed ones get a `.kickoff-new`.
+   untouched files are replaced, changed ones get a `.kickoff-new`. The same run takes over a newer version of this skill; the tools' README has the steps.
 
 ### K5 Plan
 
-The briefs are in the project, `research/plan/prompts/`, because later releases are planned with them too, without this skill. Feature writers work by area, at most `maxAgents` at once; one integrator then cuts the slices and the milestones; the `plan-validator`, who wrote none of it, checks the whole and
+The briefs are in the project, `research/plan/prompts/`: later releases are planned without this skill. Feature writers work by area, at most `maxAgents` at once; one integrator then cuts the slices and the milestones; the `plan-validator`, who wrote none of it, checks the whole and
 fixes what it finds. How to size a slice, order the milestones and place the gates is in `research/plan/prompts/slicing.md`; [planning.md](references/planning.md) is your part of it.
-A landing page beside a product is an area of its own, `SIT`: give the integrator [landing-page/brief-template.md](landing-page/brief-template.md) as well. When the page is the product itself, the areas are the product's own.
+A landing page beside a product is an area of its own, `SIT`. The integrator also gets [landing-page/brief-template.md](landing-page/brief-template.md) for it, and with a server [going-live.md](references/going-live.md) for the last milestone. When the page is the product, the areas are its own.
 The integrator judges `plan.sizing.scale`, how large a slice of this product is, before it cuts the first one; after the first validated slices the scripts say how to correct it.
 `node research/plan/build-roadmap.mjs --strict` must pass.
 

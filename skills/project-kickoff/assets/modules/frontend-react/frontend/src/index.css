@@ -1,0 +1,119 @@
+/* The app's one stylesheet: the design tokens, and what every screen needs from its first day. Styles of a component do
+   not go here. A generator (Vite's, shadcn's) that wants its own index.css adds to this one, for example the @import for shadcn's
+   animations, and does not replace it.
+
+   Expects the packages tailwindcss and @tailwindcss/vite. */
+
+/* Tailwind reads what is named here and nothing else. By itself it also reads the texts and the skills beside the app, and
+   ships every class that is only mentioned there. */
+@import 'tailwindcss' source(none);
+@source '../index.html';
+@source './';
+@source not '../../.claude';
+
+@custom-variant dark (&:is(.dark *));
+
+/* [[FILL: the chosen faces, each as an @font-face with its own file in public/fonts, and one fallback for each: a font of the
+   computer, stretched to the same width and height, so that no text jumps when the real one arrives. The numbers come from
+   the metrics of the two fonts. For Inter on Arial they are:
+
+   @font-face {
+     font-family: 'Inter Fallback';
+     src: local('Arial'), local('Liberation Sans');
+     size-adjust: 107.06%;
+     ascent-override: 90.49%;
+     descent-override: 22.56%;
+     line-gap-override: 0%;
+   } ]] */
+
+/* The tokens: a copy of the design of record. tests/guards/tokens.test.ts compares it with docs/design/<name>/tokens.md and
+   measures the contrast. A second theme is a second block, `.dark`, with a color-scheme of its own. */
+:root {
+  color-scheme: light;
+  --radius: 0.5rem;
+  /* [[FILL: from the design of record, as oklch(…) or #rrggbb: --background --foreground --card --card-foreground --popover
+     --popover-foreground --primary --primary-foreground --secondary --secondary-foreground --muted --muted-foreground
+     --accent --accent-foreground --destructive --border --input --ring, and the value of color-scheme above]] */
+}
+
+/* The names of the utilities: `bg-card`, `text-muted-foreground`, `rounded-md`. shadcn's components use the same ones. */
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+}
+
+@layer base {
+  * {
+    border-color: var(--border);
+  }
+
+  body {
+    background: var(--background);
+    color: var(--foreground);
+  }
+
+  /* Figures of one width: columns stay straight, and a field does not tremble while somebody types. */
+  table,
+  input[type='number'] {
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* The little arrows take the room of the number, and scrolling over them changes it. */
+  input[type='number'] {
+    appearance: textfield;
+  }
+  input[type='number']::-webkit-inner-spin-button,
+  input[type='number']::-webkit-outer-spin-button {
+    appearance: none;
+    margin: 0;
+  }
+}
+
+/* Focus: outside every layer, so that a component's `outline-none` cannot take it away, and inside the box, so that a panel
+   that scrolls does not cut it off. */
+:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: -2px;
+}
+
+/* In Windows' contrast themes the person's own colours count, and rings made of shadows are not drawn at all. */
+@media (forced-colors: active) {
+  :focus-visible {
+    outline: 2px solid Highlight !important;
+    outline-offset: 2px !important;
+  }
+}
+
+/* Zero and not nearly zero: the animation still ends, and a dialog that waits for the end of it is removed. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0s !important;
+    animation-delay: 0s !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0s !important;
+    transition-delay: 0s !important;
+    scroll-behavior: auto !important;
+  }
+}

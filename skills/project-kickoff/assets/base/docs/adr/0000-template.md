@@ -11,9 +11,9 @@
 
 ## Options
 
-| Option | For | Against |
-|---|---|---|
-| <option> | | |
+| Option   | For | Against |
+| -------- | --- | ------- |
+| <option> |     |         |
 
 ## Decision
 

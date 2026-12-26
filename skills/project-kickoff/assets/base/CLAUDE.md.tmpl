@@ -29,6 +29,8 @@ These hold in every session, whoever runs it. The owner changes them; agents do 
 - **Keys come last.** Never hold a slice for an account or a key: build against a stand-in, validate what needs no key, and list
   the real check in [`research/delivery/owner-actions.md`](research/delivery/owner-actions.md). Only a service the product stands or falls
   with is tried early, in a spike, with a trial access from the owner.
+- **Facts are fetched, not remembered.** Tax rates, holidays, countries, prices: a script gets them, the file carries source, version and date,
+  and the difference is read before the commit. A text that states a fact names its source and when it was checked.
 - **No time estimates** in briefs, reports or records. A slice is sized by its context budget (`delivery-process.md`).
 <!-- only: screens -->
 - **Accessible: [[FILL: the standard: WCAG 2.2 AA is the default for the web; a native app takes its platform's guideline, a game or a device what the owner agreed]]**, checked by tests and not by eye. The standard is named here and nowhere else.

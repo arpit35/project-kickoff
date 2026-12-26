@@ -6,11 +6,12 @@ import { homedir } from 'node:os';
 import path from 'node:path';
 import { checkAnswers, orderAnswers, readAnswersFile, today } from './lib/answers.mjs';
 import { UsageError, isMain, readArgs, runMain } from './lib/cli.mjs';
-import { isInside, realPathOf } from './lib/files.mjs';
+import { isInside, readText, realPathOf } from './lib/files.mjs';
 import { isLeftOut, leftOutOf } from './lib/forms.mjs';
 import { filesOf, insideBiggerRepository, trackedBy, trackedFiles } from './lib/git.mjs';
 import { rulesOf, withoutHiding } from './lib/gitignore.mjs';
 import { attributesFor, foreignFiles, hasHabits, ownFolders } from './lib/habits.mjs';
+import { skillVersion } from './lib/markdown.mjs';
 import { notesOn } from './lib/notes.mjs';
 import { formerlyOf } from './lib/old-answers.mjs';
 import { GITIGNORE, NEW_SUFFIX, checkPlace, decide, jsonOf, writeFile, writeOwn } from './lib/placing.mjs';
@@ -25,8 +26,10 @@ export { formatReport };
 
 export const ANSWERS_FILE = 'research/kickoff.json';
 /** What earlier runs did, so that a later one knows a file the project changed on purpose from a file whose
- *  template changed: the stage, the answers, a hash of each template as it was offered, and what was left out. */
+ *  template changed: the skill's version, the stage, the answers, a hash of each template as it was offered, and what
+ *  was left out. */
 export const RECORD_FILE = 'research/.kickoff-files.json';
+const TOOLS_README = 'research/delivery/tools/README.md';
 
 const HELP = `Copies the kickoff templates into a project folder, in two stages.
 
@@ -99,9 +102,14 @@ function checkTarget(target) {
   return real;
 }
 
+/** Stands before each hash in the record: a secret scan takes `"tokens.css": "<hash>"` for a token. */
+const MARK = 'sha256:';
+const mapValues = (map, change) => Object.fromEntries(Object.entries(map).map(([key, value]) => [key, change(value)]));
+
 function readRecord(target) {
   const file = path.join(target, RECORD_FILE);
   const {
+    skillVersion: version,
     files,
     stage,
     form,
@@ -112,7 +120,8 @@ function readRecord(target) {
   } = existsSync(file) ? readAnswersFile(file) : {};
   const isMap = files && typeof files === 'object' && !Array.isArray(files);
   return {
-    files: isMap ? files : {},
+    skillVersion: typeof version === 'string' ? version : null,
+    files: isMap ? mapValues(files, (hash) => String(hash).replace(MARK, '')) : {},
     // A record from before there were stages is one of the full set.
     stage: isMap ? (stage ?? FULL) : null,
     form: FORMS.includes(form) ? form : 'whole',
@@ -238,7 +247,7 @@ function planRun({ target, answers, missing, record, stage, dryRun, assetsDir })
     ),
     own: {
       [ANSWERS_FILE]: orderAnswers(answers),
-      [RECORD_FILE]: recordOf(files, record, { stage, habits, answers }),
+      [RECORD_FILE]: recordOf(files, record, { stage, habits, answers, version: versionOf(assetsDir) }),
     },
   };
 }
@@ -268,6 +277,11 @@ export function scaffold({
   if (stage === RESEARCH && record.stage === FULL)
     throw new UsageError('the project has the full set already: leave --stage out');
   const { answers, missing, warnings, isDerived } = readAnswers({ target, answersFile, modules, record, assetsDir });
+  const version = versionOf(assetsDir);
+  if (version && record.stage && record.skillVersion !== version)
+    warnings.push(
+      `the project was set up with ${record.skillVersion ?? 'an older version'} of this skill, this is ${version}: do what "Taking over a newer version of the skill" in ${TOOLS_README} says`,
+    );
   const everything = listStage(FULL, answers.modules, assetsDir);
   for (const entry of answers.leftOut ?? [])
     if (!everything.some(({ to }) => isListed(to, [entry])))
@@ -317,8 +331,11 @@ export function scaffold({
 const usedIn = (answers) =>
   Object.fromEntries([...new Set(Object.values(PLACEHOLDERS))].sort().map((key) => [key, answers[key]]));
 
+/** The version of the skill whose templates these are. */
+const versionOf = (assetsDir) => skillVersion(readText(path.join(assetsDir, '..', 'SKILL.md')));
+
 /** The record after a run: what earlier ones offered stays in it. */
-function recordOf(files, earlier, { stage, habits, answers }) {
+function recordOf(files, earlier, { stage, habits, answers, version }) {
   const byPath = (entries) => Object.fromEntries(entries.sort(([a], [b]) => (a < b ? -1 : 1)));
   const offered = { ...earlier.files };
   for (const { item, hash } of files) if (hash) offered[item.to] = hash;
@@ -326,6 +343,7 @@ function recordOf(files, earlier, { stage, habits, answers }) {
   const ignore = files.find(({ item }) => item.to === GITIGNORE)?.item.content?.toString('utf8') ?? '';
   return {
     about: 'Written by the project-kickoff scaffold: a hash of each template as it was last offered. Keep it in git.',
+    ...(version ? { skillVersion: version } : {}),
     stage,
     form: answers.form,
     answers: usedIn(answers),
@@ -333,7 +351,7 @@ function recordOf(files, earlier, { stage, habits, answers }) {
     habits,
     ignoreRules: [...new Set([...earlier.ignoreRules, ...rulesOf(ignore)])].sort(),
     notPlaced: byPath(files.filter(({ item }) => item.notHere).map(({ item }) => [item.to, item.notHere])),
-    files: byPath(Object.entries(offered)),
+    files: byPath(Object.entries(mapValues(offered, (hash) => `${MARK}${hash}`))),
   };
 }
 

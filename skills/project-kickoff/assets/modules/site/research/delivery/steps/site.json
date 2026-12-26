@@ -44,8 +44,10 @@
       "inputs": ["site/**", "frontend/src/index.css"],
       "env": { "PLAYWRIGHT_JUNIT_OUTPUT_FILE": "{report}" },
       "tests": ["site/**/*.spec.{js,mjs,ts,tsx}"],
+      "stopAfter": 50,
       "command": [
-        "pnpm", "test:e2e", "--project={browser}", "--retries=0", "--forbid-only", "--reporter=line,junit"
+        "pnpm", "test:e2e", "--project={browser}", "--retries=0", "--forbid-only", "--max-failures={stopAfter}",
+        "--output={logs}/{step}", "--reporter=line,junit"
       ]
     },
     {

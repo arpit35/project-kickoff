@@ -20,6 +20,18 @@ export const ROOT = resolve(fileURLToPath(new URL('../../', import.meta.url)))
 export const PLACEHOLDER = 'CHANGE_ME'
 const LINE = /^[ \t]*(?:export[ \t]+)?([A-Za-z_]\w*)[ \t]*=(.*)$/
 
+/** What a .env file sets, as Docker Compose reads it: `{ name: value }`, without quotes and comments behind a value. */
+export function valuesOf(text) {
+  const values = {}
+  for (const line of text.split(/\r?\n/)) {
+    const [, name, raw] = LINE.exec(line) ?? []
+    if (!name) continue
+    const quoted = /^\s*(["'])(.*?)\1/.exec(raw)
+    values[name] = quoted ? quoted[2] : raw.replace(/(^|\s)#.*$/, '').trim()
+  }
+  return values
+}
+
 /** The example files, the root's first. */
 export function examplesOf(root) {
   const files = [join(root, '.env.example')]
@@ -72,7 +84,8 @@ export function merge(current, examples, random = () => randomBytes(32).toString
 }
 
 /** Whether git would commit .env. A folder without git has nothing to commit to. */
-const committable = (root) => spawnSync('git', ['check-ignore', '-q', '.env'], { cwd: root, windowsHide: true }).status === 1
+const committable = (root) =>
+  spawnSync('git', ['check-ignore', '-q', '.env'], { cwd: root, windowsHide: true }).status === 1
 
 export function main(root = ROOT) {
   const examples = examplesOf(root)
@@ -86,11 +99,16 @@ export function main(root = ROOT) {
   }
   const path = join(root, '.env')
   if (lstatSync(path, { throwIfNoEntry: false })?.isSymbolicLink()) {
-    console.error('init-env: .env is a link, and its target may belong to something else; put a file of its own there first')
+    console.error(
+      'init-env: .env is a link, and its target may belong to something else; put a file of its own there first',
+    )
     return 2
   }
   const before = existsSync(path) ? readFileSync(path, 'utf8') : ''
-  const { text, added, secrets } = merge(before, examples.map((file) => readFileSync(file, 'utf8')))
+  const { text, added, secrets } = merge(
+    before,
+    examples.map((file) => readFileSync(file, 'utf8')),
+  )
   if (!added.length && !secrets.length) {
     console.log('init-env: .env has every variable already')
     return 0
@@ -106,7 +124,9 @@ export function main(root = ROOT) {
 
 /** Whether the script at `url` is the one that was started, also through a linked folder. */
 export const isMain = (url) =>
-  Boolean(process.argv[1]) && existsSync(process.argv[1]) && realpathSync.native(process.argv[1]) === realpathSync.native(fileURLToPath(url))
+  Boolean(process.argv[1]) &&
+  existsSync(process.argv[1]) &&
+  realpathSync.native(process.argv[1]) === realpathSync.native(fileURLToPath(url))
 
 if (isMain(import.meta.url)) {
   const args = process.argv.slice(2)

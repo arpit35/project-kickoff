@@ -6,7 +6,7 @@ Read [`_shared.md`](_shared.md) first. Only for a product with a user interface.
 
 **Read.** `docs/design/README.md` (the method and the files; follow it), and `docs/design/app-ui-rules.md` when it exists; section "UI skills" of `references/stack.md` of the skill; `research/research_notes/ux.md` when it exists; the areas, the screens and the first milestone's scenarios.
 
-**Write set.** `docs/design/`, except `app-ui-rules.md` and `site*.md`.
+**Write set.** `docs/design/`, except `app-ui-rules.md` and `site*.md`; and in part 2 the two marked places in `frontend/src/index.css`, when it is there.
 
 ## Part 1: the directions
 
@@ -32,6 +32,7 @@ The coordinator continues you with the owner's words.
 1. Work the wishes in, and show the changed screens again if they changed how it looks.
 2. Write the design of record, `docs/design/<name>/README.md`, `tokens.md` and `screens/`, as `docs/design/README.md` describes, precise enough that an agent who never saw the discussion builds the next screen in the same hand.
    Include the states of a button, a field, a row and a dialog.
+   When `docs/design/tokens-template.md` is there, move it to `docs/design/<name>/tokens.md` and fill it in, and write the same tokens and the fonts with their fallbacks into the marked places of `frontend/src/index.css`. Name the moved template in your reply, for `leftOut`.
 3. Name it in the line "Design of record" of `docs/design/README.md`.
 4. List the folders of the directions that lost. They are the agents' own drawings: the coordinator removes them and tells the owner. Keep a short note about each in the record: what it was, and why not.
 

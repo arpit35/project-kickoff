@@ -1,0 +1,49 @@
+# Lint and format. A file of its own, because the delivery tools take a `pyproject.toml` as the sign that there is code.
+# The Python version comes from `requires-python` in pyproject.toml.
+line-length = 100
+# Whose imports are ours, so that they are sorted after everyone else's.
+src = ["apps/*/src", "libs/*/src", "."]
+
+[lint]
+select = [
+  "E", "W", "F", # pycodestyle and pyflakes
+  "I", # order of imports
+  "N", # names
+  "UP", # the syntax of our Python version
+  "B", # likely bugs
+  "S", # security (bandit)
+  "ANN", # a type on every signature, and no Any in one
+  "ASYNC", # calls that block the event loop
+  "BLE", # `except Exception` that swallows everything
+  "C4", "SIM", "RET", "PIE", # simpler code
+  "DTZ", # times without a zone
+  "T20", # print: a service logs
+  "PT", # pytest style
+  "TID", # imports, see below
+  "PTH", # pathlib
+  "ERA", # code that was commented out
+  "PGH", # `type: ignore` and `noqa` name what they allow
+  "PL", # pylint
+  "FAST", # FastAPI
+  "RUF", # Ruff's own
+]
+
+[lint.per-file-ignores]
+# Tests assert, compare with plain numbers, give throwaway passwords to throwaway containers, start programs with fixed
+# arguments, and read the address of a database that is already there from the environment.
+"tests/**" = ["S101", "PLR2004", "S105", "S106", "S603", "S607", "TID251"]
+# A stub keeps the names of the package it describes.
+"typings/**" = ["N"]
+
+[lint.pylint]
+max-args = 6
+
+[lint.flake8-tidy-imports]
+ban-relative-imports = "all"
+
+# Rules of CLAUDE.md that a linter can hold. The one place that may break a rule says so: `# noqa: TID251 -- <why>`.
+[lint.flake8-tidy-imports.banned-api]
+"os.environ".msg = "Only the settings class reads the environment."
+"os.getenv".msg = "Only the settings class reads the environment."
+"fastapi.HTTPException".msg = "Raise a domain error from the catalogue; one handler turns it into problem+json."
+"fastapi.exceptions.HTTPException".msg = "Raise a domain error from the catalogue; one handler turns it into problem+json."

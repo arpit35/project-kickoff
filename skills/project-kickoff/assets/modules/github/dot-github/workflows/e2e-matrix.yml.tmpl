@@ -6,6 +6,11 @@
 #
 # What the local machine can run (its own system, every browser) costs nothing there. This is for the systems you do
 # not have. The commands, shards and limits are under `scenarios` in research/delivery/steps/*.ci.json.
+#
+# Afterwards, on your machine, the proof that every cell really ran:
+#
+#   gh run download <run id> --dir research/delivery/logs/M0/matrix
+#   node research/delivery/tools/matrix-report.mjs --milestone M0
 name: Milestone scenarios
 
 on:
@@ -69,10 +74,22 @@ jobs:
       fail-fast: false
       matrix:
         include: ${{ fromJSON(needs.cells.outputs.cells) }}
+    # The shell again: these defaults take the place of the ones at the top, and are not added to them. Windows has another.
     defaults:
       run:
+        shell: bash
         working-directory: ${{ matrix.folder }}
     steps:
+      # The settings name a runner for each system. A wrong one would prove a system that nobody tried.
+      - name: This machine is what the cell says
+        working-directory: ${{ github.workspace }}
+        env:
+          SYSTEM: ${{ matrix.system }}
+        run: |
+          shopt -s nocasematch
+          case "$SYSTEM" in
+            linux* | windows* | macos*) [[ "$SYSTEM" == "$RUNNER_OS"* ]] || { echo "::error::$SYSTEM ran on $RUNNER_OS"; exit 1; } ;;
+          esac
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -94,7 +111,8 @@ jobs:
           version: ${{ matrix.uvVersion }}
           working-directory: ${{ matrix.folder }}
           enable-cache: true
-          cache-dependency-glob: ${{ matrix.lockfile }}
+          # Whole, because this action looks for it from its working directory.
+          cache-dependency-glob: ${{ github.workspace }}/${{ matrix.lockfile }}
       - if: matrix.toolchain == 'go'
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
@@ -108,14 +126,18 @@ jobs:
         env:
           COMMANDS: ${{ toJSON(matrix.run) }}
         run: bash "$GITHUB_WORKSPACE/.github/scripts/run-commands.sh" all
-      # Also after a green run: the screenshots are the milestone's evidence.
-      - name: Keep the screenshots and the report
-        if: ${{ !cancelled() && matrix.keep != '' }}
-        continue-on-error: true
+      - name: It says which tests ran
+        if: ${{ !cancelled() }}
+        env:
+          REPORT: ${{ matrix.report }}
+        run: test -s "$GITHUB_WORKSPACE/$REPORT" || { echo "::error::there is no $REPORT, so nothing proves this cell"; exit 1; }
+      # Also after a green run: the report and the screenshots are the milestone's evidence. So this may not fail in silence.
+      - name: Keep the report and the screenshots
+        if: ${{ !cancelled() }}
         timeout-minutes: 5
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: scenarios-${{ inputs.milestone }}-${{ strategy.job-index }}
+          name: ${{ matrix.artifact }}
           path: ${{ matrix.keep }}
-          if-no-files-found: ignore
+          if-no-files-found: error
           retention-days: 7

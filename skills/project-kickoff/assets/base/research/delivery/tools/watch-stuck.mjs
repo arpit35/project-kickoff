@@ -7,6 +7,8 @@ import { setTimeout as pause } from 'node:timers/promises'
 
 import { runAsProgram } from './lib/cli.mjs'
 import { loadConfig } from './lib/config.mjs'
+import { leftContainers } from './lib/containers.mjs'
+import { openLanes } from './lib/lanes.mjs'
 import { lockOwner, waitingRuns } from './lib/lock.mjs'
 import { findLeftovers, listProcesses, readRuns } from './lib/processes.mjs'
 import { ROOT, UsageError } from './lib/repo.mjs'
@@ -18,7 +20,8 @@ Without --once: looks every few minutes and ends with one line as soon as it fin
   STUCK      a command under verify.mjs, prove.mjs or machine-lock.mjs has used no processor time and written nothing for long
   ORPHANED   an agent whose row in research/PROGRESS.md is in_progress has nothing running and has written nothing for
              long: it waits for a run that died, as after a restart. Continue it by its agent id
-  LEFTOVER   a run is still going although whatever started it is gone
+  LEFTOVER   a run is still going although whatever started it is gone, a container keeps restarting, or one is left of
+             a lane that is closed
 With --once: prints the state of every agent that should be working, and exits. Do it at the start of a session.
 Exit 0 when it found something or --once is done, 2 for wrong use.
 
@@ -129,13 +132,18 @@ const readLedger = () => {
   return existsSync(file) ? readFileSync(file, 'utf8') : ''
 }
 
-async function once(args, patterns, idleMs) {
+/** Containers that nobody ends: see lib/containers.mjs. */
+const containersLeft = (slug) => leftContainers(slug, openLanes()).left
+const inWords = (c) => `the container ${c.container} of ${c.project}, because ${c.why}; end it with: ${c.end}`
+
+async function once(args, { patterns, slug, idleMs }) {
   const owner = lockOwner()
   const runs = readRuns()
   const waiting = waitingRuns()
   console.log(owner ? `lock: held by ${owner.label}, process ${owner.pid}${alive(owner.pid) ? '' : ' (gone; the next run takes the lock over)'}` : 'lock: free')
   for (const w of waiting) console.log(`waiting: ${w.label}, process ${w.pid}`)
   for (const l of findLeftovers({ patterns, runs }).leftovers) console.log(`LEFTOVER: ${l.command}, process ${l.pid}; end it with: ${l.end}`)
+  for (const c of containersLeft(slug)) console.log(`LEFTOVER: ${inWords(c)}`)
   const agents = await lookAtAgents({ ledger: readLedger(), runs, waiting, idleMs, base: args.transcripts })
   for (const a of agents) console.log(`${a.id} | agent ${a.agent} | silent for ${a.idleMin ?? '?'} min | ${a.verdict}${a.verdict === 'ORPHANED' ? ': continue it by its id, from its report and the current diff' : ''}`)
   if (!agents.length) console.log('no agent is in_progress in research/PROGRESS.md')
@@ -147,15 +155,17 @@ export async function main(argv) {
     console.log(HELP)
     return 0
   }
-  const { leftovers: patterns, watch } = loadConfig().verify
+  const { project, verify } = loadConfig()
+  const { leftovers: patterns, watch } = verify
   const { stillMinutes, silentMinutes, everyMinutes } = { ...watch, ...args }
   const idleMs = silentMinutes * 60_000
   if (args.once) {
-    await once(args, patterns, idleMs)
+    await once(args, { patterns, slug: project.slug, idleMs })
     return 0
   }
   const seen = new Map()
   const suspected = new Set()
+  let trying = new Set()
   for (;;) {
     const processes = listProcesses()
     const runs = readRuns()
@@ -171,6 +181,13 @@ export async function main(argv) {
         return 0
       }
     }
+    const left = containersLeft(project.slug)
+    const again = left.find((c) => trying.has(c.container))
+    if (again) {
+      console.log(`LEFTOVER: ${inWords(again)}`)
+      return 0
+    }
+    trying = new Set(left.map((c) => c.container)) // Said at the second look: a service may need a few tries until its database answers.
     const agents = await lookAtAgents({ ledger: readLedger(), runs, waiting: waitingRuns(), idleMs, base: args.transcripts })
     for (const a of agents) {
       if (a.verdict !== 'ORPHANED') suspected.delete(a.agent)

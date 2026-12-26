@@ -1,0 +1,26 @@
+{
+  "module": "observability",
+  "quick": [
+    {
+      "name": "Alerts, dashboards and the collector's masks",
+      "exists": "infra/observability/check.mjs",
+      "changes": ["infra/observability/**", "docs/runbooks/**"],
+      "run": ["node infra/observability/check.mjs", "node --test \"infra/observability/tests/*.test.mjs\""]
+    }
+  ],
+  "checks": [
+    {
+      "name": "Observability: the stack takes its files and masks secrets",
+      "folder": ".",
+      "exists": "infra/observability/compose.yaml",
+      "changes": ["infra/observability/**"],
+      "toolchain": "node",
+      "install": ["node infra/docker/init-env.mjs"],
+      "run": [
+        "node infra/observability/check.mjs --images",
+        "docker compose --env-file .env --file infra/observability/compose.yaml --profile observability up --detach --wait --wait-timeout 600 && node infra/observability/tests/probe.mjs || { docker compose --env-file .env --file infra/observability/compose.yaml --profile observability logs --tail 50; exit 1; }"
+      ],
+      "timeoutMinutes": 20
+    }
+  ]
+}

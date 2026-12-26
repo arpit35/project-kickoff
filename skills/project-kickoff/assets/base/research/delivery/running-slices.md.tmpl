@@ -145,6 +145,18 @@ When every slice of it is `validated`, or closed because it was dropped or other
 6. **At a release** a `go` is a recommendation, and the work stops at the `GATE` row. Show the owner what works, what does not, and what waits
    for them ([`owner-actions.md`](owner-actions.md)), and wait for their own words. After their yes: the date into `ownerSignOff.signedAt` of
    `gonogo.json`, `record.mjs done GATE --output "<date, their words>"`, then `record.mjs milestone M0 --status done`.
+7. **When the release then goes out to people**, keep this order, so that they get what was tested:
+   - In `CHANGELOG.md` and `docs/whats-new.md` the open heading takes the version and the date, with a new empty one above it. A commit of its own.
+<!-- only: remote -->
+   - Push, and wait for CI this once: the release is built from this commit.
+<!-- /only -->
+   - Take exactly what was built (the package, the installer, the image by its digest). Use it once the way a user gets it, and try the way back
+     to the version before.
+<!-- only: server -->
+     The runbook for a release in `docs/runbooks/` says how.
+<!-- /only -->
+   - The tag comes last. If anything was red there is no tag: the fix is a commit of its own, and all but the first point is done again. A tag
+     that is out never moves.
 
 After the first milestone look back once. `next-slices.mjs` compares what the slices measured with what the plan predicted and
 says how to correct `plan.sizing`: do it before the next milestone is cut. Which rule did nobody need, and which mistake came twice? Change the rules, not the reports. Then tell
@@ -245,7 +257,7 @@ Solve it in the lane, during `merge <default branch>`, so that the default branc
 | Generated files | Take the default branch's version, then run the generator again. For the plan's pages that is `record.mjs after` |
 | Lockfiles | Take the default branch's version, then let the package manager add the lane's packages |
 | A migration of stored data | Let the lane's follow the newest one on the default branch, then test the way up, down and up again |
-| The ledger, the plan, `actuals.csv` | The default branch's version, always. The lane should not have touched them |
+| The plan | The default branch's version, always. The lane should not have touched it |
 | Anything else | Keep the validated side. Name the file and the lost lines in `--notes` of the next validator's brief, which puts the lane's change back as a finding |
 
 The last row is why a merge needs no guessing: the validator reads that code anyway, and its check proves the result. When more than a few

@@ -53,7 +53,7 @@ describe('the settings', () => {
   })
 
   it('name every mistake at once and the file it is in, because each push to try again costs minutes', () => {
-    const bad = { ...check, toolchain: 'cobol', run: ['make {target}', 'a\nb'] }
+    const bad = { ...check, compares: 'main', toolchain: 'cobol', run: ['make {target}', 'a\nb'] }
     const parts = { 'a.ci.json': { checks: [bad], check: [] }, 'b.ci.json': { checks: [check] }, 'c.ci.json': { checks: [check] } }
     assert.deepEqual(joinParts({ ...general, runner: '' }, parts).problems, [
       '.github/ci.config.json: runner is missing',
@@ -61,6 +61,7 @@ describe('the settings', () => {
       'a.ci.json: checks[0] (Tests): run: there is no {target}',
       'a.ci.json: checks[0] (Tests): run: a command is one line',
       'a.ci.json: checks[0] (Tests): toolchain is one of node, python, go, none',
+      'a.ci.json: checks[0] (Tests): compares is true or false',
       'c.ci.json: Tests is in b.ci.json too',
     ])
   })
@@ -68,6 +69,11 @@ describe('the settings', () => {
   it('need the coverage that a command asks for', () => {
     const { problems } = joinParts(general, { 'a.ci.json': { checks: [{ ...check, run: ['test {coverage}'] }] } })
     assert.deepEqual(problems, ['research/delivery/delivery.config.json: verify.coverage is missing'])
+  })
+
+  it('hold the commands for the running stack to the same rules', () => {
+    const stack = { exists: 'compose.yaml', changes: ['compose.yaml'], profiles: ['core'], after: ['ask {who}'] }
+    assert.deepEqual(joinParts(general, { 'a.ci.json': { stack } }).problems, ['a.ci.json: stack: after: there is no {who}'])
   })
 
   it('are read from their files, and refused as a whole when one cannot be read', () => {
@@ -104,6 +110,11 @@ describe('the jobs of a check', () => {
     assert.deepEqual([plain.name, plain.runner, plain.timeoutMinutes], ['Tests', 'linux-runner', 15])
     const [own] = jobsOf({ ...check, runner: 'mac', timeoutMinutes: 5 }, config, everything)
     assert.deepEqual([own.runner, own.timeoutMinutes], ['mac', 5])
+  })
+
+  it('have one commit, and the whole history when they compare with an earlier one', () => {
+    const history = (more) => jobsOf({ ...check, ...more }, config, everything)[0].history
+    assert.deepEqual([history({}), history({ compares: true })], [1, 0])
   })
 
   it("use the project's own version file once it is there", () => {

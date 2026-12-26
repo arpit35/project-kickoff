@@ -1,0 +1,11 @@
+{
+  "about": "What the backups promise. The owner chooses mayLoseHours (how old the newest copy may be, so what a loss can cost) and mayTakeMinutes (how long a restore may take) before the first real person's data. backup.mjs and restore.mjs hold every copy to these numbers. keep: from how many days, weeks and months one copy each stays. sameAnswer: questions whose answer has to be the same in the database and in its restored copy.",
+  "mayLoseHours": 26,
+  "mayTakeMinutes": 60,
+  "restoreTestEveryDays": 7,
+  "keep": { "days": 14, "weeks": 8, "months": 12 },
+  "databases": [
+    { "name": "app", "sameAnswer": ["select version_num from alembic_version"] },
+    { "name": "keycloak", "sameAnswer": ["select name from realm order by name"] }
+  ]
+}

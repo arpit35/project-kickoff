@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, it } from 'node:test'
 
-import { changedFiles, lastGreen, main, plan, unread } from './ci-changes.mjs'
+import { baseOf, changedFiles, lastGreen, main, plan, unread } from './ci-changes.mjs'
 import { capture, tempRepo } from './testing.mjs'
 
 const check = (name, more) => ({ name, folder: name, exists: `${name}/manifest`, changes: [`${name}/**`], toolchain: 'none', run: ['make'], ...more })
@@ -160,11 +160,40 @@ describe('the changed files', () => {
   })
 })
 
+describe('the commit that a check compares with', () => {
+  /** A history of these commits, newest first. */
+  const git = (commits, shallow = false) => (args) => {
+    if (args.includes('--is-shallow-repository')) return `${shallow}\n`
+    if (args[0] === 'merge-base') return commits.includes(args[2]) ? '' : null
+    const wanted = args.at(-1).replace('^{commit}', '')
+    const sha = wanted === 'HEAD^1' ? commits[1] : wanted
+    return sha ? `${sha}\n` : null
+  }
+
+  it('is the last green one of a push, then the one the branch was at, then the parent', () => {
+    const history = git(['new', 'parent', 'before', 'green'])
+    assert.equal(baseOf('push', 'green', 'before', history), 'green')
+    assert.equal(baseOf('push', null, 'before', history), 'before')
+    assert.equal(baseOf('push', 'rewritten', 'gone', history), 'parent')
+    assert.equal(baseOf('push', null, '0'.repeat(40), history), 'parent', 'a new branch')
+    assert.equal(baseOf('workflow_dispatch', undefined, undefined, history), 'parent')
+  })
+
+  it('is the branch that a pull request goes into, whatever was pushed before', () => {
+    assert.equal(baseOf('pull_request', null, 'before', git(['merge', 'base', 'before'])), 'base')
+  })
+
+  it('is none for the very first commit, and an error when the history was not fetched', () => {
+    assert.equal(baseOf('push', null, '0'.repeat(40), git(['first'])), 'none')
+    assert.throws(() => baseOf('push', null, undefined, git(['newest'], true)), /fetch-depth: 0/)
+  })
+})
+
 describe('the command', () => {
   const outputs = async (env, changed = 'api/manifest\0') => {
     const root = tempRepo({ 'api/manifest': '', 'compose.yaml': '', 'src/new\u00e9': '', output: '', summary: '' })
     const files = { GITHUB_OUTPUT: join(root, 'output'), GITHUB_STEP_SUMMARY: join(root, 'summary') }
-    const runGit = () => changed
+    const runGit = (args) => (args[0] === 'rev-parse' ? 'abc\n' : changed)
     const { code } = await capture(() => main([], { root, config, runGit, green: async () => 'abc', env: { ...files, ...env } }))
     assert.equal(code, 0)
     assert.match(readFileSync(files.GITHUB_STEP_SUMMARY, 'utf8'), /\| api \| (yes|no: none of its files changed) \|/)
@@ -177,9 +206,10 @@ describe('the command', () => {
     assert.deepEqual(names(JSON.parse(written.check_list)), ['api'])
     assert.deepEqual([written.checks, written.stack, written.images, written.image_list], ['true', 'true', 'false', '[]'])
     const settings = JSON.parse(written.settings)
+    assert.equal(written.base, 'abc')
     assert.equal(settings.stack.apps[0].service, 'api')
     assert.equal(settings.stack.timeoutMinutes, 10)
-    assert.deepEqual([settings.stack.prepare, settings.quick, settings.security.rules], [['make env'], [], ['p/x']])
+    assert.deepEqual([settings.stack.after, settings.stack.prepare, settings.quick, settings.security.rules], [[], ['make env'], [], ['p/x']])
     assert.equal(written.unread, '""')
     assert.deepEqual(settings.images, { timeoutMinutes: 20, registry: 'registry.example' })
   })

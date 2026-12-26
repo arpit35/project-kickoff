@@ -1,4 +1,5 @@
-# The apps' metrics are written to Prometheus by Alloy. It asks only the stack itself how it is.
+# The apps' metrics and those of the infrastructure are written to Prometheus by Alloy. It asks only the stores and
+# Grafana how they are.
 global:
   scrape_interval: 15s
   evaluation_interval: 15s
@@ -6,4 +7,4 @@ global:
 scrape_configs:
   - job_name: stack
     static_configs:
-      - targets: [localhost:9090, 'alloy:12345', 'loki:3100', 'tempo:3200', 'grafana:3000']
+      - targets: [localhost:9090, 'loki:3100', 'tempo:3200', 'grafana:3000']

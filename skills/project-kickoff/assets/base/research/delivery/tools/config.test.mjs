@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url'
 
 import { sizingOf } from '../../plan/context-budget.mjs'
 import { CONFIG_FILE, STEPS_FOLDER, configProblems, readParts, withDefaults } from './lib/config.mjs'
+import { matcher } from './lib/globs.mjs'
 import { settingsOf } from './lib/records/settings.mjs'
 
 const at = (path) => new URL(path, import.meta.url)
@@ -42,7 +43,8 @@ describe('the settings', () => {
     const words = withDefaults(config, parts).verify.steps.flatMap((s) => [...(s.command ?? []), ...(s.scoped ?? [])])
     const tools = [...new Set(words.filter((w) => /^research\/.*\.mjs$/.test(w) && !w.includes('*')))]
     assert.notEqual(tools.length, 0)
-    assert.deepEqual(tools.filter((t) => !existsSync(at(`../../../${t}`))), [])
+    const isBrought = (t) => !inProject && readdirSync(modules).some((module) => existsSync(new URL(`${module}/${t}`, modules)))
+    assert.deepEqual(tools.filter((t) => !existsSync(at(`../../../${t}`)) && !isBrought(t)), [])
   })
 
   it('call no file scanned only because it is handed to the rule sets: each brings the languages it is for', () => {
@@ -55,6 +57,14 @@ describe('the settings', () => {
       const { judges } = verify.steps.find((s) => s.id === id)
       assert.deepEqual(judges.filter((f) => !f.startsWith('!')), [...new Set(all.flatMap((s) => s.files ?? []))])
     }
+  })
+
+  it('have no area of code that the step of its tests does not read: a change there would choose nothing', () => {
+    const { areas, steps } = withDefaults(config, parts).verify
+    const sample = (glob) => glob.replace(/\{([^{}]+)\}/g, (_, words) => words.split(',')[0]).replace(/\*+|\/$/g, (m) => (m === '/' ? '/a' : 'a'))
+    const follows = ({ code, tests }) =>
+      steps.some((s) => s.modes.includes('check') && s.tests && tests.map(sample).some(matcher(s.tests)) && matcher(s.inputs ?? ['**'])(sample(code)))
+    assert.deepEqual(areas.filter((a) => !follows(a)).map((a) => a.code), [])
   })
 
   it('leave the plan’s files out of the records, because a check may read them', () => {

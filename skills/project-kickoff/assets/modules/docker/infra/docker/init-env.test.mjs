@@ -1,12 +1,23 @@
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
+import {
+  copyFileSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { after, describe, it } from 'node:test'
 
-import { examplesOf, main, merge } from './init-env.mjs'
+import { examplesOf, main, merge, valuesOf } from './init-env.mjs'
 
 const made = []
 after(() => made.forEach((dir) => rmSync(dir, { recursive: true, force: true })))
@@ -58,8 +69,17 @@ describe('the new .env', () => {
 
 describe('the command', () => {
   it('reads the root and the parts that are not merged into it yet', () => {
-    const root = repo({ '.env.example': '', 'infra/b/env.example': '', 'infra/a/env.example': '', 'infra/a/x.env.example': '' })
-    assert.deepEqual(examplesOf(root), [join(root, '.env.example'), join(root, 'infra', 'a', 'env.example'), join(root, 'infra', 'b', 'env.example')])
+    const root = repo({
+      '.env.example': '',
+      'infra/b/env.example': '',
+      'infra/a/env.example': '',
+      'infra/a/x.env.example': '',
+    })
+    assert.deepEqual(examplesOf(root), [
+      join(root, '.env.example'),
+      join(root, 'infra', 'a', 'env.example'),
+      join(root, 'infra', 'b', 'env.example'),
+    ])
   })
 
   it('writes the file, never prints a secret, and changes nothing the second time', () => {
@@ -109,4 +129,18 @@ describe('the command', () => {
     writeFileSync(join(root, '.gitignore'), '.env\n')
     assert.equal(quiet(root)[0], 0)
   })
+})
+
+it('reads values as Compose does: without quotes, and without a comment behind them', () => {
+  const text = [
+    'A=one',
+    'B="two # words"',
+    "C='three'",
+    'D=four # a comment',
+    'E=',
+    '# F=off',
+    'G=a#b',
+    'H = five',
+  ].join('\r\n')
+  assert.deepEqual(valuesOf(text), { A: 'one', B: 'two # words', C: 'three', D: 'four', E: '', G: 'a#b', H: 'five' })
 })

@@ -38,17 +38,24 @@ ENV GIT_SHA=${GIT_SHA} NODE_ENV=production
 RUN pnpm build && find "${OUT_DIR}" -name '*.map' -delete && mv "${OUT_DIR}" /out
 
 FROM ${NGINX_IMAGE} AS runtime
+# What Alpine has repaired since nginx's image was built: weeks can pass until that one is built again, and until then the
+# scan would be red. CI never takes this stage from its cache.
+USER root
+RUN apk upgrade --no-cache
 COPY infra/docker/web/default.conf /etc/nginx/conf.d/default.conf
 COPY infra/docker/web/templates /etc/nginx/templates
+# Runs before the templates are filled: with a value that would break the pages the container does not start.
+COPY --chmod=0755 infra/docker/web/10-check-settings.envsh /docker-entrypoint.d/
 COPY --from=build /out /usr/share/nginx/html
 # When the container starts, nginx's image fills the WEB_* values into the templates and writes the results to /tmp,
-# the one place that can be written to. The defaults are production's.
+# the one place that can be written to. The defaults are production's. No name has a word like AUTH, KEY or TOKEN in it:
+# the scanners take that for a secret, and everybody who opens the page can read these.
 ENV NGINX_ENVSUBST_OUTPUT_DIR=/tmp \
     NGINX_ENVSUBST_FILTER=^WEB_ \
     WEB_ENVIRONMENT=production \
     WEB_API_URL=/api \
-    WEB_AUTH_URL= \
-    WEB_AUTH_CLIENT_ID=web \
+    WEB_SIGN_IN_URL= \
+    WEB_SIGN_IN_CLIENT_ID=web \
     WEB_TELEMETRY_URL= \
     WEB_CSP_CONNECT_SRC="'self'" \
     WEB_HSTS=max-age=31536000

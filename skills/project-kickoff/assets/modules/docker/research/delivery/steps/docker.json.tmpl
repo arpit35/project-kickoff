@@ -4,11 +4,11 @@
   "scan": { "semgrepRules": ["p/dockerfile", "p/javascript"], "files": ["**/*Dockerfile*", "**/*.mjs"] },
   "ports": [
     "WEB_HOST_PORT", "API_HOST_PORT", "POSTGRES_HOST_PORT", "VALKEY_HOST_PORT", "STORAGE_HOST_PORT",
-    "MAIL_HOST_PORT", "KEYCLOAK_HOST_PORT"
+    "BACKUP_STORAGE_HOST_PORT", "MAIL_HOST_PORT", "KEYCLOAK_HOST_PORT"
   ],
   "notChecked": [
     {
-      "files": ["infra/docker/{postgres,keycloak}/**"],
+      "files": ["infra/docker/{postgres,keycloak}/**", "!infra/docker/keycloak/*.mjs"],
       "why": "read when the stack starts: by the tests that use it, and by the smoke test of CI"
     }
   ],
@@ -20,8 +20,11 @@
     },
     {
       "id": "stack-scripts", "kind": "static", "onlyIf": ["infra/docker"],
-      "inputs": ["infra/docker/*.mjs", "infra/**/env.example"],
-      "command": ["node", "--test", "infra/docker/*.test.mjs"]
+      "inputs": [
+        "infra/docker/**/*.mjs", "infra/**/env.example", "infra/docker/backup/policy.json", "infra/docker/web/*.envsh",
+        "compose.yaml", "research/delivery/steps/docker.ci.json"
+      ],
+      "command": ["node", "--test", "infra/docker/**/*.test.mjs"]
     },
     {
       "id": "image-api", "kind": "docker", "modes": ["own", "check", "full"], "ifMissing": "note",

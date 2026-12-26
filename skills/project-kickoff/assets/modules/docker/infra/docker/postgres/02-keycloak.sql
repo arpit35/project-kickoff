@@ -1,5 +1,5 @@
--- Keycloak's own database, which nobody else can open. Without sign-in, delete this file, the service `keycloak` and
--- KEYCLOAK_DB_PASSWORD.
+-- Keycloak's own database, which nobody but the backup can open. Without sign-in, delete this file, the service
+-- `keycloak`, KEYCLOAK_DB_PASSWORD and the database's entry in infra/docker/backup/policy.json.
 
 \set ON_ERROR_STOP on
 
@@ -14,3 +14,4 @@ select :'keycloak_password' = '' as missing \gset
 create role keycloak login password :'keycloak_password';
 create database keycloak owner keycloak;
 revoke all on database keycloak from public;
+grant connect on database keycloak to backup;

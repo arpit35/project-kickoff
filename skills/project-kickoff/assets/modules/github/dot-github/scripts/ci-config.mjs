@@ -33,17 +33,23 @@
 //                            that is written into $GITHUB_PATH is on the PATH of `run`
 //     run                    the checks. Each one runs, also after another has failed: one push shows every problem
 //     shards, browsers       one job for each part, and for each browser. {shard} and {browser} name them in a command
+//     compares               true for a check that compares with an earlier commit. It gets the whole history, and in
+//                            $BASE_COMMIT that commit, or `none` in a history of one. Any other check has one commit only
 //     keepOnFailure          files to keep from a red run
 //     runner, timeoutMinutes for this check alone
 //   quick                    checks that need nothing but Node and take seconds (name, exists, changes, run). They run in
 //                            the root, on every push, inside a job that runs anyway
 //   stack                    the local stack that compose-smoke.yml starts: `prepare` (commands in the root), the
 //                            profiles of the services, then each app that exists, with an address that answers once it
-//                            is ready. An app's `changes` start the stack too
+//                            is ready. An app's `changes` start the stack too. `after` are commands in the root for the
+//                            running stack: what only shows there, for example a sign-in, or a database that goes away
 //   images                   the registry, what every image depends on, and the images. `serves` tries a web image: the
-//                            port, a path that answers, and a header its pages must carry
+//                            port, a path that answers, and a header its pages must carry. `release`, and `services` and
+//                            `migrate` of an image, are for infra/docker/release.mjs
 //   scenarios                how e2e-matrix.yml runs a milestone's scenarios. Which systems and browsers it uses comes
-//                            from that milestone's `matrix` in the plan; {milestone} is its id
+//                            from that milestone's `matrix` in the plan; {milestone} is its id. `report` is the JUnit
+//                            file that the commands write, from the root: without it nobody could prove later that a
+//                            system was tried (research/delivery/tools/matrix-report.mjs)
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 
@@ -80,6 +86,7 @@ function jobProblems(job, at) {
   if (!TOOLCHAINS.includes(job.toolchain)) problems.push(`${at}: toolchain is one of ${TOOLCHAINS.join(', ')}`)
   if (!isText(job.folder)) problems.push(`${at}: folder is missing`)
   if (job.shards !== undefined && !isCount(job.shards)) problems.push(`${at}: shards must be a whole number from 1`)
+  if (![undefined, true, false].includes(job.compares)) problems.push(`${at}: compares is true or false`)
   return problems
 }
 
@@ -118,7 +125,8 @@ function partProblems(part) {
     problems.push(...commandProblems(quick?.run, `${at}: run`), ...startProblems(quick, at))
   }
   if (part.stack) {
-    problems.push(...startProblems(part.stack, 'stack'), ...commandProblems(part.stack.prepare ?? [], 'stack: prepare'))
+    problems.push(...startProblems(part.stack, 'stack'))
+    for (const key of ['prepare', 'after']) problems.push(...commandProblems(part.stack[key] ?? [], `stack: ${key}`))
     if (!isTexts(part.stack.profiles)) problems.push('stack: profiles must be a list of texts')
   }
   for (const [i, image] of list(part.images?.list, 'images.list')) {
@@ -237,6 +245,8 @@ export function jobsOf(check, config, exists, more = {}) {
         lockfile: check.lockfile ?? '',
         cache: check.cache ?? '',
         cacheName: `${check.toolchain}-${browser || 'tools'}`,
+        // How many commits the job has: all, or the newest.
+        history: check.compares ? 0 : 1,
         install: (check.install ?? []).map((command) => fill(command, values)),
         run: check.run.map((command) => fill(command, values)),
         keep: (check.keepOnFailure ?? check.keep ?? []).join('\n'),

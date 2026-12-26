@@ -70,6 +70,35 @@ test('brings nothing of the skill but its templates: a manifest beside them stay
   assert.equal(existsSync(path.join(target, '.claude-plugin')), false);
 });
 
+test('the record says which version of the skill set the project up, and a newer one says what to do', (t) => {
+  const { root, target, run } = setUp(t);
+  const versionIs = (version) => writeFiles(root, { 'SKILL.md': `---\nname: x\nmetadata:\n  version: "${version}"\n---\n` });
+  const recorded = () => JSON.parse(read(target, 'research/.kickoff-files.json')).skillVersion;
+  const hint = (report) => report.warnings.filter((line) => /Taking over a newer version/.test(line));
+  assert.deepEqual([hint(run()), recorded()], [[], undefined]);
+  versionIs('1.3.0');
+  assert.match(hint(run())[0], /set up with an older version of this skill, this is 1\.3\.0/);
+  assert.equal(recorded(), '1.3.0');
+  assert.deepEqual(hint(run()), []);
+  versionIs('1.4.0');
+  assert.match(hint(run({ dryRun: true }))[0], /set up with 1\.3\.0 of this skill, this is 1\.4\.0/);
+  assert.equal(recorded(), '1.3.0');
+});
+
+test('the record marks its hashes, or a secret scan takes the one of a tokens.css for a key; older records still count', (t) => {
+  const { target, run } = setUp(t);
+  run();
+  const file = 'research/.kickoff-files.json';
+  const record = JSON.parse(read(target, file));
+  assert.ok(Object.values(record.files).every((hash) => /^sha256:[0-9a-f]{16}$/.test(hash)));
+  const old = Object.fromEntries(Object.entries(record.files).map(([path, hash]) => [path, hash.slice('sha256:'.length)]));
+  writeFiles(target, { [file]: { ...record, files: old }, 'README.md': '# Mine\n' });
+  const again = run();
+  assert.equal(statusOf(again, 'README.md'), 'kept');
+  assert.equal(statusOf(again, 'CLAUDE.md'), 'unchanged');
+  assert.deepEqual(JSON.parse(read(target, file)).files, record.files);
+});
+
 test('copies every file that is not a template byte for byte, line ends included', (t) => {
   const { target, run } = setUp(t);
   run();

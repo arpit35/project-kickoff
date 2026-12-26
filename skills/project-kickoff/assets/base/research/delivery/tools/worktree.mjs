@@ -7,11 +7,13 @@ import { dirname, join, relative } from 'node:path'
 
 import { runAsProgram, short } from './lib/cli.mjs'
 import { CONFIG_FILE, loadConfig } from './lib/config.mjs'
-import { inWriteSet, matcher } from './lib/globs.mjs'
+import { howToEndProject, projectContainers } from './lib/containers.mjs'
+import { matcher } from './lib/globs.mjs'
 import { branchOf, laneFile, lanePorts, lanesDir, openLanes } from './lib/lanes.mjs'
 import { readJson, runsIn, writeJson } from './lib/processes.mjs'
 import { ROOT, UsageError, changedSince, commitOf, git, isWorktree, listTrees, slashes, trueCase } from './lib/repo.mjs'
 import { LOGS } from './lib/state.mjs'
+import { outsideWriteSet, writeSetIn } from './lib/write-set.mjs'
 
 export const HELP = `usage: node research/delivery/tools/worktree.mjs <command>      (coordinator only, from the main tree)
 
@@ -136,8 +138,7 @@ function status(config) {
 function writeSetOf(id, tree) {
   const planned = slicesIn(tree)?.find((s) => s.id === id)?.writeSet ?? []
   const brief = join(tree, 'research/delivery/briefs', `${id}.md`)
-  const section = existsSync(brief) ? /^#+[^\n]*write set[^\n]*\n([\s\S]*?)(?=^#|(?![\s\S]))/im.exec(readFileSync(brief, 'utf8'))?.[1] : ''
-  return [...new Set([...planned, ...[...(section ?? '').matchAll(/`([^`\s]+)`/g)].map((m) => m[1])])]
+  return [...new Set([...planned, ...(existsSync(brief) ? writeSetIn(readFileSync(brief, 'utf8')) : [])])]
 }
 
 /** What the lane's report still lacks, as check-records.mjs says it, or by its first line where that is not there. */
@@ -191,11 +192,9 @@ function check(id, config) {
   if (ledger.length) problems.push(`it changed what only the coordinator writes: ${ledger.join(', ')}`)
   problems.push(...reportProblems(id, lane.path))
   const writeSet = writeSetOf(id, lane.path)
-  const isCommon = matcher(['research/delivery/reports/', 'research/delivery/briefs/', ...(config.plan?.appendOnly ?? APPEND_ONLY)])
-  const outside = writeSet.length ? mine.filter((p) => !isCommon(p) && !inWriteSet(writeSet, p)) : []
   const reportFile = join(lane.path, `research/delivery/reports/${id}-implementation.md`)
   const report = existsSync(reportFile) ? readFileSync(reportFile, 'utf8') : ''
-  const unexplained = outside.filter((p) => !report.includes(p))
+  const { outside, unexplained } = writeSet.length ? outsideWriteSet(mine, { writeSet, appendOnly: config.plan?.appendOnly ?? APPEND_ONLY, report }) : { outside: [], unexplained: [] }
   if (unexplained.length) problems.push(`outside its write set and not explained in the report: ${some(unexplained)}`)
   const behind = count(`${lane.branch}..${defaultBranch}`)
   const conflicting = conflicts(defaultBranch, lane.branch)
@@ -235,6 +234,8 @@ function onlyThere(tree, config) {
 
 function close(id, { discardIgnored }, config) {
   const lane = laneNamed(id)
+  const { containers, note } = projectContainers(config.project.slug)
+  const own = containers.filter((c) => c.project === lane.composeProject)
   const { defaultBranch } = config
   const refused = lane.exists ? strayCommit(lane, defaultBranch) : []
   const ignored = lane.exists && !discardIgnored ? onlyThere(lane.path, config) : []
@@ -246,6 +247,7 @@ function close(id, { discardIgnored }, config) {
     if (left.length) refused.push(`it has ${left.length} uncommitted file(s): ${some(left)}`)
     for (const run of runsIn(lane.path)) refused.push(`a run is still going there: ${run.step ?? run.command} (process ${run.pid})`)
   }
+  if (own.length) refused.push(`its containers are still there (${some(own.map((c) => c.service))}), and nobody finds them once it is closed: ${howToEndProject(lane.composeProject)}`)
   if (ignored.length)
     refused.push('git ignores files there that are nowhere else (ignoredFiles): copy what is needed, then close with --discard-ignored')
   if (refused.length) {
@@ -259,7 +261,7 @@ function close(id, { discardIgnored }, config) {
   const deleted = tip ? git(['branch', '-d', lane.branch], { ok: true }) !== null : true
   rmSync(laneFile(id), { force: true })
   say({
-    closed: true, slice: id, ...(logs ? { logs } : {}),
+    closed: true, slice: id, ...(logs ? { logs } : {}), ...(note ? { containers: note } : {}),
     branch: deleted ? 'deleted' : `${lane.branch} is still there: check out ${defaultBranch} here and delete it with git branch -d`,
   })
   return 0

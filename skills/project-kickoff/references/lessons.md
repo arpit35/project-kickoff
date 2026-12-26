@@ -30,15 +30,17 @@ group saves the most.
    between tests. `prove.mjs` repeats the test to show it holds. There is no list.
 5. **Cheap checks first, and the first red one stops the run.**
    Without it: a long run ended red because of one badly formatted file, and had to be repeated.
-   Now: `verify.mjs` starts with types, lint and format, and stops early with its own exit code.
+   Now: `verify.mjs` starts with types, lint and format, and stops early with its own exit code. A test step stops after
+   `stopAfter` failures: hundreds of red tests with one cause say no more than fifty.
 
 ## Checks that tell the truth
 
 6. **A check that reads nothing is green.**
    Without it: a folder had another name than the settings expected, a test title had a typing error, every test of a
-   file was skipped. Each time the run was green, and nothing had been tested.
-   Now: a run is not final while a step picked no test, a limit was not judged, or no step read a changed file. Read the
-   counts in the last line, not only the colour, and see each new check fail once before you trust it.
+   file was skipped, a shared package had tests that no step ran. Each time the run was green, and nothing had been tested.
+   Now: a run is not final while a step picked no test, a limit was not judged, or no step read a changed file or runs a
+   changed test. Read the counts in the last line, not only the colour, and see each new check fail once before you
+   trust it.
 7. **A step that did not run is owed until it ran.**
    Without it: a step that waited behind a red one was forgotten when the red one was repaired, and the run called
    itself complete.
@@ -91,12 +93,12 @@ group saves the most.
 17. **A hung run makes no noise.**
     Without it: test processes that would never end ran for hours and slowed everything beside them, until somebody
     asked why it took so long.
-    Now: `machine-lock.mjs leftovers` before an agent starts, `watch-stuck.mjs` while one works. No time limits on
+    Now: `machine-lock.mjs leftovers` (it names forgotten containers too) before an agent starts, `watch-stuck.mjs` while one works. No time limits on
     commands: they break long runs that are fine.
 18. **An agent knows its brief and nothing else.**
     Without it: a hand-written brief forgot to name the tool versions, and two long runs failed for that reason alone.
     Now: briefs come from a script or from one skeleton, with the inputs, the write set, the versions and the stop
-    conditions.
+    conditions. `verify.mjs` refuses to start with another version than the project pins (`versions` in the settings).
 19. **Never look at a running command in a loop.**
     Without it: one agent spent almost a quarter of its context asking whether its tests had finished.
     Now: start it in the background, end the turn, be woken.

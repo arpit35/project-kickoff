@@ -125,6 +125,9 @@ answer. A message sent while you work may reach somebody who does not know your 
 
 1. `node research/delivery/tools/machine-lock.mjs leftovers` finds nothing of yours. End the programs and test runs you started, and only
    those.
+<!-- only: server -->
+   So with containers: `docker compose down` for a stack that you started, with your lane's settings when you have some.
+<!-- /only -->
 2. `node research/delivery/tools/check-records.mjs --implementation S-NNN` passes.
 3. In the shared tree, set your own row in `research/PROGRESS.md` to `implemented`. In a worktree, leave it.
 4. Reply in at most 15 lines: the status line, the report's path, what was built, what is blocked or left open, files outside the write

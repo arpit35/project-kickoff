@@ -165,6 +165,7 @@ this slice has nothing the box speaks about, or `deferred` with the defect's id.
 - **Input.** Whatever comes from outside is checked where it comes in. Errors do not show internals.
 <!-- only: server -->
 - **Access.** Every new route checks who asks and what they may do, with a test per role, refusals included.
+  A new or changed protection has its row, with the test that holds it, in `docs/security/README.md`.
 <!-- /only -->
 - **Secrets.** None is in the code, the logs or anything a user downloads. The scans show no new high or critical
   finding. An exception in a scanner's configuration needs the owner.
@@ -176,7 +177,7 @@ this slice has nothing the box speaks about, or `deferred` with the defect's id.
 <!-- /only -->
 - **Stored data.** A changed format expands first and contracts later, and is tested with data of the version before.
   New personal data is in `docs/data-map.md` with its retention and how it is deleted.
-- **Docs.** README, `CHANGELOG.md`, `docs/whats-new.md` and ADRs are updated where the change needs it.
+- **Docs.** README, `CHANGELOG.md`, `docs/whats-new.md`, ADRs and the users' guide are updated where the change needs it.
 <!-- only: server -->
   So are `.env.example` and the runbooks.
 <!-- /only -->
@@ -195,8 +196,8 @@ The validator assumes the slice is not done until it has seen proof. Tiers, set 
 
 No slice skips validation. The order of work:
 
-1. **Diff.** `git status --porcelain` and `git diff --stat <base>`: files outside the write set, files the report does
-   not mention.
+1. **Diff.** `git diff --stat <base>` and, for new files, `git status --porcelain -uall`: files the report does not
+   mention. The brief lists what lies outside the write set; judge whether each reason holds.
 2. **The implementer's run.** Read its result lines, not its claims. Search the older tests for every name, text or
    state the slice changed: the implementer ran only its own.
 3. **Acceptance, feature by feature.** For each criterion open the test. Does it assert what the user gets? Is it at
@@ -227,7 +228,8 @@ everything runs together. The order:
    Every browser test in the matrix's other browsers.
 <!-- /only -->
    New and repaired tests many times (`prove.mjs`). Then the scenarios in every cell of the milestone's `matrix`,
-   which names all systems its users have. A cell that cannot run is reported, never hidden.
+   which names all systems its users have. `matrix-report.mjs` holds the runners' own reports against it: a cell
+   without one stays open there, whatever anybody writes.
 <!-- only: screens -->
    With screens that is each system, in every browser, at every screen size.
 <!-- /only -->
@@ -248,11 +250,11 @@ a product breaks for some of its users and for nobody who built it.
 <!-- only: screens -->
 - **Browsers**: all engines run on each system. For Linux take Playwright's own image, pinned to the installed version.
   WebKit on Windows or Linux is Safari's engine without its fonts, video and input, so Safari's users are only covered
-  on macOS. A small screen size is a phone's size and touch, not a phone: open the product on a real one before a release.
+  on macOS. A small screen size is a phone's size and touch, not a phone: open the product on a real one before a
+  release, and go through a main flow once with a screen reader, because no test hears what it says.
 <!-- /only -->
 
-Rented Windows and above all Mac machines can cost many times what Linux does, so count first. What does not fit waits,
-and the report names it.
+Rented Windows and Mac machines cost many times what Linux does, so count first. What does not fit waits and is named.
 <!-- only: screens -->
 On a Mac take WebKit first, at one phone and one desktop size.
 <!-- /only -->
@@ -282,7 +284,8 @@ gate, and the scripts start nothing that waits for one, nor a slice of the next 
 product to the place where its users get it, which the owner picks. Every test of a real service runs there, and it
 has its own gate, which includes the way back to the version before.
 <!-- only: server -->
-For a hosted product the gate covers deployment, backups and alerts too.
+For a hosted product the gate covers deployment, backups, alerts and the security register too, and the way back was
+tried on the local stack and on the host before anybody uses it. The runbook for a release has the commands.
 <!-- /only -->
 
 ## 9. Follow-ups and changes to the plan
@@ -384,7 +387,7 @@ them out. Every number and list is a setting under `verify` in `research/deliver
 | --- | --- | --- | --- |
 | When | Once, when the slice is built | Once, after reviewing and fixing | One pass, when every slice is closed |
 | Tests | The ones it added or changed, each `repeats` times (5 by default); by name, older ones it may have broken; the guard tests | Those related to the changed files; a suite whose tool cannot tell which these are runs whole when the slice changed what it reads; the guard tests | Every test of every kind |
-| Coverage | No | `coverage` (90% by default) over what the slice wrote | The same limit over the repository |
+| Coverage | No | `coverage` (90% by default) over what the slice wrote: a new file whole, an older one where it changed | The same limit over the repository |
 | Scenarios | No | No | Each one in every cell of the matrix, with its proof |
 <!-- only: screens -->
 | Browser | Its own, in the slice `browsers` of the step (one is enough); the first-load size | Its own, the older ones it names, those of code that uses what changed; the same `browsers`, one screen size | Every test in the full `browsers`; pictures on every system |
@@ -409,8 +412,8 @@ them out. Every number and list is a setting under `verify` in `research/deliver
   tests of the code the fix changed and the quick checks it can affect, and adds them to the run. One failed step may
   be run again alone (`--steps`), at most `maxReruns` times on the same tree, because more tries only hope.
 - **A run counts when its last line says `final: true`.** It does not while an owed step has no result, a named test
-  did not run, coverage was not judged, or no step read a changed file. The line names what is missing and which tool
-  is not installed; that goes into the report.
+  did not run, coverage was not judged, or no step read a changed file or runs a changed test. The line names what is
+  missing and which tool is not installed; that goes into the report.
 - **A run that was cut off** (crash, pause, restart) is finished with `--resume`, never repeated.
 - **Cheap checks run first.** A red one, or a file that changes during the run, stops the run at once with exit code 4
   (0 is green, 1 red, 2 wrong use). `--list-steps` shows what a run would do and runs nothing.
@@ -418,7 +421,9 @@ them out. Every number and list is a setting under `verify` in `research/deliver
   and is settled before the milestone's pass, where all of them block.
 - **A test that fails only sometimes is a defect.** Whoever finds it fixes the cause and proves it with `prove.mjs`
   (`proofRuns` runs, 20 by default), or records it for the coordinator. A passing re-run does not clear it. There is
-  no list of known flaky tests, because such a list only grows.
+  no list of known flaky tests, because such a list only grows. One case is closed without a fix: the test fails only
+  under `prove.mjs --load`, does real work with nothing left to remove and passed in every real run. The coordinator
+  writes these figures into `decisions-log.md`; one failure in a real run makes it a defect again.
 - **At the milestone**, after a late fix only the tests it changed and the failed ones run again, and the whole run
   only after a fix in shared code. The last run before a release gate is always a complete one.
 <!-- only: remote -->
@@ -434,9 +439,8 @@ them out. Every number and list is a setting under `verify` in `research/deliver
 
 - `record.mjs done` adds one line per agent run to `actuals.csv`: slice, role, agent id, start, end, minutes, tokens,
   tool uses, verdict, compactions. A `T1` or kickoff step uses its ledger id.
-- A forecast is made only from these measurements, only when the owner asks or has a date, and is never shown to an agent. Compare
-  the context budgets with the measured tokens after each milestone, using runs without a compaction, and correct the
-  model.
+- A forecast is made only from these measurements, only when the owner asks or has a date, and is never shown to an agent.
+  After each milestone compare the context budgets with the measured tokens of runs without a compaction, and correct the model.
 <!-- only: whole -->
 - The review page (`research/artifact/dist/`) is rebuilt **only when the owner asks**, with all changes at once:
   `node research/artifact/build-data.mjs`, or `--progress-only` when the plan did not change. The local page is the

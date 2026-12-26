@@ -1,0 +1,5 @@
+# Read by Keycloak's Java beside its own settings (JDK_JAVA_OPTIONS in compose.yaml).
+#
+# Java remembers for ten seconds that a name could not be found. While the database restarts or moves, its name has no
+# address, so sign-in would go on failing after the database is back. 0: ask again each time.
+networkaddress.cache.negative.ttl=0

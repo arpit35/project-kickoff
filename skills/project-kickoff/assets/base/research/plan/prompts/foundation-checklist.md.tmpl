@@ -1,0 +1,142 @@
+# Foundation checklist
+
+For the agent that cuts the plan, once. **Each point becomes a criterion of the first slice that builds its part, or gets
+half a sentence in your note why not**; a group that the product has no part of goes as a whole. Take over what a point
+says, not its topic: a builder who reads "idempotency" builds the obvious version, and this is what that one lacks. The
+numbers are defaults that worked. What holds for every slice is in the `CLAUDE.md` files and the definition of done.
+<!-- only: screens -->
+
+## The first page (products with screens)
+
+- Bad or missing settings, a wrong address, a missing right and a crash each have a page. After a crash it saves what is
+  unsaved before it reloads, and shows a reference that support can look up.
+- "Try again" really loads a part that failed (offline, or a release took its file away): the promise is not kept, and the
+  address is a fresh one, because WebKit remembers the one that failed.
+- With the browser's storage blocked, full or emptied the app still starts, and never says "saved" when only this tab
+  knows. The same thing open in two tabs does not overwrite itself.
+- Work that lives only in the browser is saved soon after a change and when the page is hidden, because a reload cuts the
+  write off. The copy before it is kept.
+<!-- /only -->
+<!-- only: server -->
+
+## The first service (products with a server)
+
+- It starts while the database, the cache or the sign-in server is away. Each check in `/readyz` has a limit of its own
+  (2 s). A schema newer than the release is fine, because every deploy has that moment; an older one is not ready.
+- On the stop signal `/readyz` fails at once, and the server goes on for 3 s while the proxy stops sending. Then it ends
+  what runs, sends the last telemetry and exits with 0, inside the platform's limit. Proven with a real process, a real
+  signal and a slow request. Idle connections stay open longer than the proxy keeps them, or a POST gets lost.
+- With the docker module `node infra/docker/stack-smoke.mjs` ends with 0 on the running stack, and `stack.smoke` in
+  `research/delivery/steps/docker.ci.json` names what this service needs and what it can do without.
+- Each code in the error catalogue says what to do and whether trying again helps, and is never renamed or reused. What
+  comes from around the route (413, 422, 429, 500, 504) has the same form and stands in the API's document for every
+  operation, from one place. A refused input is not repeated in the answer.
+- The deadline (30 s) is shorter than the proxy's, and a call to others gets what is left of it. The size limit counts
+  what arrives, not what `Content-Length` says. A test finds a route without them.
+- A lock or statement timeout, a full pool and a database out of reach are 503 with `Retry-After`. The driver's message
+  quotes what a person typed, so it is neither sent nor logged, nor left in the span, where libraries put it.
+- Security and CORS headers are set outermost, so that a 500 has them too. The browser may read `Retry-After` and the
+  request ID. `X-Forwarded-*` counts only from the proxy.
+- Without a collector the service runs unchanged and stops as fast. A test compares the metric labels in the code with
+  the collector's list, where a missing one vanishes without a sound.
+<!-- /only -->
+<!-- only: screens|server -->
+
+## Sign-in (products with accounts)
+<!-- /only -->
+<!-- only: screens -->
+
+- The address to return to is a path of this app. Another host or scheme, `//host`, a backslash and dot segments are
+  refused, each with a test. Code and state leave the address bar before they are exchanged.
+- While a session is restored the header says neither "Sign in" nor a name. A session that ends keeps what was typed and
+  comes back to the same page. A 401 brings one renewal and one retry.
+- One list names every place in the browser that holds a person's data, and signing out empties all of them.
+<!-- /only -->
+<!-- only: server -->
+
+- A token is checked for signature (with our algorithm, not the one it names), issuer, audience, client, type and time,
+  with a test for each. The answer is always the same 401. The reason goes into a counter.
+- The provider's keys are cached and used on while it is away. An unknown key ID fetches new ones once a minute at most,
+  or a stream of forged tokens becomes a stream of requests.
+- What a person may do is read from our database, so that a right taken away is gone at once and not when the token ends.
+- The first sign-in makes one account, also from two tabs at once. An email address joins two accounts only when the
+  provider has verified it, or anybody can take one over.
+
+## The first saved data (a server with a database)
+
+- Before the first migration: a naming rule for constraints and indexes, because a later one cannot drop what has no
+  known name. CI compares the models with the migrated schema.
+- Several customers: a test reads the real schema and fails for a table that has neither the owner's ID, index and policy
+  nor a line on the list of common ones. Another leaves the filter out on purpose, on a connection used before.
+- An idempotency key belongs to one caller and one request. Same key, other request: 422. Still running: 409. Done: the
+  same answer again. After a 5xx, or when its process died, it is free.
+- Of two writers the write itself decides (`where revision = …`), not a read before it. The connections of all replicas
+  and workers together stay below the server's limit.
+- Expired rows are deleted in portions, and **the slice that writes this says what starts it every night**.
+- A stored secret of somebody else is encrypted together with its owner and purpose, so that it opens in no other row. A
+  command moves all of them to a new key.
+<!-- /only -->
+
+## The first file, in or out (every import, export or upload)
+
+- In: size, depth and number of rows are limited before it is read; `__proto__` and its like are refused; all of it is
+  taken or nothing. An error names line and field. One real file of each version ever released stays among the tests.
+- Out: a name that every system accepts, Windows too; people's text escaped for the format, in CSV also a cell that starts
+  with `=`, `+`, `-` or `@`. One set of hostile names goes through every exporter in the tests.
+<!-- only: screens -->
+- An import shows what it will do before it does it, and the same file can be chosen twice. A download's object address
+  is released some time after the click, or Firefox saves nothing.
+<!-- /only -->
+<!-- only: server -->
+- In storage the key is made of IDs, and the file's name travels in `Content-Disposition`. A signed address holds size,
+  type and checksum, for the public host, which is not the one the API calls. The quota is reserved before an address
+  exists, and an upload that nobody finishes gives it back.
+- The bucket's settings (not public, origins, unfinished parts deleted) are code, and a check reads them back. One test
+  uploads with a real browser, because a script passes without the storage's origin rules.
+
+## The first job (a server that works on after the answer)
+
+- Each change of state is one statement that names the state it leaves, so that of two workers and a cancel one wins. The
+  lease belongs to the attempt, not to the worker, who can get its own lost job a second time.
+- A stopping worker gives its jobs back at once, without counting an attempt; otherwise a deploy fails what was running.
+- One process looks for what got lost: outbox entries, leases, retries, and all of them when the queue came back empty.
+  Tests kill a worker in the middle, take the queue away and empty it. Waiting time is measured.
+
+## Limits, the cache and other services (an API that a browser or others call)
+
+- Every route has the ordinary limit without asking. Without sign-in it counts by address, in IPv6 by the /64. When the
+  counter is away, ordinary limits go on in each process, those for money and sign-in answer 503.
+- Each key in the cache has a lifetime, because a full one refuses writes; a test lists them all. What is about a person
+  has the ID in its key. A lock is a lease that only its holder frees.
+- Calls to others follow no redirect, and retries add a tenth at most. Heavy work has a short line; a full one is a 503.
+<!-- /only -->
+
+## Before the first user (whatever others will use)
+
+- A test looks for the test person's name, address and typed text in all that leaves: telemetry, logs, crash reports.
+- What people install sends its version from the first release, and is told in words when it is too old. The versions
+  that are out already cannot learn it later.
+<!-- only: screens -->
+- Where consent is needed, nothing is counted before the choice. No is as easy as yes and can be changed later; Global
+  Privacy Control is a no. Errors are reported all the same.
+<!-- /only -->
+<!-- only: screens|server -->
+- A risky feature is switched off without a release. All switches stand in one list with owner and end date, which a guard
+  test reads. Both states are tested. A switch never replaces the check of a right.
+<!-- /only -->
+<!-- only: server -->
+- The API's version becomes 1.0.0. From then on the check of its document refuses a break; before, it only notes one.
+<!-- /only -->
+<!-- only: screens|server -->
+
+## The tests themselves (in the first slice that needs them)
+
+- One sign-in is reused for the whole run. Data comes through the API, not through screens. The clock can be set.
+<!-- /only -->
+<!-- only: screens -->
+- States that are hard to reach (a crash, every notice) have a page that only the test build contains.
+<!-- /only -->
+<!-- only: server -->
+- The test database has the roles and time limits of the real one, because a superuser hides every missing right. Another
+  service is played by a small server on a real socket, so that its timeouts are real.
+<!-- /only -->

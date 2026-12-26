@@ -58,6 +58,27 @@ describe('after a red run', TOGETHER, () => {
     assert.equal(p.summary('check').steps.e2e.attempts, 2)
   })
 
+  it('runs a step whole again that stopped at its limit of failures: what comes after them, nobody has seen', async (t) => {
+    const p = sampleProject(t, (_, { e2e }) => {
+      e2e.stopAfter = 2
+      for (const form of ['command', 'scoped']) e2e[form].push('--max={stopAfter}')
+    })
+    for (const area of ['habits', 'team']) p.repo.write(`web/src/features/${area}/new.ts`, 'export const x = 1\n')
+    const all = ['e2e/habits.spec.ts', 'e2e/habits-edit.spec.ts', 'e2e/team.spec.ts']
+    p.repo.fake('e2e', { fail: ['e2e/habits.spec.ts', 'e2e/team.spec.ts'] })
+    assert.equal((await p.verify('--check')).code, 1)
+    const [first] = argsOf(p.repo.calls(), 'e2e')
+    assert.ok(first.includes('--max=2'), first.join(' '))
+    assert.deepEqual(first.filter((a) => all.includes(a)).sort(), [...all].sort())
+    p.repo.write('web/src/features/team/new.ts', 'export const x = 2\n')
+    p.repo.fake('e2e', { fail: ['e2e/team.spec.ts'] })
+    await p.verify('--after-fix')
+    assert.deepEqual(argsOf(p.repo.calls(), 'e2e')[0].filter((a) => all.includes(a)).sort(), [...all].sort(), 'also the test that never had its turn')
+    p.repo.write('web/src/features/team/new.ts', 'export const x = 3\n')
+    await p.verify('--after-fix')
+    assert.deepEqual(argsOf(p.repo.calls(), 'e2e')[0].filter((a) => all.includes(a)), ['e2e/team.spec.ts'], 'below the limit only what failed')
+  })
+
   it('chooses tests by imports for a runner that cannot, and runs all when none is known', async (t) => {
     const p = sampleProject(t)
     p.repo.write('api/app.py', 'x = 2\n')

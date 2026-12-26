@@ -23,9 +23,9 @@ Tools the last line names as not installed, and what stayed unchecked: [[FILL: o
 
 ## 3. The matrix
 
-| Cell | Passed | Failed |
-| --- | --- | --- |
-| [[FILL: one row per cell of the milestone's matrix]] | [[FILL: count]] | [[FILL: count]] |
+[[FILL: what `node research/delivery/tools/matrix-report.mjs --milestone MN` prints on the final build, unchanged]]
+
+Cells that did not run, and what each waits for; tests meant for some cells only, and why: [[FILL: or "none"]]
 
 ## 4. What you saw
 

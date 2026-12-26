@@ -52,6 +52,7 @@ No tool in the project assumes any of it.
 | Web app | React, strict TypeScript, Vite | The largest pool of examples; strict types catch what agents get wrong; quick builds; a static bundle that any server can deliver | Public pages must be found by search engines and change all the time: a framework that renders on the server |
 | Styling and components | Tailwind CSS, shadcn/ui | Design tokens in one file; the component source lives in the repository, so it can follow the design | The team has a component library already |
 | Server data, client state | TanStack Query, Zustand | They separate two problems that are usually mixed up; both are small | Little state: Query and `useState` are enough |
+| App checks | ESLint with typescript-eslint, Prettier | The rules know TypeScript and React's hooks, so an effect that forgets a dependency is found; nobody talks about line breaks | The repository has another pair already |
 | App tests | Vitest, Testing Library, Playwright with axe | One runner that shares the build; real browsers for layout, accessibility and pictures | |
 | API | FastAPI with Pydantic, Python | The OpenAPI contract comes from the types; first choice for data and AI work | One language is worth more: a TypeScript API. Very many open connections: Go |
 | Database | Postgres, SQLAlchemy, Alembic | One store for relations, documents, search and queues at small scale | Data on one device: SQLite |
@@ -84,7 +85,7 @@ These are examples of how to think, not a list to pick from. Name the layers tha
 | An extension or plugin | What the host demands. Its store's rules are a requirement and belong in the research | Most of the default | `github` |
 
 `base` alone is a complete way of working: slices, milestones and records do not depend on a language, a host for the code or a container.
-The folder names of the modules are a default too. Rename them before the first slice, and with them `plan.folders` in `delivery.config.json`, the module's files in `research/delivery/steps/` and ADR 0001.
+The folder names of the modules are a default too. Rename them before the first slice, and with them every place that a search for the old name finds: `plan.folders` in `delivery.config.json`, the module's files in `research/delivery/steps/`, the containers, `.vscode/`, scripts in the folder itself, and ADR 0001.
 
 ## A part that has no module
 
@@ -134,7 +135,7 @@ Read the licence of every package, image, font, icon set, data set and skill bef
 
 ## Any cloud: ports and adapters
 
-The product is built and tested on the local stack, and the owner picks the cloud before the go-live milestone, which comes last. That works only when no code knows a provider:
+The product is built and tested on the local stack, and the owner picks the cloud before the go-live milestone, which comes last ([going-live.md](going-live.md)). That works only when no code knows a provider:
 
 - **Talk to protocols**: containers, Postgres, the Redis protocol, S3, OpenID Connect, SMTP, OTLP. Every serious host offers each of them.
 - **Everything else goes behind a port**: a small interface in the product's own words ("send this message", "wrap this key"), with one adapter for the local stand-in and one for the real service, chosen by settings.
@@ -161,12 +162,22 @@ One repository, and in it standalone projects: each has its own manifest, lockfi
 
 **API first** is the default as soon as there is a server: the contract is designed before the screen, the web app is one client of it, clients are generated, and CI refuses a change that breaks one.
 
+**When two languages share something**, for example a TypeScript interface and a Python server, it is written once:
+
+- The shape of an API's answers is in the OpenAPI document. Any other shape that both read (a file format, a message, a settings file) is one JSON Schema; the types of both sides are generated from it and committed, and a check turns red when they are older than it.
+- Generated code is less strict than the schema: one side takes `1` for `true`, the other does not. So one file of accepted and refused cases is read by the tests of both sides.
+- A rule that really has to exist twice, such as a price shown at once and charged later, has one file of cases with their answers, and both sides must give them. Better is to have it once, on the server.
+- A released version of a stored format is frozen. A check compares and asks for a new version, with a conversion, when something would no longer open.
+
 **Parity** goes further: whatever a person can do in the UI can also be done through the public API, the command line and an AI assistant (an MCP server with a skill). Offer it when developers or assistants are among the users, or when the
 research shows that the competitors' APIs lag behind their UI. How it is built:
 
-- One registry of actions. Each has an ID, its input and output, who may do it, and whether it needs a person's confirmation.
+- One registry of actions. Each has an ID, its input and output, who may do it, and its effect: it reads, writes, destroys, costs money or reaches somebody outside. Whether a person has to confirm, and the hints for an assistant, follow from the effect.
+- What only changes the view, and what is left out on purpose, stands in the same list with its reason. A reason that is no longer true fails the test. An endpoint that comes later names its slice.
 - The UI runs its actions through the registry, and the endpoint and the assistant's tool are generated from it or checked against it.
-- A test fails when an action exists in one place and not in the others. Actions that cost money or cannot be undone wait for a person's approval in the browser, whoever asks.
+- A test fails when an action exists in one place and not in the others. Each action has an example that a test sends through every way in, and the results have to be the same.
+- Actions that cost money or cannot be undone wait for a person's approval in the browser, whoever asks.
+- An assistant gets a short list of tools and a search among the rest. A hundred tools fill its context before it has begun.
 
 It costs something in every slice, so it is the owner's decision. Yes: it becomes a standing rule in `CLAUDE.md`, and the registry is in the first milestone, because adding it later touches every screen. No: API first is enough.
 

@@ -1,0 +1,14 @@
+{
+  "files.eol": "\n",
+  "editor.formatOnSave": true,
+  "editor.codeActionsOnSave": { "source.fixAll.eslint": "explicit" },
+  "[javascript][javascriptreact][typescript][typescriptreact][css][html][json][jsonc][yaml]": {
+    "editor.defaultFormatter": "esbenp.prettier-vscode"
+  },
+  "prettier.configPath": "frontend/.prettierrc.json",
+  "prettier.ignorePath": "frontend/.prettierignore",
+  "prettier.prettierPath": "frontend/node_modules/prettier",
+  "eslint.workingDirectories": ["frontend"],
+  "js/ts.tsdk.path": "frontend/node_modules/typescript/lib",
+  "tailwindCSS.classFunctions": ["cn", "cva"]
+}

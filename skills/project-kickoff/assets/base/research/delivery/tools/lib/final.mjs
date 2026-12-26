@@ -1,10 +1,11 @@
 // The one rule that says whether a run counts, and what else its last line has to tell. A run is final when everything
 // it owed has been checked on the files as they are: each step has a result or a stated reason, each named test ran,
-// a limit for coverage was judged, and every changed file was read by a step that ran.
+// a limit for coverage was judged, every changed file was read by a step that ran, and every changed test has a step
+// that runs it.
 import { posix } from 'node:path'
 
 import { short } from './cli.mjs'
-import { matcher } from './globs.mjs'
+import { globToRegExp, matcher } from './globs.mjs'
 import { isHere, missingPrograms, named, programOf, waysOut } from './programs.mjs'
 import { needsNoStep } from './select.mjs'
 import { ALONE } from './state.mjs'
@@ -22,6 +23,37 @@ export function readByNone(changed, steps, verify) {
   const readers = steps.map(readsOf)
   const isExcused = needsNoStep(verify)
   return changed.filter((c) => !c.deleted && !isExcused(c.path) && !readers.some((reads) => reads(c.path))).map((c) => c.path)
+}
+
+const TEST_FILE = /(?:^|\/)(?:test_[^/]*\.py|[^/]*(?:[._-](?:test|spec)\.[cm]?[jt]sx?|_test\.(?:py|go|dart|rb)|_spec\.rb|Tests?\.(?:java|kt|cs|swift)))$/
+const RUNS_TESTS = ['unit', 'custom', 'docker', 'parity']
+/** A word of a command that is a pattern of files, and not a text with a star in it. */
+const isPattern = (word) => {
+  try {
+    return word.includes('*') && Boolean(globToRegExp(word))
+  } catch {
+    return false
+  }
+}
+
+/**
+ * The tests a step can run: its "tests", the patterns and folders that a test command names, and for a step of tests
+ * that names neither, all it reads. Its "inputs" alone say when it runs, not which tests: a type check reads a test too.
+ */
+export function testsOf(step) {
+  const at = step.cwd === '.' ? '' : `${step.cwd}/`
+  const words = [step.command, step.scoped, step.rerun].flatMap((c) => c ?? []).map((w) => w.replace(/^\.\//, '').replace(/\/(?:\.\.\.)?$/, ''))
+  const named = words.some((w) => /test|spec/i.test(w)) ? words.filter((w) => w && !w.startsWith('-') && !/^\.*$/.test(w)) : []
+  const patterns = named.filter(isPattern)
+  const isOne = matcher([...(step.tests ?? []), ...patterns.map((w) => at + w), ...(!step.tests && RUNS_TESTS.includes(step.kind) ? (step.inputs ?? ['**']) : [])])
+  return (path) => isOne(path) || named.some((w) => path === at + w || path.startsWith(`${at}${w}/`))
+}
+
+/** The changed test files that no step of the configuration runs. Nobody would see them red. */
+export function runByNone(changed, verify) {
+  const runners = verify.steps.map(testsOf)
+  const isExcused = needsNoStep(verify)
+  return changed.filter((c) => !c.deleted && TEST_FILE.test(c.path) && !isExcused(c.path) && !runners.some((runs) => runs(c.path))).map((c) => c.path)
 }
 
 /** The steps that answer for a file: those that ran, and in the builder's own check those left to the validator. */
@@ -69,6 +101,8 @@ export function whyNotFinal(state, { config, changed, treeNow }) {
 
   const unread = readByNone(changed, answering(verify.steps, state.mode, { ran, later: (id) => records[id]?.later }), verify)
   if (unread.length) why.push(`no step that ran reads ${some(unread)}: add a step that does, or a reason under verify.notChecked`)
+  const unrun = runByNone(changed, verify)
+  if (unrun.length) why.push(`no step runs the test ${some(unrun)}: give one a pattern for it in "tests", or a reason under verify.notChecked`)
   return why
 }
 
