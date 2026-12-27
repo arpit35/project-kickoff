@@ -1,9 +1,13 @@
 # The images are built from the repository's root, and this list lets in only what they need. So a new folder, a secret
 # or a second checkout can never end up in an image, or slow its build down, because somebody forgot to exclude it.
-# When a part of the project has another folder name, or a new one gets an image, change the four lines with `!`.
+# When a part of the project has another folder name, or a new one gets an image, change the lines with `!`.
 *
+<!-- only: web-image -->
 !frontend
+<!-- /only -->
+<!-- only: api-image -->
 !backend
+<!-- /only -->
 !shared
 !infra/docker
 

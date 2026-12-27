@@ -6,6 +6,7 @@ folder. `S-001`, `M0` and the like stand for the ones you work on.
 
 - [Before you build](#before-you-build)
 - [One slice, step by step](#one-slice-step-by-step)
+- [The checkpoint run](#the-checkpoint-run)
 - [The milestone](#the-milestone)
 - [Several slices at once](#several-slices-at-once)
 - [Keeping the records](#keeping-the-records)
@@ -59,7 +60,9 @@ Give the command before the start, without `--agent`, and again with the id as s
 after a crash in between, the row still says what was running.
 
 While it works, leave its files alone and keep `node research/delivery/tools/watch-stuck.mjs` running in the background. It ends with one
-line when a command hangs or an agent is stranded. An agent's notice that it waits for a command needs no answer.
+line when a command hangs or an agent is stranded. That is the watch; put no time limit on commands, because a limit also ends long runs that
+are fine. After you stop a task yourself, `machine-lock.mjs leftovers` shows whether its child process lives on. An agent's notice that it
+waits for a command needs no answer.
 
 **4. When it hands back**, read the reply, not the whole report.
 
@@ -86,7 +89,7 @@ node research/delivery/tools/record.mjs start S-001 --role validate --agent <id>
 ```
 
 **6. On `PASS`**, look at the difference yourself: `git diff --stat` first, then the files that surprise you. You are the last one to see it
-before it is history. Read section 5 of the report as well: something odd there that is no defect in section 6 becomes a line in `followups.md`. Then record it. A deferred defect gets its slice now, while its reason is fresh; the file has the fields of
+before it is history. Read section 5 of its report as well, and in both reports the lines for others at the end: something odd that is no defect becomes a line in `followups.md`, a question one in `owner-actions.md`; `done` refuses while such a question stands in no list. Then record it. A deferred defect gets its slice now, while its reason is fresh; the file has the fields of
 "Slice" in [`../plan/README.md`](../plan/README.md).
 
 ```bash
@@ -108,18 +111,39 @@ git commit -F <file>
 node research/delivery/tools/record.mjs after       # checks everything, names the record files and a subject for their commit
 ```
 
-**8. Next.** Tell the owner in one or two lines what a user can do now that was not possible before, and start the next slice at once. Do not
-wait for a "go on". Stop only for a gate, a sign-off that the definition of done asks for, or something that only the owner can do.
+**8. Next.** Tell the owner in one or two lines what a user can do now that was not possible before, and start the next slice at once, unless
+the checkpoint run below is due. Do not wait for a "go on". Stop only for a gate, a sign-off that the definition of done asks for, or something
+that only the owner can do.
 <!-- only: remote -->
 Do not wait for CI either: what it finds is fixed before the next push. A rejected push does stop you; ask the owner.
 <!-- /only -->
+
+## The checkpoint run
+
+A slice runs only its own tests, so nobody has run the others since the last milestone. After every fifth validated slice of a milestone
+(`verify.checkpointEvery` in [`delivery.config.json`](delivery.config.json); 0 turns it off) `next-slices.mjs` says "checkpoint due". You run
+it when no agent is at work and everything is committed:
+
+```bash
+node research/delivery/tools/verify.mjs --slice M0 --checkpoint
+```
+
+It runs in the background: every test of every kind on this computer, in the slices' one environment, with the images, the local stack and all
+scans. It has no matrix and measures no speed; those stay the milestone's.
+
+- **Green**: start the next slice.
+- **Red**: only the last few slices can be the cause. Read every failure. Then one agent mends them all, as a step on the tools
+  ([`templates/tooling-brief.md`](templates/tooling-brief.md), `record.mjs row T1`), and repeats what failed with
+  `verify.mjs --slice M0 --checkpoint --after-fix`. No slice starts before it is green.
+- The last slices before a milestone's pass need none: the pass runs everything.
 
 ## The milestone
 
 When every slice of it is `validated`, or closed because it was dropped or others took it over:
 
 1. Settle its open lines in [`followups.md`](followups.md), or hand them to the tester with `--notes`.
-2. Start one `milestone-tester`. Nothing else that tests runs beside it. Your notes add to its definition and never forbid what it allows.
+2. Start one `milestone-tester`. The computer belongs to its pass: no other agent, no work on another project, no heavy program beside it. Tell
+   the owner so before it starts. Your notes add to its definition and never forbid what it allows.
 
    ```bash
    node research/plan/make-milestone-brief.mjs M0 --notes "<text>"
@@ -131,7 +155,7 @@ When every slice of it is `validated`, or closed because it was dropped or other
 
 3. When it hands back, `go` or `no-go`: `node research/delivery/tools/record.mjs done M0`. It records the verdict; with `--dry-run`
    it only says what is still missing. Commit its fixes and records.
-4. **On `go`** start the next milestone. A complete run may be repeated after the go; a red one has to be green again before the milestone closes.
+4. **On `go`** start the next milestone. Nothing is run again to be sure: what a late fix broke elsewhere, the next checkpoint run finds.
 <!-- only: remote -->
    Before that, push, if the owner has agreed to pushes.
 <!-- /only -->
@@ -159,9 +183,19 @@ When every slice of it is `validated`, or closed because it was dropped or other
      that is out never moves.
 
 After the first milestone look back once. `next-slices.mjs` compares what the slices measured with what the plan predicted and
-says how to correct `plan.sizing`: do it before the next milestone is cut. Which rule did nobody need, and which mistake came twice? Change the rules, not the reports. Then tell
-the owner how it went, with what was measured. A forecast only when they asked for one or have a date that cannot move (vision brief,
+says how to correct `plan.sizing`. When an agent's context was full and had to be compacted, that is a number for the owner and no fault: tell
+them how often, and change nothing until they decide. Which rule did nobody need, and which mistake came twice? Change the rules, not the
+reports. A rule that any project would want: offer the owner to report it to the maker of the skill `project-kickoff`, in general words. Then
+tell the owner how it went, with what was measured. A forecast only when they asked for one or have a date that cannot move (vision brief,
 §3.9): then they get it now, and decide what falls, in the order of the decision "What falls first".
+
+<!-- only: whole -->
+After every milestone `node research/artifact/build-data.mjs --check` says how old the review page is and what changed since. Tell the owner
+in one line; it is rebuilt only when they ask.
+
+<!-- /only -->
+After a gate or a milestone, offer the owner a fresh session. Everything the next one needs is in the ledger, and a long conversation makes
+every further step dearer.
 
 ## Several slices at once
 
@@ -180,11 +214,13 @@ of its own. The lanes meet only in a merge that you make. The kinds of `lanes`, 
 
 ### A round
 
-`paired` begins with one slice in the main folder, as above; the next can start in a worktree when this one goes to its validator. The example:
-S-003 is built and waits for its validator, S-004 is ready. In `parallel`, do steps 2 to 4 for each new lane and step 6 for each lane in turn.
+`paired` begins with one slice in the main folder, as above; the next starts in a worktree when this one goes to its validator. The example:
+S-003 is built and waits for its validator, S-004 comes next and may build on it. In `parallel`, do steps 2 to 4 for each new lane and step 6
+for each lane in turn.
 
-**1. Start clean.** Commit what the last round left, so that the new lane contains it. A slice that is built but not validated is committed with
-the words "validation pending" in its subject. Then the two commands of "Look", and `node research/plan/next-slices.mjs`, which says what fits together.
+**1. Start clean.** Commit what the last round left, S-003 included, so that the new lane contains it. A slice that is built but not validated
+is committed with the words "validation pending" in its subject. Then the two commands of "Look", and `node research/plan/next-slices.mjs`,
+which says what fits together. When it calls a checkpoint run due, that comes now, before the lane is opened.
 
 **2. Open the lane**, from the local default branch, and only with this command: the other tools know the lanes that it opened, and no others.
 <!-- only: remote -->
@@ -198,10 +234,11 @@ node research/delivery/tools/worktree.mjs open S-004
 It refuses a slice that `next-slices.mjs` calls not ready. `--anyway` opens it all the same, for a reason that you know and the script does not.
 
 **3. Write the briefs.** `--worktree` adds the lane's folder, branch, settings and the lines to reply with, so the lane is opened first.
-`--no-touch` names what the slice beside it owns.
+When S-004 builds on S-003, its brief says so by itself, with the files that S-003's validator may still change. `--no-touch "<files>"` names others
+that this slice has no reason to change, and `--also "<path>: <why>"` a path that its write set lacks.
 
 ```bash
-node research/plan/make-brief.mjs S-004 --worktree --no-touch "<files S-003's validator may still change>"
+node research/plan/make-brief.mjs S-004 --worktree
 node research/plan/make-validator-brief.mjs S-003 --base <the commit before S-003>
 ```
 
@@ -235,7 +272,8 @@ node research/delivery/tools/record.mjs done S-004 --role implement
 node research/delivery/tools/record.mjs after
 ```
 
-`--no-ff` keeps a merge commit in every case. Its first parent is the state before the slice, so the validator sees this slice and
+The third command of the lane brings the validator's repairs of S-003 into S-004. Where they touch what S-004 uses, name the files in the
+notes of its validator's brief. `--no-ff` keeps a merge commit in every case. Its first parent is the state before the slice, so the validator sees this slice and
 nothing else. A file that `check` finds outside the write set has to be explained in the report; if it is not, ask the agent, which still
 has its context, before you merge. `close` stops at files that git ignores and that are nowhere else, such as a typed-in key: copy what is
 needed, then `close S-004 --discard-ignored`, which deletes them.
@@ -256,12 +294,12 @@ Solve it in the lane, during `merge <default branch>`, so that the default branc
 | The ledger, the decisions log, the follow-ups, `actuals.csv` | Git keeps both sides by itself (`.gitattributes`). Read "Next step" afterwards; of a row that `check-records.mjs` finds twice, delete the older one |
 | Generated files | Take the default branch's version, then run the generator again. For the plan's pages that is `record.mjs after` |
 | Lockfiles | Take the default branch's version, then let the package manager add the lane's packages |
-| A migration of stored data | Let the lane's follow the newest one on the default branch, then test the way up, down and up again |
+| A migration of stored data | Let the lane's follow the newest one on the default branch, then try it on data of the version before |
 | The plan | The default branch's version, always. The lane should not have touched it |
 | Anything else | Keep the validated side. Name the file and the lost lines in `--notes` of the next validator's brief, which puts the lane's change back as a finding |
 
 The last row is why a merge needs no guessing: the validator reads that code anyway, and its check proves the result. When more than a few
-places land there, the two slices were not independent. Run such slices one after the other.
+places land there, run the next such slices one after the other.
 
 ### Mistakes to avoid
 
@@ -285,7 +323,7 @@ step changes. Do not edit the tables by hand: that is how a row gets lost, and a
 | --- | --- |
 | You have started an agent | `start S-001 --role implement --agent <id>`. No id yet? Leave `--agent` out and give the command again with it |
 | An agent handed back | `done S-001 --role implement`. The result comes from its report and its run, not from you |
-| The owner needs the machine | Tell the agents to pause, then `pause`; later `resume` |
+| The owner needs the machine | Message each agent: "Finish the edit you are at or take it back, start nothing more, write the next command into your report, hand back." Wait for every reply, stop the watch, then `pause`. Never end an agent by force: its half-made change stays behind. Later `resume`, and continue each one by its id |
 | Something came up outside a slice's write set | `followup "<item>" --by S-001 --lands S-004`. Before you write a brief: `followup --list S-004` |
 | You took a recommendation | `decision "<title>" --why "<text>"`, and one line to the owner |
 | Only the owner can do it | `owner-action "<action>" --unblocks "<text>" --when "<the heading it goes under>"` |
@@ -334,5 +372,9 @@ Then compare with the `in_progress` rows of the ledger and the first line of eac
 | A test fails now and then | A defect with an owner and a fix, never a re-run until it is green |
 | Two reports disagree, or `check-records.mjs` is red | Put the records right before anything new starts |
 | Slices take ever longer | `node research/delivery/tools/agent-time.mjs --slice S-001`. Mostly it is waiting: for the lock, for suites a slice should not run, for a stuck command |
+<!-- only: server -->
+| Docker is off, or does not answer | Start it when it is off; that needs no yes. Stopping, restarting, updating or clearing it needs the owner's yes each time, because their other projects run on it too |
+<!-- /only -->
+| A newer version of the skill `project-kickoff` is there | Nothing has to be done. When it has something this project needs: a step on the tools, between two slices; the page `upgrading.md` in the `references` folder of the new version says how |
 | The owner changes their mind | Change the feature and its `changeLog`, list the slices it touches, add follow-up slices for what is built. Never edit a finished slice's records |
 | The plan was wrong | Say so early. Changing slices that are not built costs a little planning; building the wrong ones costs all of them |

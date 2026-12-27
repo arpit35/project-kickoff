@@ -26,7 +26,7 @@ test('the implementer gets the features, their criteria, the decisions, the writ
     '- **ONE-01 #2** Given four, when five, then six.',
     '**D01 Where data lives.** Where does the data live? Apply: A file.',
     '- `src/s-002/**`',
-    'verify.mjs --slice S-002 --own --tests <files>',
+    'verify.mjs --slice S-002 --own`',
     'check-records.mjs --implementation S-002',
     '### Rules\n\nNo git command that changes state.',
   ])
@@ -69,69 +69,20 @@ test('a question nobody answered holds the brief back', (t) => {
   assert.equal(implementer(asks('How long may a name be? Answered: 80 letters.'), 'S-002').status, 0)
 })
 
-test('the validator works from the write set the implementer was given', (t) => {
-  const root = projectWith(t)
-  const base = commitAll(root)
-  assert.match(validator(root, 'S-002', '--base', base).stderr, /render the implementer's brief first/)
-  implementer(root, 'S-002', '--write', 'lib/one/**; docs/one.md', '--hot', 'package.json', '--no-touch', 'src/other.ts')
-  assert.equal(validator(root, 'S-002', '--base', 'HEAD', '--notes', 'Look at the merge.').status, 0)
-  const brief = text(root, 'briefs/S-002-validator.md')
-  for (const part of [
-    '- `lib/one/**`\n- `docs/one.md`',
-    'Hot files you may change: `package.json`',
-    'Not yours, another running slice owns them: `src/other.ts`',
-    `Base commit: \`${base}\``,
-    `git status --porcelain -uall\` and \`git diff --stat ${base}\``,
-    '--check --specs <files>',
-    'check-records.mjs --validation S-002',
-    'Look at the merge.',
-  ])
-    assert.ok(brief.includes(part), part)
-  assert.ok(!brief.includes('src/s-002'))
-  assert.ok(!brief.includes('main flows'))
-})
-
-test('the validator is told what lies outside the write set, and what of it the report does not name', (t) => {
-  const root = projectWith(t)
-  commitAll(root)
-  implementer(root, 'S-002', '--no-touch', 'src/other.ts')
-  const line = () => /^Changed outside it.*$/m.exec(validator(root, 'S-002', '--stdout').stdout)?.[0]
-  writeDocs(root, { 'src/s-002/a.ts': 'mine\n', 'research/PROGRESS.md': 'the coordinator writes here\n', 'research/delivery/reports/S-002-implementation.md': 'Status: implemented\n' })
-  assert.equal(line(), 'Changed outside it: none.')
-  writeDocs(root, { 'src/other.ts': 'x\n', 'package.json': '{}\n' })
-  assert.match(line(), /^Changed outside it: `package\.json`, `src\/other\.ts`\. Not named in the report: all of these\./)
-  writeDocs(root, { 'research/delivery/reports/S-002-implementation.md': 'Status: implemented\n\n`package.json`: a new script.\n' })
-  assert.match(line(), /Not named in the report: `src\/other\.ts`\./)
-})
-
-test('without --base the validator starts where the implementer did', (t) => {
-  const root = projectWith(t)
-  const base = commitAll(root)
-  implementer(root, 'S-002')
-  writeDocs(root, { 'src/team.ts': 'the work\n' })
-  commitAll(root)
-  const from = (...args) => /Base commit: `(\w+)`/.exec(validator(root, 'S-002', '--stdout', ...args).stdout)?.[1]
-  assert.equal(from(), base)
-  assert.notEqual(from('--base', 'HEAD'), base, 'a base that is named counts')
-  // In a lane the slice begins at its merge, not where its branch began: other slices lie between the two.
-  const plan = loadPlan(root)
-  const lane = { lane: 1, path: join(root, '.claude', 'worktrees', 'S-002'), branch: 'slice/s-002', baseCommit: base, ports: {} }
-  writeDocs(root, { 'research/delivery/briefs/S-002.md': renderBrief(plan.slices[1], plan, {}, lane) })
-  assert.match(validator(root, 'S-002').stderr, /briefs\/S-002\.md does not name the commit.*add --base.*git rev-parse HEAD\^1/)
-})
-
-test('a base that git does not know is refused, because the validator would then see no change at all', (t) => {
-  const root = projectWith(t)
-  implementer(root, 'S-002')
-  assert.match(validator(root, 'S-002', '--base', 'abc1234').stderr, /git knows no commit "abc1234"/)
-  commitAll(root)
-  for (const base of ['abc1234', '--all', 'no-such-branch']) {
-    const { status, stderr } = validator(root, 'S-002', `--base=${base}`)
-    assert.equal(status, 2)
-    assert.match(stderr, /git knows no commit/)
-  }
-  assert.equal(validator(root, 'S-002').status, 2)
-  assert.ok(!existsSync(join(root, 'research', 'delivery', 'briefs', 'S-002-validator.md')))
+test('a file of the set-up that waited for this slice is in its brief, and the coordinator is told to bring it', (t) => {
+  const later = { 'docs/guide.md': 'S-002', 'docs/live.md': 'M1', 'docs/other.md': 'S-003' }
+  const root = projectWith(t, (docs) => (docs['research/kickoff.json'] = { later }))
+  const { status, stdout, stderr } = implementer(root, 'S-002', '--stdout')
+  assert.equal(status, 0)
+  assert.match(stdout, /- `docs\/guide\.md` \(added: it waited for this slice/)
+  assert.doesNotMatch(stdout, /docs\/(live|other)\.md/)
+  assert.match(stderr, /note: docs\/guide\.md waits for S-002: take it out of "later"/)
+  assert.match(stderr, /note: docs\/live\.md waits for M1/)
+  assert.doesNotMatch(stderr, /docs\/other\.md/)
+  writeDocs(root, { 'docs/guide.md': 'x\n' })
+  const again = implementer(root, 'S-002', '--stdout', '--also', 'docs/guide.md: the second part')
+  assert.doesNotMatch(again.stderr, /docs\/guide\.md waits/, 'it has come')
+  assert.equal(again.stdout.match(/- `docs\/guide\.md`/g).length, 1, 'named once')
 })
 
 test('a brief somebody changed by hand is not written over without --force', (t) => {
@@ -177,6 +128,7 @@ test('words in angle brackets are shown as written, and not taken for HTML', (t)
 
 test('a slice that changes shared code is checked with the main flows, once there are some', (t) => {
   const root = projectWith(t, (docs) => {
+    docs['research/delivery/delivery.config.json'].verify = { sliceTests: 'reached' }
     docs['research/delivery/steps/web.json'] = { mainFlows: ['e2e/main.spec.ts'] }
     docs['research/delivery/steps/web.ci.json'] = { checks: [] }
   })
@@ -211,11 +163,71 @@ test('criteria proven by another slice are named, so that nobody builds them twi
   const root = projectWith(t, (docs) => {
     slices(docs)[1].acceptance = ['ONE-01 #1']
     Object.assign(slices(docs)[2], { featureIds: ['ONE-01', 'ONE-02'], acceptance: ['ONE-01 #2'] })
-    file(docs, 'slices.json').featureSplits = [{ featureId: 'ONE-01', sliceIds: ['S-002', 'S-003'], reason: 'Late half.' }]
+    file(docs, 'slices.json').featureSplits = [{ featureId: 'ONE-01', sliceIds: ['S-002', 'S-003'], reason: 'Late half.', rules: { 'S-002': { behaviour: [1], states: [1] } } }]
   })
   const { stdout } = implementer(root, 'S-002', '--stdout')
   assert.match(stdout, /Proven elsewhere, do not build these here: ONE-01 #2 \(S-003\)/)
   assert.doesNotMatch(stdout, /\*\*ONE-01 #2\*\*/)
+})
+
+/** ONE-01 built by S-002 and S-003, and its last rule by ONE-03 of the next release, in S-004. */
+const inHalves = (rules, change = () => {}) => (docs) => {
+  Object.assign(features(docs)[0], { behaviour: ['It opens.', 'It saves.', 'It shares.', 'It forgets.'], states: ['Empty: says so.'] })
+  features(docs).push(make.feature('ONE-03', { release: 'R2', dependsOn: ['ONE-01'], behaviour: ['It asks first.'], restOf: [{ featureId: 'ONE-01', behaviour: [4] }] }))
+  file(docs, 'milestones.json').releases.push({ id: 'R2', title: 'Second', goal: 'More.' })
+  file(docs, 'milestones.json').milestones.push(make.milestone('M2', ['S-004'], { release: 'R2' }))
+  slices(docs)[1].acceptance = ['ONE-01 #1']
+  Object.assign(slices(docs)[2], { featureIds: ['ONE-01', 'ONE-02'], acceptance: ['ONE-01 #2'] })
+  slices(docs).push(make.slice('S-004', 'M2', { featureIds: ['ONE-03'], dependsOn: ['S-003'] }))
+  file(docs, 'slices.json').featureSplits = [{ featureId: 'ONE-01', sliceIds: ['S-002', 'S-003'], reason: 'Too much.', ...(rules && { rules }) }]
+  change(docs)
+}
+
+test('each half of a cut feature gets its own rules in full, and hears of the others', (t) => {
+  const root = projectWith(t, inHalves({ 'S-002': { behaviour: [1, 2], states: [1] }, 'S-003': { behaviour: [2, 3] } }))
+  const [first, second, last] = ['S-002', 'S-003', 'S-004'].map((id) => implementer(root, id, '--stdout').stdout)
+  assert.match(first, /\*\*Behaviour\*\*\n\n- It opens\.\n- It saves\.\n\n\*\*States\*\*\n\n- Empty: says so\.\n\n/)
+  assert.match(first, /\*\*Built later, not here\*\*\n\n- It forgets\. \(ONE-03\)\n- It shares\. \(S-003\)\n/)
+  assert.match(second, /\*\*Behaviour\*\*\n\n- It saves\.\n- It shares\.\n\n\*\*States\*\*\n\n- none of its own in this slice\n/)
+  assert.match(second, /\*\*Built before, and still true\*\*\n\n- It opens\. \(S-002\)\n- Empty: says so\. \(S-002\)\n/)
+  assert.match(last, /\*\*Rules that ONE-01 left to this feature, to build here\*\*\n\n- It forgets\.\n/)
+  assert.match(last, /Its observability: Counts its use\. Its security: Checks who asks\./)
+})
+
+test('no brief is written for a half whose rules nobody named, and a repair needs no such list', (t) => {
+  const refused = implementer(projectWith(t, inHalves(null)), 'S-002')
+  assert.equal(refused.status, 2)
+  assert.match(refused.stderr, /S-002 would lose rules.*\n.*featureSplits ONE-01: "rules" gives no slice behaviour 1, 2, 3 and states 1\. Say which half/)
+  const pointing = projectWith(t, (docs) => (features(docs)[1].behaviour = ['The rules hold here as they stand there.']))
+  assert.match(implementer(pointing, 'S-003').stderr, /ONE-02 says "rules hold here", and no brief can hold a rule that is not named/)
+  const fixing = projectWith(t, inHalves(null, (docs) => {
+    slices(docs).push(make.slice('S-005', 'M1', { kind: 'fix', featureIds: ['ONE-01'], dependsOn: ['S-003'], acceptance: ['ONE-01 #2'] }))
+    file(docs, 'milestones.json').milestones[1].sliceIds.push('S-005')
+  }))
+  assert.match(implementer(fixing, 'S-005', '--stdout').stdout, /- It opens\.\n- It saves\.\n- It shares\.\n- It forgets\.\n/)
+})
+
+test('a path that is added to a write set later stands there with its reason, and reaches the validator', (t) => {
+  const root = projectWith(t)
+  commitAll(root)
+  assert.equal(implementer(root, 'S-002', '--also', 'lib/names.ts: `Name` is exported there', '--also', 'docs/one.md: its table').status, 0)
+  assert.match(text(root, 'briefs/S-002.md'), /- `lib\/names\.ts` \(added: Name is exported there\)\n- `docs\/one\.md` \(added: its table\)\n/)
+  writeDocs(root, { 'lib/names.ts': 'x\n', 'docs/one.md': 'x\n' })
+  const brief = validator(root, 'S-002', '--stdout').stdout
+  assert.match(brief, /added: its table/)
+  assert.match(brief, /Changed outside it: none\./)
+  for (const [args, expected] of [
+    [['--also', 'lib/names.ts'], /--also takes "<path>: <why>"/],
+    [['--also', '../x.ts: near'], /--also, \.\.\/x\.ts: leaves the repository/],
+    [['--no-touch', 'everything outside src/'], /--no-touch, everything outside src\/: a path has no spaces/],
+    [['--hot', '**'], /--hot, \*\*: names the whole repository/],
+    [['--write', 'src/{a,b}.ts'], /--write, .*only \* and \*\* are patterns/],
+    [['--notes', 'Added to your write set: `lib/names.ts`.'], /--notes speaks of the write set.*--also "<path>: <why>"/],
+  ]) {
+    const { status, stderr } = implementer(root, 'S-002', '--stdout', ...args)
+    assert.equal(status, 2, args.join(' '))
+    assert.match(stderr, expected)
+  }
 })
 
 test('an agent in a worktree learns its folder, its branch and its ports, and leaves the ledger alone', (t) => {
@@ -245,6 +257,72 @@ test('an agent in a worktree learns its folder, its branch and its ports, and le
   assert.match(without(), /`COMPOSE_PROJECT_NAME=sample-s-002`/)
   assert.ok(!brief.includes(plan.root.replaceAll('\\', '/')), 'briefs are committed, so they hold no path of this machine')
   assert.ok(!renderBrief(plan.slices[1], plan).includes('worktree'))
+})
+
+test('a slice that starts from one whose validation is pending knows what may still change under it', (t) => {
+  const root = projectWith(t, (docs) => {
+    Object.assign(slices(docs)[1], { status: 'implemented', writeSet: ['src/one/**', 'docs/one.md'] })
+    slices(docs)[2].writeSet = ['src/one/list.ts', 'src/two/**']
+    docs['research/delivery/delivery.config.json'].lanes = 'paired'
+  })
+  const plan = loadPlan(root)
+  const lane = { lane: 1, path: join(root, '.claude', 'worktrees', 'S-003'), branch: 'slice/s-003', baseCommit: 'abc1234', ports: {} }
+  const brief = renderBrief(plan.slices[2], plan, {}, lane)
+  assert.match(brief, /## S-002 is still being validated\n/)
+  assert.match(brief, /Your folder starts at its commit, marked "validation pending"/)
+  assert.match(brief, /you both write: `src\/one\/list\.ts`/)
+  assert.match(brief, /never repair it/)
+  assert.doesNotMatch(renderBrief(plan.slices[2], plan), /still being validated/, 'in the shared tree nothing starts before the validator is done')
+  assert.match(implementer(root, 'S-003', '--stdout').stderr, /note: S-002 is implemented; start the agent when it is validated, or in a worktree \(--worktree\)/)
+  plan.config.lanes = 'parallel'
+  assert.doesNotMatch(renderBrief(plan.slices[2], plan, {}, lane), /still being validated/)
+})
+
+test('a slice runs its own tests only, unless the settings ask for those its change reaches', (t) => {
+  const briefs = (verify) => {
+    const root = projectWith(t, (docs) => {
+      Object.assign(docs['research/delivery/delivery.config.json'], { verify })
+      slices(docs)[1].sharedCode = true
+    })
+    commitAll(root)
+    implementer(root, 'S-002')
+    return [text(root, 'briefs/S-002.md'), validator(root, 'S-002', '--stdout').stdout]
+  }
+  for (const brief of briefs({})) {
+    assert.doesNotMatch(brief, /--tests|--specs|main flows/)
+    assert.match(brief, /search the older tests for each name, text and state/)
+  }
+  const [builder, checker] = briefs({ sliceTests: 'reached' })
+  assert.match(builder, /--own --tests <files>`/)
+  assert.match(checker, /--check --specs <files>`, once[^]*no main flows are named yet/)
+})
+
+test('both agents get the drawings of their screens, and the one that has to draw first is told so', (t) => {
+  const root = projectWith(t, (docs) => {
+    const region = { name: 'All of it', at: 'center', featureIds: ['ONE-01', 'ONE-02'] }
+    const screen = (id, name) => ({ id, name, route: `/${id}`, states: ['empty'], regions: [region] })
+    Object.assign(file(docs, 'areas.json').areas[0], { screens: [screen('list', 'The list'), screen('one', 'One of them')] })
+    Object.assign(slices(docs)[1], { uiTooling: 'app', drawings: ['ONE/list', 'ONE/one'] })
+    docs['research/delivery/delivery.config.json'].design = { record: 'docs/design/calm' }
+    docs['docs/design/calm/screens.json'] = {
+      screens: [
+        { screen: 'ONE/list', shows: 'Three rows.', pictures: { 1440: 'screens/list-1440.png', 390: 'screens/list-390.png' }, source: 'drafts/list.html', keep: 'The total stays in view.' },
+        { screen: 'ONE/one', drawn: false, why: 'It follows the list.' },
+      ],
+    }
+    docs['docs/design/calm/drafts/list.html'] = '<p>x</p>'
+    for (const width of [390, 1440]) docs[`docs/design/calm/screens/list-${width}.png`] = 'x'
+  })
+  commitAll(root)
+  implementer(root, 'S-002')
+  const [builder, checker] = [text(root, 'briefs/S-002.md'), validator(root, 'S-002', '--stdout').stdout]
+  for (const brief of [builder, checker]) {
+    assert.match(brief, /- \*\*ONE\/list\*\* The list, `\/list`\. States: empty\. Drawn: .*`docs\/design\/calm\/screens\/list-1440\.png` \(1440 wide\)/)
+    assert.match(brief, /Draft: `docs\/design\/calm\/drafts\/list\.html`\. Keep: The total stays in view\./)
+  }
+  assert.match(builder, /\*\*ONE\/one\*\*.*Not drawn yet \(It follows the list\.\): draw it first/)
+  assert.match(builder, /`research\/delivery\/reports\/S-002-<AREA>-<screen>\[-<state>\]-<width>\.png`/)
+  assert.match(checker, /You did not build these screens, so you judge them/)
 })
 
 test('a user interface sends its agent to the rules of its own part', (t) => {
@@ -280,7 +358,7 @@ test('the design record of a part speaks to whoever builds or validates there, a
   commitAll(root)
   const [builder, checker] = [text(root, 'briefs/S-002.md'), validator(root, 'S-002', '--base', 'HEAD', '--stdout').stdout]
   assert.match(builder, /From the design record, `docs\/design\/site\.md`:\n\nThe words stand\.\n\n\*\*For phones:\*\* one column\.\n\n## /)
-  assert.match(checker, /## User interface\n\nFrom the design record.*\n\nLook at the phone\.\n\n## /)
+  assert.match(checker, /## User interface\n\n[^]*From the design record.*\n\nLook at the phone\.\n\n## /)
   assert.doesNotMatch(builder, /Look at the phone|Stock photos|For every slice/)
   assert.doesNotMatch(implementer(root, 'S-003', '--stdout').stdout, /design record/, 'a part without a record')
   for (const [notes, missing] of [
@@ -292,41 +370,6 @@ test('the design record of a part speaks to whoever builds or validates there, a
     assert.equal(status, 2)
     assert.match(stderr, new RegExp(`docs/design/site\\.md, "Notes for a brief": "\\*\\*For ${missing}:\\*\\*" is not filled in`))
   }
-})
-
-test('the milestone brief holds its scenarios, and the wide browser run only where there are browsers', (t) => {
-  const plain = milestone(projectWith(t), 'M1', '--stdout')
-  assert.equal(plain.status, 0)
-  assert.match(plain.stdout, /### M1-1 It runs/)
-  assert.match(plain.stdout, /verify\.mjs --slice M1 --full`/)
-  assert.match(plain.stdout, /its last milestone/)
-  assert.doesNotMatch(plain.stdout, /browser/i)
-  assert.match(plain.stderr, /not validated yet: S-002 \(planned\), S-003 \(planned\)/)
-
-  assert.match(plain.stdout, /tests against a running local stack/, 'nobody has said that there is no server')
-  const tool = projectWith(t, (docs) => (docs['research/kickoff.json'] = { parts: [] }))
-  assert.doesNotMatch(milestone(tool, 'M1', '--stdout').stdout, /local stack/)
-
-  const web = projectWith(t, (docs) => (file(docs, 'milestones.json').milestones[1].matrix.browsers = ['chromium', 'webkit']))
-  assert.match(milestone(web, 'M1', '--stdout').stdout, /4\. \*\*The wide run\*\*: every browser test in the browsers of the matrix that the full run left out/)
-})
-
-test('the milestone brief says what its matrix leaves out, and why', (t) => {
-  const root = projectWith(t, (docs) => (file(docs, 'milestones.json').milestones[1].matrix.leftOut = [{ what: 'macos', why: 'it runs on a till' }]))
-  assert.match(milestone(root, 'M1', '--stdout').stdout, /- Left out: macos, because it runs on a till/)
-})
-
-test('the milestone brief leaves out slices that were rejected or dropped, and paths another path covers', (t) => {
-  const root = projectWith(t, (docs) => {
-    Object.assign(slices(docs)[1], { status: 'validated', writeSet: ['src/**', 'src/one/a.ts', 'docs/a.md'] })
-    slices(docs)[2].status = 'rejected'
-  })
-  const { stdout, stderr } = milestone(root, 'M1', '--stdout')
-  assert.equal(stderr, '')
-  assert.match(stdout, /Not part of it: S-003 \(rejected\)/)
-  assert.doesNotMatch(stdout, /\| S-003 \|/)
-  assert.match(stdout, /- `src\/\*\*`\n- `docs\/a\.md`/)
-  assert.doesNotMatch(stdout, /src\/one/)
 })
 
 test('a slice that is finished, unknown or without a write set gets no brief', (t) => {

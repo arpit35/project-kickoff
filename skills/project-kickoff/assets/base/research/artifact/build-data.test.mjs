@@ -9,8 +9,9 @@ import { fileURLToPath } from 'node:url'
 
 import { buildProgress } from './build-data.mjs'
 import { withAccent } from './lib/accent.mjs'
+import { pictureSize } from './lib/pictures.mjs'
 import { readProcess } from './lib/process.mjs'
-import { emptyPlan, makeProject, samplePlan } from './lib/testing.mjs'
+import { emptyPlan, makeProject, png, samplePlan } from './lib/testing.mjs'
 import { checkTheme, contrast } from './lib/theme-check.mjs'
 
 const script = fileURLToPath(new URL('./build-data.mjs', import.meta.url))
@@ -47,14 +48,14 @@ test('an empty plan builds too', (t) => {
 test('the brief’s own words, and what the plan leaves for later, come along', (t) => {
   const root = makeProject(t, samplePlan(), {
     'research/00-vision-brief.md': '# Brief\n\n## 3. Wishes\n\n- **3.3** Talks to the chat\n',
-    'research/plan/areas.json': JSON.stringify({ areas: [], visionDeferred: [{ ref: '§3.3', why: 'Later' }] }),
+    'research/plan/areas.json': JSON.stringify({ areas: samplePlan().areas, visionDeferred: [{ ref: '§3.3', why: 'Later' }] }),
   })
   assert.equal(build(root).status, 0)
   const data = readFileSync(dist(root, 'data.js'), 'utf8')
   assert.ok(data.includes('"visionDeferred":[{"ref":"§3.3","why":"Later"}]') && data.includes('Talks to the chat'))
 })
 
-test('says that roadmap.json is out of date when the plan says something else, not when a file is newer', (t) => {
+test('stops when roadmap.json is out of date, because the plan says something else; a newer file alone is no reason', (t) => {
   const plan = samplePlan()
   const root = makeProject(t, plan, { 'research/plan/decisions.json': JSON.stringify({ decisions: plan.decisions }) })
   const later = new Date(Date.now() + 60_000)
@@ -65,8 +66,8 @@ test('says that roadmap.json is out of date when the plan says something else, n
   plan.decisions[0].title = 'Another store'
   writeFileSync(join(root, 'research/plan/decisions.json'), JSON.stringify({ decisions: plan.decisions }))
   const second = build(root)
-  assert.equal(second.status, 0, second.stderr)
-  assert.match(second.stdout + second.stderr, /roadmap\.json does not hold what decisions\.json says now: run node research\/plan\/build-roadmap\.mjs, then this again/)
+  assert.equal(second.status, 1)
+  assert.match(second.stderr, /roadmap\.json does not hold what decisions\.json says now: run node research\/plan\/build-roadmap\.mjs, then this again/)
 })
 
 test('the summary counts a rejected or dropped slice as closed', (t) => {
@@ -250,11 +251,11 @@ test('a secret stops the build; an address or a private path is only named', (t)
 test('the process and the settings come from the project', (t) => {
   const root = makeProject(t, samplePlan(), {
     'research/plan/delivery-process.md': '# Process\n\nIn short: [steps](x.md).\n\n## 1. Roles\n\nOne does it all.\n',
-    'research/delivery/delivery.config.json': JSON.stringify({ project: { slug: 'x' }, maxAgents: 1, lanes: 'single', verify: { coverage: 75, steps: [], env: {} } }),
+    'research/delivery/delivery.config.json': JSON.stringify({ project: { slug: 'x' }, maxAgents: 1, lanes: 'single', verify: { coverage: 75, proofRuns: { slice: 4, milestone: 9 }, lock: { lookSeconds: 1 }, steps: [], env: {} } }),
   })
   const read = readProcess(root, [])
   assert.deepEqual([read.intro, read.sections], ['In short: steps.', [{ title: '1. Roles', text: 'One does it all.' }]])
-  assert.deepEqual(read.settings, [['maxAgents', 1], ['lanes', 'single'], ['coverage', 75]])
+  assert.deepEqual(read.settings, [['maxAgents', 1], ['lanes', 'single'], ['coverage', 75], ['proofRuns', { slice: 4, milestone: 9 }]])
   assert.deepEqual(readProcess(makeProject(t), []).sections, [])
 })
 
@@ -273,4 +274,148 @@ test('the accent is one setting; a wrong one is named, a risky one is noted', ()
   assert.match(accent('blue').problems[0], /--accent-from is "blue"; write one colour like #0862c1/)
   assert.match(accent('#00a27c').notes[0], /nearly the hue of --idea, which stands for the owner’s ideas/)
   assert.match(accent('#777777').notes[0], /nearly grey/)
+})
+
+// ------------------------------------------------------------------ the screens and their pictures
+const RECORD = 'docs/design/harbour'
+/** A project with a design of record: one screen drawn wide, on a phone and in another state, and one that waits. */
+const drawnProject = (t, plan = samplePlan(), files = {}) =>
+  makeProject(t, plan, {
+    'docs/design/README.md': '**Design of record:** [Harbour](harbour/README.md)\n',
+    [`${RECORD}/screens.json`]: JSON.stringify({
+      screens: [
+        { screen: 'AAA/kelder', state: 'still empty', shows: 'No entry yet.', pictures: { 1440: 'screens/kelder-empty.png' } },
+        { screen: 'AAA/kelder', shows: 'Three entries.', pictures: { 390: 'screens/kelder-s.png', 1440: 'screens/kelder.png' } },
+        { screen: 'AAA/ulmo', drawn: false, why: 'It is one sentence.' },
+      ],
+    }),
+    [`${RECORD}/screens/kelder.png`]: png(1440, 900),
+    [`${RECORD}/screens/kelder-s.png`]: png(390, 844),
+    [`${RECORD}/screens/kelder-empty.png`]: png(1440, 700),
+    'research/delivery/reports/S-001-AAA-kelder-1440.png': png(1440, 910),
+    'research/delivery/reports/S-001-AAA-kelder-still-empty-390.png': png(390, 700),
+    ...files,
+  })
+const windowValue = (root, file, name) => JSON.parse(new RegExp(`window\\.${name} = (.*);`).exec(readFileSync(dist(root, file), 'utf8'))[1])
+
+test('the pictures of the screens come along, in the page’s folder and inside the page of one file', (t) => {
+  const plan = samplePlan()
+  plan.slices[1].drawings = ['AAA/ulmo']
+  const root = drawnProject(t, plan)
+  const result = build(root)
+  assert.equal(result.status, 0, result.stderr)
+  assert.match(result.stdout, /screens\/ {2}5 pictures/)
+  const [kelder, ulmo] = windowValue(root, 'data.js', 'ROADMAP').screens
+  assert.deepEqual(
+    kelder.shots.map((shot) => [shot.state, shot.shows, shot.sizes.map(({ width, file, w, h }) => [width, file, w, h])]),
+    [
+      [null, 'Three entries.', [[1440, 'screens/aaa-kelder-1440.png', 1440, 900], [390, 'screens/aaa-kelder-390.png', 390, 844]]],
+      ['still empty', 'No entry yet.', [[1440, 'screens/aaa-kelder-still-empty-1440.png', 1440, 700]]],
+    ],
+  )
+  assert.deepEqual(kelder.built.map(({ slice, shots }) => [slice, shots.map((shot) => shot.state)]), [['S-001', [null, 'still empty']]])
+  assert.deepEqual([ulmo.drawn, ulmo.by, ulmo.why, ulmo.shots], [false, 'S-002', 'It is one sentence.', []])
+  const names = readdirSync(dist(root, 'screens')).sort()
+  assert.equal(names.length, 5)
+  const inside = windowValue(root, 'index.standalone.html', 'PICTURES')
+  assert.deepEqual(Object.keys(inside).sort(), names.map((name) => `screens/${name}`))
+  assert.match(inside['screens/aaa-kelder-1440.png'], /^data:image\/png;base64,iVBOR/)
+  assert.ok(!readFileSync(dist(root, 'index.html'), 'utf8').includes('window.PICTURES ='), 'the page beside its files loads them from there')
+})
+
+test('a picture that is not there, or is no picture, stops the build', (t) => {
+  const missing = build(drawnProject(t, samplePlan(), { [`${RECORD}/screens/kelder-s.png`]: null }))
+  assert.equal(missing.status, 1)
+  assert.match(missing.stderr, /harbour\/screens\/kelder-s\.png: the picture is not there, and docs\/design\/harbour\/screens\.json names it/)
+  assert.match(build(drawnProject(t, samplePlan(), { [`${RECORD}/screens/kelder.png`]: 'words' })).stderr, /kelder\.png: is no WebP, PNG or JPEG picture/)
+  assert.match(build(drawnProject(t, samplePlan(), { [`${RECORD}/screens.json`]: '[' })).stderr, /screens\.json: is not valid JSON/)
+  assert.match(build(drawnProject(t, samplePlan(), { 'research/delivery/reports/S-001-AAA-other-390.png': png(1, 1) })).stderr, /note: .*S-001-AAA-other-390\.png: the name fits no screen/)
+})
+
+test('when the pictures are too many for one file, each screen keeps one, and the build says so', (t) => {
+  const root = drawnProject(t, samplePlan(), { 'research/delivery/delivery.config.json': JSON.stringify({ design: { pictureLimitMB: 0.00004 } }) })
+  const result = build(root)
+  assert.equal(result.status, 0, result.stderr)
+  assert.match(result.stderr, /leaves out 4 of 5 pictures/)
+  assert.deepEqual(Object.keys(windowValue(root, 'index.standalone.html', 'PICTURES')), ['screens/aaa-kelder-1440.png'])
+  assert.equal(readdirSync(dist(root, 'screens')).length, 5)
+})
+
+test('the size of a picture is read from its head', () => {
+  const webp = (form, fill) => {
+    const data = Buffer.alloc(40)
+    data.write(`RIFF\0\0\0\0WEBP${form}`, 'latin1')
+    fill(data)
+    return data
+  }
+  const jpeg = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0, 4, 1, 1, 0xff, 0xc2, 0, 11, 8, 3, 132, 5, 160, 3, 0, 0, 0])
+  assert.deepEqual(pictureSize(png(1440, 900)), { w: 1440, h: 900 })
+  assert.deepEqual(pictureSize(jpeg), { w: 1440, h: 900 })
+  assert.deepEqual(pictureSize(webp('VP8X', (d) => (d.writeUIntLE(1439, 24, 3), d.writeUIntLE(899, 27, 3)))), { w: 1440, h: 900 })
+  assert.deepEqual(pictureSize(webp('VP8 ', (d) => (d.writeUInt16LE(1440, 26), d.writeUInt16LE(900, 28)))), { w: 1440, h: 900 })
+  assert.deepEqual(pictureSize(webp('VP8L', (d) => d.writeUInt32LE(1439 | (899 << 14), 21))), { w: 1440, h: 900 })
+  assert.equal(pictureSize(Buffer.from('no picture at all')), null)
+})
+
+test('--check says whether the page still shows the plan, the records and the pictures, and writes nothing', (t) => {
+  const root = drawnProject(t)
+  const never = build(root, '--check')
+  assert.equal(never.status, 1)
+  assert.match(never.stderr, /it is not built yet/)
+  assert.ok(!existsSync(dist(root, 'index.html')))
+
+  build(root)
+  const fresh = build(root, '--check')
+  assert.equal(fresh.status, 0, fresh.stderr)
+  assert.match(fresh.stdout, /the page, built \d{4}-\d\d-\d\d \d\d:\d\d UTC, is up to date/)
+
+  writeFileSync(join(root, 'research/PROGRESS.md'), table(LEDGER, 'K7 | Page | done | — | — | —'))
+  writeFileSync(join(root, RECORD, 'screens/kelder.png'), png(1440, 950))
+  writeFileSync(dist(root, 'screens/aaa-gone-1440.png'), png(1, 1))
+  const old = build(root, '--check')
+  assert.equal(old.status, 1)
+  assert.match(old.stderr, /the progress says something else now: ledger/)
+  assert.match(old.stderr, /the plan says something else now: screens/)
+  assert.match(old.stderr, /screens\/aaa-kelder-1440\.png is another picture now/)
+  assert.match(old.stderr, /screens\/aaa-gone-1440\.png belongs to no screen any more/)
+
+  build(root, '--progress-only')
+  assert.match(build(root, '--check').stderr, /index\.standalone\.html holds older progress than progress\.js/)
+  build(root)
+  assert.equal(build(root, '--check').status, 0, 'a build clears it')
+  assert.ok(!existsSync(dist(root, 'screens/aaa-gone-1440.png')))
+  assert.equal(build(root, '--check', '--progress-only').status, 2)
+})
+
+test('a question for the owner that does not say what waits for it is a note, because the page cannot put it in order', (t) => {
+  const plan = samplePlan()
+  const said = build(makeProject(t, plan))
+  assert.equal(said.status, 0)
+  assert.match(said.stderr, /note: decisions\.json D01 waits for the owner, and "holdsUp" does not say from which milestone the answer is needed and what waits for it/)
+  plan.decisions[0].holdsUp = { what: 'Nothing waits yet.' }
+  assert.doesNotMatch(build(makeProject(t, plan)).stderr, /holdsUp/)
+})
+
+test('what the page reads beside roadmap.json: parked features, the owner’s flow, the system, notes and words', (t) => {
+  const plan = samplePlan()
+  const root = makeProject(t, plan, {
+    'research/plan/features/AAA.json': JSON.stringify({ area: 'AAA', features: plan.features, parked: [{ id: 'AAA-09', title: 'A third thing', why: 'Nobody asked.' }] }),
+    'research/plan/recommended-flow.json': JSON.stringify({ flow: plan.flow, first5Minutes: plan.first5Minutes, ownerFlow: [{ n: 1, title: 'Pay first', what: 'He pays.' }], changes: [{ from: 'Pay first', to: 'Try first', why: 'People leave.' }] }),
+    'research/plan/areas.json': JSON.stringify({ areas: plan.areas, system: [{ id: 'web', name: 'The page', calls: [{ to: 'web', what: 'Asks itself' }] }] }),
+    'research/research_notes/one.md': '# One\n\nSee [the other](two.md).\n',
+    'research/00-vision-brief.md': '# Brief\n\n## Words we use\n\n| Word | Meaning |\n| --- | --- |\n| Kelder | Where things lie |\n',
+  })
+  const result = build(root)
+  assert.equal(result.status, 0, result.stderr)
+  const data = windowValue(root, 'data.js', 'ROADMAP')
+  assert.deepEqual(data.parked, [{ id: 'AAA-09', title: 'A third thing', why: 'Nobody asked.', area: 'AAA' }])
+  assert.deepEqual([data.ownerFlow[0].title, data.changes[0].to, data.system[0].id], ['Pay first', 'Try first', 'web'])
+  assert.deepEqual(data.notes, { 'research/research_notes/one.md': '# One\n\nSee the other.' })
+  assert.deepEqual(data.words, [{ word: 'Kelder', meaning: 'Where things lie' }])
+  plan.areas[0].screens[0].regions[1].opens = 'gone'
+  plan.examples[0].steps[0].screen = 'AAA/gone'
+  plan.decisions[0].holdsUp = { milestone: 'M9' }
+  const wrong = build(makeProject(t, plan, { 'research/plan/areas.json': JSON.stringify({ areas: plan.areas, system: [{ id: 'web', name: 'The page', calls: [{ to: 'shop' }] }] }) })).stderr
+  for (const line of ['areas.json: AAA/kelder: names the screen gone', 'examples.json: A: names the screen AAA/gone', 'decisions.json: D01: names the milestone M9', 'areas.json: web: calls shop'])
+    assert.ok(wrong.includes(line), `${line}\n${wrong}`)
 })

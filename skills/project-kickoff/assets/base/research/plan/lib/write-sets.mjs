@@ -57,6 +57,9 @@ export function sharedPath(first, second, { appendOnly }) {
   return null
 }
 
+/** The paths of the first write set that the second one can touch too. Records that only grow do not count. */
+export const overlaps = (first, second, settings) => first.filter((path) => sharedPath([path], second, settings))
+
 /** Why a slice cannot run beside another one, or null when it can. */
 export function conflict(slice, other, settings) {
   if (slice.sharedCode) return `changes code most of the product uses, so it runs alone (not beside ${other.id})`
@@ -84,6 +87,7 @@ export function pathProblem(path) {
   if (path.includes('\\')) return `${path}: use forward slashes`
   if (/^([a-z]:|\/|~)/i.test(path)) return `${path}: paths start at the repository's root`
   if (/^!|[{}?]/.test(path)) return `${path}: only * and ** are patterns here; write one path for each case`
+  if (/\s/.test(path)) return `${path}: a path has no spaces`
   if (segments(path).includes('..')) return `${path}: leaves the repository`
   if (segments(path)[0] === '**' || path === '*' || path === '.') return `${path}: names the whole repository`
   return null

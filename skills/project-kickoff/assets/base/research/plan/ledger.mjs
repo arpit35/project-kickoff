@@ -6,8 +6,8 @@
 // plan and the measured time, and this script only passes its commands on: they are the same, so nothing is recorded in
 // two ways. Node >= 22, no dependencies.
 import { spawnSync } from 'node:child_process'
-import { existsSync, readFileSync } from 'node:fs'
-import { join, resolve } from 'node:path'
+import { appendFileSync, existsSync, mkdirSync, readFileSync } from 'node:fs'
+import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
 
@@ -19,6 +19,8 @@ import {
 
 const ROOT = resolve(fileURLToPath(new URL('../../', import.meta.url)))
 const RECORD = 'research/delivery/tools/record.mjs'
+/** When each run began and ended, in the form of record.mjs, which measures the runs of the research from it later on. */
+const TIMES = 'research/delivery/logs/records/runs.jsonl'
 const USAGE = `Keeps the rows of ${LEDGER}. For the coordinator.
 
   node research/plan/ledger.mjs row R1 --step "<words>"     adds a step, or changes the words of one
@@ -139,6 +141,25 @@ const ACTIONS = {
   next: (text, words) => setNextStep(text, need(words, 'the next step')),
 }
 
+/** What a command means for the time of its step: the events of the log, oldest first. */
+function eventsOf(name, id, before, after) {
+  const [was, is] = [before, after].map((text) => (id === 'GATE' ? undefined : findRow(text, id)))
+  const event = (what, row, verdict) => ({ id, event: what, agent: agentOf(row) ?? null, ...(verdict && { verdict }) })
+  if (name === 'done') return is ? [event('finish', is, is.status)] : []
+  if (name !== 'start') return []
+  if (!['in_progress', 'paused'].includes(was?.status)) return [event('start', is)]
+  if (!agentOf(was)) return [event('agent', is)]
+  return [event('finish', was, 'partial'), event('start', is)]
+}
+
+function keepTimes(events) {
+  if (!events.length) return
+  const file = join(ROOT, TIMES)
+  mkdirSync(dirname(file), { recursive: true })
+  const at = new Date().toISOString()
+  appendFileSync(file, events.map((e) => `${JSON.stringify({ at, ...e, by: 'ledger' })}\n`).join(''))
+}
+
 function maxAgents() {
   try {
     return JSON.parse(readFileSync(join(ROOT, 'research/kickoff.json'), 'utf8')).maxAgents ?? 3
@@ -156,7 +177,10 @@ function main([name, ...rest]) {
   const file = join(ROOT, LEDGER)
   if (!existsSync(file)) throw new UsageError(`${LEDGER} is missing`)
   const notes = []
-  writeText(file, ACTIONS[name](readFileSync(file, 'utf8'), first, values, (line) => notes.push(line)))
+  const before = readFileSync(file, 'utf8')
+  const after = ACTIONS[name](before, first, values, (line) => notes.push(line))
+  writeText(file, after)
+  keepTimes(eventsOf(name, first, before, after))
   for (const line of notes) console.log(`note: ${line}`)
 }
 

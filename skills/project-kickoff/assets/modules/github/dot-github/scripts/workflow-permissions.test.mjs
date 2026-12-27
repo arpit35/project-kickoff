@@ -45,29 +45,20 @@ describe('a write permission', () => {
   it('passes when the job uses it: cosign signing with an OIDC token and a registry push', () => {
     const text = workflow({
       permissions: ['contents: read', 'packages: write', 'id-token: write'],
-      steps: [
-        '      - run: |',
-        '          docker push "$IMAGE"',
-        '          cosign sign --yes "$IMAGE"',
-      ],
+      steps: ['      - run: |', '          docker push "$IMAGE"', '          cosign sign --yes "$IMAGE"'],
     })
     assert.deepEqual(messages(text), [])
   })
 
   it('fails on a write scope no rule knows, so a new kind of write is reviewed once', () => {
     const text = workflow({ permissions: ['checks: write'], steps: ['      - run: echo hi'] })
-    assert.deepEqual(messages(text), [
-      'holds checks: write, and no rule in USES says how it is used',
-    ])
+    assert.deepEqual(messages(text), ['holds checks: write, and no rule in USES says how it is used'])
   })
 
   it('does not count a step name or a comment as a use', () => {
     const text = workflow({
       permissions: ['issues: write'],
-      steps: [
-        '      - name: gh issue create when it fails # gh issue comment',
-        '        run: echo no',
-      ],
+      steps: ['      - name: gh issue create when it fails # gh issue comment', '        run: echo no'],
     })
     assert.deepEqual(messages(text), ['holds issues: write but nothing in it uses issues'])
   })
@@ -78,16 +69,12 @@ describe('permissions', () => {
     assert.deepEqual(messages(workflow({ top: 'permissions:\n  contents: read' })), [
       'workflow-level permissions must be {}: grant each job its own',
     ])
-    assert.deepEqual(messages(workflow({ top: '' })), [
-      'no workflow-level permissions: set `permissions: {}`',
-    ])
+    assert.deepEqual(messages(workflow({ top: '' })), ['no workflow-level permissions: set `permissions: {}`'])
   })
 
   it('fail on write-all, read-all, unknown scopes and bad values', () => {
     assert.match(messages(workflow({ top: 'permissions: write-all' }))[0], /grants every scope/)
-    assert.deepEqual(messages(workflow({ permissions: ['content: read'] })), [
-      'unknown permission scope "content"',
-    ])
+    assert.deepEqual(messages(workflow({ permissions: ['content: read'] })), ['unknown permission scope "content"'])
     assert.deepEqual(messages(workflow({ permissions: ['contents: admin'] })), [
       'contents: "admin" is not read, write or none',
     ])
@@ -194,7 +181,7 @@ describe('hardening', () => {
     assert.deepEqual(after({ permissions: ['issues: write'], steps: issues }), [])
   })
 
-  it('asks nothing of a call of another repository\'s workflow that GitHub does not allow there', () => {
+  it("asks nothing of a call of another repository's workflow that GitHub does not allow there", () => {
     const text = [
       'on:',
       '  push:',

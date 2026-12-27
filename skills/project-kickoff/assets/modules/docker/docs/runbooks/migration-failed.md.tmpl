@@ -35,8 +35,14 @@ The job `migrate` changes the database before the new version of the API starts.
 - **An index that was built `concurrently`** cannot be part of a transaction. When it breaks off, a broken index stays: `select indexrelid::regclass from pg_index where not indisvalid`. The next migration drops it and builds it again.
 - **The disk is full:** make room first. Never delete files in the database's folder.
 
-**Forward, never by hand.** The mend is a new commit with a corrected or a further migration, through the same checks as each change. Nobody changes the live tables or the number in `alembic_version` themselves: the next migration would meet a database that no file describes. Going back to an older version of the app is
-in [release.md](release.md); it leaves the database as it is. A restore is the last way of all, because it loses everything since the copy: [backup-and-restore.md](backup-and-restore.md), and the owner decides.
+**Forward, never by hand.** The mend is a new commit with a corrected or a further migration, through the same checks as each change. Nobody changes the live tables or the number in `alembic_version` themselves: the next migration would meet a database that no file describes. Going back to an older version of the app leaves the database as it is.
+A restore is the last way of all, because it loses everything since the copy, and the owner decides.
+<!-- only: releases -->
+Going back is in [release.md](release.md).
+<!-- /only -->
+<!-- only: backups -->
+Restoring is in [backup-and-restore.md](backup-and-restore.md).
+<!-- /only -->
 
 ### When it is over
 

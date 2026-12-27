@@ -34,6 +34,20 @@ test('an implementation report is held to what the brief asked', () => {
   assert.equal(cli('--implementation', 'S-001').code, 0)
 })
 
+test('a report cannot rest on a proof with too few runs', () => {
+  const [file, check] = ['delivery/reports/S-001-implementation.md', () => cli('--implementation', 'S-001')]
+  const proof = (enough, extra = {}) =>
+    put('delivery/logs/S-001/proof-2/proof.json', { tests: ['board.spec::ticks'], times: 2, asked: 5, failed: 0, enough, ...extra })
+  put(file, `${IMPLEMENTATION}\nTests that failed only sometimes: ticks, a race, research/delivery/logs/S-001/proof-2/proof.json\n`)
+  assert.equal(check().code, 0, 'the logs are not on this machine')
+  proof(false)
+  assert.match(check().text, /proof-2\/proof\.json has 2 runs of 5: run prove\.mjs again without --times/)
+  proof(false, { failed: 1 })
+  assert.match(check().text, /proof-2\/proof\.json is red: a test in it failed/)
+  proof(true)
+  assert.equal(check().code, 0)
+})
+
 test('a slice with a user interface names the skill of its own part, and only that one', () => {
   const file = 'delivery/reports/S-001-implementation.md'
   edit('plan/slices.json', (d) => (d.slices[0].uiTooling = 'app'))

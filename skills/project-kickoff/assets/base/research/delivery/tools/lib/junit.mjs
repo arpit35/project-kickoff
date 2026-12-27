@@ -92,7 +92,7 @@ const isFileItself = (test, { paths, cwd }) => {
 }
 
 /**
- * A report in short: `{ ran, skipped, files, idle, unplaced, failed: [{ file, title, message }] }`. `files` are the test
+ * A report in short: `{ ran, skipped, files, idle, unplaced, failed: [{ file, title, host, message }] }`. `files` are the test
  * files of which a test ran, `idle` those of which all were skipped; `unplaced` counts the tests that ran and that the
  * report puts in no file.
  */
@@ -117,6 +117,7 @@ export function summarise(tests, where) {
       .map((t) => ({
         file: fileOf(t, where),
         title: t.name,
+        ...(t.host ? { host: t.host } : {}),
         message: (t.message || t.text).trim().split('\n')[0].slice(0, 200),
       })),
   }

@@ -2,12 +2,15 @@
 #
 #   node infra/docker/stack.mjs          checks, writes .env, starts, waits until all is healthy, shows the addresses
 #   node infra/docker/stack.mjs down     stops everything and keeps the data
+#   node infra/docker/stack-try.mjs      whether it still starts from nothing, beside yours
 #
+<!-- only: releases -->
 # This file is the local stack only. What runs on a server has a Compose file of its own: docs/runbooks/release.md.
 #
-# Profiles: `core` is the database, the cache, the object storage and the mail catcher; `auth` is sign-in; `app` is our
-# own images, with what they need; `backup` is the store for copies of the database. `tools` holds what a script starts
-# for a moment and nobody starts by hand. `observability` is in infra/observability/compose.yaml.
+<!-- /only -->
+# Profiles: `core` is what the product needs besides its own code, `auth` is sign-in, `app` is our own images with what
+# they need, `backup` is the store for copies of the database. `tools` holds what a script starts for a moment and nobody
+# starts by hand. `observability` is in infra/observability/compose.yaml.
 #
 # Rules, which infra/docker/compose-lint.mjs holds every service to:
 # - A port is published on 127.0.0.1 only and moves with its *_HOST_PORT variable. With another COMPOSE_PROJECT_NAME
@@ -17,18 +20,22 @@
 # - A pulled image has a tag for people and a digest for the machine.
 name: ${COMPOSE_PROJECT_NAME:-{{PROJECT_SLUG}}}
 
+<!-- only: observability -->
 # The observability module: take the comment signs off these two lines when infra/observability/ exists.
 # include:
 #   - path: infra/observability/compose.yaml
 
+<!-- /only -->
 x-service: &service
-  # CI sets on-failure:3, so that a container that cannot start gives up instead of starting for ever.
-  restart: ${STACK_RESTART:-unless-stopped}
+  # A container that cannot start gives up after three tries, where it can be seen, instead of starting for ever. After
+  # the machine was off, nothing starts by itself either: this stack runs while somebody works with it.
+  restart: ${STACK_RESTART:-on-failure:3}
   # A small first process that passes signals on and clears up after health checks.
   init: true
   # This log driver keeps a bounded number of files. Docker's default one grows until the disk is full.
   logging: { driver: local }
 
+<!-- only: api-image|web-image|backups -->
 # Our own images need no rights at all: an ordinary user, a high port, nothing to write but /tmp.
 x-app: &app
   <<: *service
@@ -38,14 +45,22 @@ x-app: &app
   cap_drop: [ALL]
   security_opt: ['no-new-privileges:true']
 
+<!-- /only -->
+<!-- only: api-image -->
 x-backend: &backend
   <<: *app
   build:
     context: .
     dockerfile: infra/docker/api.Dockerfile
   environment: &backend-env
+<!-- /only -->
+<!-- only: api-image+database -->
     DATABASE_URL: postgresql://app:${APP_DB_PASSWORD:?run node infra/docker/init-env.mjs}@postgres:5432/app
+<!-- /only -->
+<!-- only: api-image+cache -->
     VALKEY_URL: redis://:${VALKEY_PASSWORD:?run node infra/docker/init-env.mjs}@valkey:6379/0
+<!-- /only -->
+<!-- only: api-image+storage -->
     STORAGE_ENDPOINT: http://storage:8333
     # The address in signed links. The browser uses it, so it is the one outside of Docker.
     STORAGE_PUBLIC_URL: http://localhost:${STORAGE_HOST_PORT:-8333}
@@ -53,12 +68,18 @@ x-backend: &backend
     STORAGE_BUCKET: ${STORAGE_BUCKET:-app}
     STORAGE_ACCESS_KEY_ID: ${STORAGE_ACCESS_KEY_ID:?run node infra/docker/init-env.mjs}
     STORAGE_SECRET_ACCESS_KEY: ${STORAGE_SECRET_ACCESS_KEY:?run node infra/docker/init-env.mjs}
+<!-- /only -->
+<!-- only: api-image+mail -->
     SMTP_HOST: ${SMTP_HOST:-mail}
     SMTP_PORT: ${SMTP_PORT:-1025}
+<!-- /only -->
+<!-- only: api-image+sign-in -->
     # The issuer is the address the browser knows, and the keys are fetched inside Docker's network.
     OIDC_ISSUER: http://localhost:${KEYCLOAK_HOST_PORT:-8180}/realms/app
     OIDC_JWKS_URL: http://keycloak:8080/realms/app/protocol/openid-connect/certs
     OIDC_AUDIENCE: api
+<!-- /only -->
+<!-- only: api-image -->
     WEB_ORIGIN: http://localhost:${WEB_HOST_PORT:-8080}
     # OpenTelemetry's own names. Off by default, because without the observability profile nobody listens.
     OTEL_SDK_DISABLED: ${OTEL_SDK_DISABLED:-true}
@@ -67,7 +88,20 @@ x-backend: &backend
     # The current names of the HTTP measurements, which the dashboard and the alert use.
     OTEL_SEMCONV_STABILITY_OPT_IN: http
 
+<!-- /only -->
+<!-- only: storage|backups -->
+# The health of a store that speaks S3.
+x-storage-health: &storage-health
+  test: [CMD, wget, -q, -O, /dev/null, 'http://127.0.0.1:8333/healthz']
+  interval: 5s
+  timeout: 3s
+  retries: 20
+  start_period: 120s
+  start_interval: 1s
+
+<!-- /only -->
 services:
+<!-- only: database -->
   # The system of record. infra/docker/postgres/ makes the databases and roles on the first start of an empty volume.
   postgres:
     <<: *service
@@ -81,7 +115,11 @@ services:
       APP_DB_PASSWORD: ${APP_DB_PASSWORD:?run node infra/docker/init-env.mjs}
       BACKUP_DB_PASSWORD: ${BACKUP_DB_PASSWORD:?run node infra/docker/init-env.mjs}
       MONITOR_DB_PASSWORD: ${MONITOR_DB_PASSWORD:?run node infra/docker/init-env.mjs}
+<!-- /only -->
+<!-- only: sign-in -->
       KEYCLOAK_DB_PASSWORD: ${KEYCLOAK_DB_PASSWORD:?run node infra/docker/init-env.mjs}
+<!-- /only -->
+<!-- only: database -->
     # Counts what each statement costs, and logs one that took half a second, without the values in it: those are what
     # people typed. A value written into the statement itself does show, one more reason for parameters.
     command:
@@ -106,6 +144,8 @@ services:
       start_period: 120s
       start_interval: 1s
 
+<!-- /only -->
+<!-- only: cache -->
   # Cache, queue and limits. It speaks the Redis protocol. A full one refuses writes instead of forgetting a job.
   valkey:
     <<: *service
@@ -135,6 +175,8 @@ services:
       start_period: 60s
       start_interval: 1s
 
+<!-- /only -->
+<!-- only: backups -->
   # The database's own programs in the server's version, so the same image. infra/docker/backup/ runs each of them in a
   # new container, as the role `backup`, which can read everything and change nothing.
   pg-client:
@@ -156,6 +198,8 @@ services:
       PGCONNECT_TIMEOUT: 10
     healthcheck: { disable: true }
 
+<!-- /only -->
+<!-- only: storage -->
   # Stands in for the object storage of production, over the same S3 protocol. Only for local use and tests.
   storage:
     <<: *service
@@ -172,14 +216,10 @@ services:
       - 127.0.0.1:${STORAGE_HOST_PORT:-8333}:8333
     volumes:
       - storage-data:/data
-    healthcheck: &storage-health
-      test: [CMD, wget, -q, -O, /dev/null, 'http://127.0.0.1:8333/healthz']
-      interval: 5s
-      timeout: 3s
-      retries: 20
-      start_period: 120s
-      start_interval: 1s
+    healthcheck: *storage-health
 
+<!-- /only -->
+<!-- only: backups -->
   # Stands in for the bucket of the backups: a second store with its own user and its own volume, because in production
   # it belongs to another account and another place. Only backup.mjs and restore.mjs know its keys.
   backup-storage:
@@ -198,6 +238,8 @@ services:
       - backup-storage-data:/data
     healthcheck: *storage-health
 
+<!-- /only -->
+<!-- only: mail -->
   # Catches every email. None leaves this machine; read them in the browser on MAIL_HOST_PORT.
   mail:
     <<: *service
@@ -218,6 +260,8 @@ services:
       start_period: 60s
       start_interval: 1s
 
+<!-- /only -->
+<!-- only: sign-in -->
   # Sign-in over OpenID Connect. It reads infra/docker/keycloak/ on the first start only; a later change of those files
   # needs a new database, or the same change by hand in its console.
   keycloak:
@@ -277,6 +321,8 @@ services:
       start_period: 300s
       start_interval: 2s
 
+<!-- /only -->
+<!-- only: api-image+database -->
   # Changes the database before the app starts, with the only role that may, and makes the storage bucket. It ends.
   migrate:
     <<: *backend
@@ -289,9 +335,15 @@ services:
       DATABASE_URL: postgresql://migrator:${MIGRATOR_DB_PASSWORD:?run node infra/docker/init-env.mjs}@postgres:5432/app
     depends_on:
       postgres: { condition: service_healthy }
+<!-- /only -->
+<!-- only: api-image+database+storage -->
       storage: { condition: service_healthy }
+<!-- /only -->
+<!-- only: api-image+database -->
     healthcheck: { disable: true }
 
+<!-- /only -->
+<!-- only: api-image -->
   api:
     <<: *backend
     mem_limit: ${API_MEMORY:-512m}
@@ -300,9 +352,17 @@ services:
     stop_grace_period: 30s
     ports:
       - 127.0.0.1:${API_HOST_PORT:-8000}:8000
+<!-- /only -->
+<!-- only: api-image+database|api-image+cache -->
     depends_on:
+<!-- /only -->
+<!-- only: api-image+database -->
       migrate: { condition: service_completed_successfully }
+<!-- /only -->
+<!-- only: api-image+cache -->
       valkey: { condition: service_healthy }
+<!-- /only -->
+<!-- only: api-image -->
     healthcheck:
       # Ready, and not only alive: whoever waits for this service wants to call it.
       test: [CMD, python, -c, "import urllib.request as r; r.urlopen('http://127.0.0.1:8000/readyz', timeout=2)"]
@@ -317,6 +377,8 @@ services:
       watch:
         - { action: rebuild, path: ./backend }
 
+<!-- /only -->
+<!-- only: api-image -->
   # Ready for the first job that runs outside of a request: take the comment signs off when the package `worker` is there.
   # It has no port, so it touches a file every few seconds while it works, and the check looks at the file's age.
   # worker:
@@ -329,9 +391,17 @@ services:
   #   memswap_limit: ${WORKER_MEMORY:-512m}
   #   # Longer than the longest step of a job, which then ends cleanly or is taken up again by the next worker.
   #   stop_grace_period: 1m
+<!-- /only -->
+<!-- only: api-image+database|api-image+cache -->
   #   depends_on:
+<!-- /only -->
+<!-- only: api-image+database -->
   #     migrate: { condition: service_completed_successfully }
+<!-- /only -->
+<!-- only: api-image+cache -->
   #     valkey: { condition: service_healthy }
+<!-- /only -->
+<!-- only: api-image -->
   #   healthcheck:
   #     test: [CMD, python, -c, "import os, sys, time; sys.exit(time.time() - os.stat('/tmp/alive').st_mtime > 60)"]
   #     interval: 20s
@@ -340,7 +410,9 @@ services:
   #     start_period: 180s
   #     start_interval: 1s
 
-  # The image that goes to production, with one thing added: /api leads to the API of this stack.
+<!-- /only -->
+<!-- only: web-image -->
+  # The image that goes to production. Where there is an API, one thing is added: /api leads to it.
   web:
     <<: *app
     build:
@@ -350,15 +422,33 @@ services:
     memswap_limit: ${WEB_MEMORY:-128m}
     environment:
       WEB_ENVIRONMENT: local
+<!-- /only -->
+<!-- only: web-image+sign-in -->
       WEB_SIGN_IN_URL: http://localhost:${KEYCLOAK_HOST_PORT:-8180}/realms/app
+<!-- /only -->
+<!-- only: web-image -->
       WEB_TELEMETRY_URL: ${WEB_TELEMETRY_URL:-}
-      WEB_CSP_CONNECT_SRC: "'self' http://localhost:${KEYCLOAK_HOST_PORT:-8180} http://localhost:${STORAGE_HOST_PORT:-8333} ${WEB_TELEMETRY_URL:-}"
+      WEB_CSP_CONNECT_SRC: >-
+        'self'
+<!-- /only -->
+<!-- only: web-image+sign-in -->
+        http://localhost:${KEYCLOAK_HOST_PORT:-8180}
+<!-- /only -->
+<!-- only: web-image+storage -->
+        http://localhost:${STORAGE_HOST_PORT:-8333}
+<!-- /only -->
+<!-- only: web-image -->
+        ${WEB_TELEMETRY_URL:-}
       # Empty: a browser that was once told "HTTPS only" for localhost refuses every other project on it.
       WEB_HSTS: ''
     ports:
       - 127.0.0.1:${WEB_HOST_PORT:-8080}:8080
+<!-- /only -->
+<!-- only: web-image+api-image -->
     volumes:
       - ./infra/docker/web/local-api.conf:/etc/nginx/server.d/local-api.conf:ro
+<!-- /only -->
+<!-- only: web-image -->
     healthcheck:
       test: [CMD, wget, -q, -O, /dev/null, 'http://127.0.0.1:8080/healthz']
       interval: 10s
@@ -370,10 +460,21 @@ services:
       watch:
         - { action: rebuild, path: ./frontend }
 
+<!-- /only -->
+<!-- only: database|cache|storage|backups -->
 volumes:
+<!-- /only -->
+<!-- only: database -->
   # A restore goes into a new volume and never over the old one, so its name can be changed (POSTGRES_VOLUME).
   postgres-data:
     name: ${COMPOSE_PROJECT_NAME:-{{PROJECT_SLUG}}}_${POSTGRES_VOLUME:-postgres-data}
+<!-- /only -->
+<!-- only: cache -->
   valkey-data:
+<!-- /only -->
+<!-- only: storage -->
   storage-data:
+<!-- /only -->
+<!-- only: backups -->
   backup-storage-data:
+<!-- /only -->

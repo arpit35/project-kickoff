@@ -23,10 +23,10 @@ Exit 0 when every image is pinned, 1 when one is not, 2 for wrong use.
 const DIGEST = /@sha256:[0-9a-f]{64}$/
 
 export const isDockerfile = (name) =>
-  !/\.(dockerignore|md)$/i.test(name) && /^(Dockerfile|Containerfile)([.-].+)?$|\.(dockerfile|containerfile)$/i.test(name)
+  !/\.(dockerignore|md)$/i.test(name) &&
+  /^(Dockerfile|Containerfile)([.-].+)?$|\.(dockerfile|containerfile)$/i.test(name)
 export const isComposeFile = (name) => /^(docker-)?compose([._-][\w.-]+)?\.ya?ml$/i.test(name)
-export const isWorkflowFile = (path) =>
-  /(^|[\\/])\.github[\\/]workflows[\\/][^\\/]+\.ya?ml$/.test(path)
+export const isWorkflowFile = (path) => /(^|[\\/])\.github[\\/]workflows[\\/][^\\/]+\.ya?ml$/.test(path)
 
 /** Why an image reference is not pinned, or null when it is. */
 export function checkImage(ref) {
@@ -114,10 +114,8 @@ export function scanDockerfile(text) {
 
 // Any line holding an `image` key, in block or flow style, with the key quoted or not. A line that
 // matches this but not the block-style form cannot be read here, so it fails rather than passing.
-const IMAGE_KEY =
-  /^\s*(?:-\s+)?(?:(?:[\w.-]+\s*:\s*)?\{(?:.*[,{])?\s*)?(?:image|"image"|'image')\s*:/
-const UNREADABLE =
-  'cannot be checked in this form: write it in block style, `image: name:tag@sha256:…`'
+const IMAGE_KEY = /^\s*(?:-\s+)?(?:(?:[\w.-]+\s*:\s*)?\{(?:.*[,{])?\s*)?(?:image|"image"|'image')\s*:/
+const UNREADABLE = 'cannot be checked in this form: write it in block style, `image: name:tag@sha256:…`'
 const UNREADABLE_INLINE = 'cannot be checked in this form: write it as a block, `dockerfile_inline: |`'
 
 const indentOf = (line) => /^ */.exec(line)[0].length
@@ -148,7 +146,9 @@ export function scanCompose(text) {
     const inline = /^\s*dockerfile_inline:\s*(.*)$/.exec(raw)
     if (inline) {
       if (!/^[|>]/.test(inline[1])) findings.push({ line: i + 1, ref: raw.trim(), reason: UNREADABLE_INLINE })
-      else for (const found of scanDockerfile(blockOf(lines, i).join('\n'))) findings.push({ ...found, line: found.line + i + 1 })
+      else
+        for (const found of scanDockerfile(blockOf(lines, i).join('\n')))
+          findings.push({ ...found, line: found.line + i + 1 })
     }
     if (!IMAGE_KEY.test(raw)) return
     const m = /^\s*(?:-\s+)?image:\s*(.+?)\s*$/.exec(raw)
@@ -181,9 +181,7 @@ export function scanWorkflow(text) {
   try {
     doc = parseYaml(text)
   } catch (error) {
-    return [
-      { line: error.line ?? 0, where: '', ref: '', reason: `cannot be read: ${error.message}` },
-    ]
+    return [{ line: error.line ?? 0, where: '', ref: '', reason: `cannot be read: ${error.message}` }]
   }
   envImages(doc?.env, 'workflow')
   for (const [id, job] of Object.entries(isMapping(doc?.jobs) ? doc.jobs : {})) {

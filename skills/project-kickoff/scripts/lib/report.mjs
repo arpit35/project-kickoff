@@ -7,6 +7,7 @@ import { RESEARCH } from './stages.mjs';
 export const MEANING = {
   created: 'new file',
   updated: 'nobody had changed it since an earlier run, so it is brought up to date',
+  joined: 'both sides changed it and nothing collides: your file now has the change of the skill too',
   grown: 'the part for the time after the gate is added at the end, yours stays as it is',
   merged: 'the lines that were missing are added at the end, yours stay as they are',
   beside: `your file differs: the new version is beside it as <name>${NEW_SUFFIX}, merge it`,
@@ -49,8 +50,45 @@ function sizeLines({ sizes, modules }) {
   ];
 }
 
+/** What is new, by what it is for, and which of it the project probably does not want. Where everything is new, only the
+ *  pieces are a choice. */
+function groupLines({ groups, isUpgrade, answers }) {
+  const shown = groups.filter(({ what, isUnwanted }) => isUpgrade || what || isUnwanted);
+  if (shown.length === 0) return [];
+  const width = Math.max(...shown.map(({ name }) => name.length));
+  const lines = shown.map(({ name, what, files }) => {
+    const said = files.length > 3 ? `${files.slice(0, 3).join(', ')} and ${files.length - 3} more` : files.join(', ');
+    return `  ${name.padEnd(width)}  ${count(files.length, 'file')}: ${what ?? said}`;
+  });
+  if (!answers.pieces && shown.some(({ what }) => what))
+    lines.push('Those with an explanation are pieces: "pieces" in research/kickoff.json takes only the ones it names.');
+  const unwanted = shown.filter((group) => group.isUnwanted);
+  if (unwanted.length === 0) return ['', 'New, by what it is for:', ...lines];
+  return [
+    '',
+    'New, by what it is for:',
+    ...lines,
+    '',
+    `The project does without everything else of ${unwanted.map(({ name }) => name).join(', ')}, so it hardly wants these. ` +
+      'Into "leftOut" of research/kickoff.json, each with your reason:',
+    ...unwanted.flatMap(({ files }) => files.map((file) => `  { "path": ${JSON.stringify(file)}, "why": "…" }`)),
+  ];
+}
+
+/** How each file that both sides changed can be brought together. */
+const besideLine = ({ path: file, collides }) =>
+  `  ${file}${NEW_SUFFIX}${collides ? `  (${count(collides, 'place')} where both changed the same lines)` : ''}`;
+
+export function formatChange({ path: file, status, labels: [, then, now], change, collisions }) {
+  const lines = [`${file}: ${status}, ${MEANING[status]}`, ''];
+  lines.push(change ? `What the skill changed from ${then} to ${now}:` : `The skill changed nothing in it from ${then} to ${now}.`);
+  if (change) lines.push(change);
+  if (collisions.length > 0) lines.push('', `Where your own edits collide with that (${count(collisions.length, 'place')}):`, ...collisions);
+  return lines.join('\n');
+}
+
 export function formatReport(report) {
-  const { stage, counts, files, warnings, modules, parts, form, formDoesWithout, target, dryRun } = report;
+  const { stage, counts, files, warnings, modules, parts, form, formDoesWithout, target, dryRun, groups = [] } = report;
   const isResearch = stage === RESEARCH;
   const templates = isResearch
     ? 'what the research needs; the rest comes after the gate'
@@ -61,23 +99,39 @@ export function formatReport(report) {
   const withStatus = (...wanted) => files.filter(({ status }) => wanted.includes(status));
   const created = withStatus('created').map((file) => file.path);
   if (created.length > 0) lines.push('', `New files: ${byFolder(created)}`);
+  if (groups.length > 0) lines.push(...groupLines(report));
+  const formatted = files.filter((file) => file.isFormatted);
+  if (formatted.length > 0)
+    lines.push('', `Your formatter had laid out ${count(formatted.length, 'file')} of those updated or joined: run it over them again.`);
+  const seeds = files.filter((file) => file.hasNews).map((file) => file.path);
+  if (seeds.length > 0)
+    lines.push('', `Kept, because they hold what is yours, but their form has news (upgrading.md says which): ${seeds.join(', ')}.`);
   for (const { path: file, added } of files) if (added) lines.push('', `${file}: added ${added.join(', ')}`);
   if (formDoesWithout.length > 0) {
     const without = formDoesWithout.map((entry) => `${entry.what} (${count(entry.files, 'file')})`);
     lines.push('', `The lean form does without: ${without.join(', ')}.`);
   }
-  const heldBack = files.flatMap(({ path: file, heldBack: rules = [] }) =>
-    rules.map((entry) => `  ${entry.rule} in ${file}: the repository tracks such files (${entry.file})`),
-  );
-  const leftOut = [...withStatus('left out').map((file) => `  ${file.path}: ${file.why}`), ...heldBack];
-  if (leftOut.length > 0) lines.push('', 'Left out:', ...shortList(leftOut));
+  const heldBack = files.flatMap(({ path: file, heldBack: rules = [], notTaken = [] }) => [
+    ...rules.map((entry) => `  ${entry.rule} in ${file}: the repository tracks such files (${entry.file})`),
+    ...notTaken.map((rule) => `  ${rule} in ${file}: a rule for the whole repository, which has files of its own`),
+  ]);
+  const left = withStatus('left out');
+  const byUs = [...left.filter((file) => !file.isAnswered).map((file) => `  ${file.path}: ${file.why}`), ...heldBack];
+  if (byUs.length > 0) lines.push('', 'Held back, because the repository has habits of its own:', ...byUs);
+  const byAnswer = left.filter((file) => file.isAnswered).map((file) => `  ${file.path}: ${file.why}`);
+  if (byAnswer.length > 0) lines.push('', 'Left out by your answers:', ...shortList(byAnswer));
   const toMerge = withStatus('beside', 'waiting');
   if (toMerge.length > 0)
     lines.push(
       '',
       `To merge by hand (${count(toMerge.length, 'file')}): take what the project needs into your file, then delete the ${NEW_SUFFIX} file.`,
-      ...shortList(toMerge.map((file) => `  ${file.path}${NEW_SUFFIX}`)),
+      ...(report.previous ? toMerge.map(besideLine) : shortList(toMerge.map(besideLine))),
     );
+  if (report.previous) {
+    const joined = withStatus('joined').map((file) => `  ${file.path}`);
+    if (joined.length > 0) lines.push('', 'Both changed, and nothing collides:', ...joined);
+    lines.push('', 'One file at a time: --diff <path> shows what the skill changed in it and where that collides.');
+  }
   if (rows.length === 1 && counts.unchanged > 0) lines.push('', 'Nothing changed: the project already has all of it.');
   for (const warning of warnings) lines.push('', `Note: ${warning}`);
   if (isResearch && !dryRun)

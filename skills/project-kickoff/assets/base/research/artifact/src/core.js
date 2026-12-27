@@ -13,9 +13,16 @@ const arr = (x) => (Array.isArray(x) ? x : [])
 const LANG = document.documentElement.lang || 'en'
 const fmt = (n) => Math.round(Number(n) || 0).toLocaleString(LANG)
 // The terms of the trade in the page's own texts. `data-words="plain"` in index.html changes them for an owner
-// who builds no software; the plan's texts stay as the project wrote them.
+// who builds no software; the plan's texts stay as the project wrote them. `data-keep` names the terms this
+// owner uses, so those stay too.
 const PLAIN = document.documentElement.dataset.words === 'plain'
-const PLAIN_WORDS = { slice: 'step', milestone: 'stage', validated: 'checked', validating: 'checking', validation: 'the check', 'end-to-end': 'practical' }
+const KEEP = (document.documentElement.dataset.keep || '').toLowerCase().split(/[\s,]+/)
+const PLAIN_WORDS = Object.fromEntries(
+  Object.entries({
+    slice: 'step', milestone: 'stage', 'release gate': 'last check', release: 'version', validated: 'checked', validating: 'checking',
+    validation: 'the check', 'end-to-end': 'practical', observability: 'how we watch it', checkpoint: 'full test run',
+  }).filter(([term]) => !KEEP.includes(term)),
+)
 const w = (text) =>
   PLAIN
     ? text.replace(new RegExp(`(?<![\\w#/.-])(${Object.keys(PLAIN_WORDS).join('|')})(?=s?\\b)`, 'gi'), (term) => {
@@ -59,6 +66,7 @@ const GAPS = arr(R && R.gaps)
 const RELEASES = arr(R && R.releases)
 const EXAMPLES = arr(R && R.examples)
 const FLOW = arr(R && R.flow)
+const SCREENS = arr(R && R.screens)
 const FIRST5 = arr(R && R.first5Minutes)
 const STATUS = (P && P.status) || {}
 const SLICES = arr(R && R.slices).map((s) => ({
@@ -89,6 +97,7 @@ const GAP = index(GAPS)
 const SLI = index(SLICES)
 const MS = index(MILESTONES)
 const COMP = index(COMPETITORS)
+const SCR = index(SCREENS)
 const push = (map, key, value) => {
   if (!map.has(key)) map.set(key, [])
   map.get(key).push(value)
@@ -118,6 +127,8 @@ for (const s of SLICES)
     if (!arr(decisionsOf.get(s.id)).includes(id)) push(decisionsOf, s.id, id)
 
 const isBuilt = (s) => s.status === 'validated'
+const milestonesIn = (release) => MILESTONES.filter((m) => m.release === release)
+const slicesIn = (release) => live(milestonesIn(release).flatMap((m) => arr(slicesOfMs.get(m.id))))
 // Closed without being built: dropped, or rejected with its work given to other slices.
 const CLOSED = arr(R && R.closedSlices)
 const live = (list) => list.filter((s) => isBuilt(s) || !CLOSED.includes(s.status))
@@ -203,11 +214,12 @@ function hrefOf(id) {
   if (GAP.has(id)) return '#gap-' + slug(id)
   if (MS.has(id)) return '#milestone-' + slug(id)
   if (AREA.has(id)) return '#area-' + slug(id)
+  if (SCR.has(id)) return '#screen-' + slug(id)
   return null
 }
 const titleOf = (id) =>
   (FEAT.get(id) || SLI.get(id) || DEC.get(id) || GAP.get(id) || MS.get(id) || {}).title ||
-  AREA.get(id)?.name ||
+  (AREA.get(id) || SCR.get(id))?.name ||
   ''
 function inl(text) {
   const s = asText(text)
@@ -243,6 +255,15 @@ const xp = (title, count, inner, open = false) =>
   inner
     ? `<details class="xp"${open ? ' open' : ''}><summary>${title}${count ? ` <span class="k">${count}</span>` : ''}</summary><div class="xp-body">${inner}</div></details>`
     : ''
+/** What the project's own process file says a slice, a milestone or a release is, in one line. */
+const termWords = (...terms) => terms.map((term) => R?.process?.terms?.[term]).filter(Boolean).map((text) => inl(w(text))).join(' ')
+/** A file of the research, opened in place. It is drawn when the fold opens, because there can be many. */
+const notesFold = (file) =>
+  !file
+    ? ''
+    : R.notes?.[file]
+      ? `<details class="xp" data-notes="${esc(file)}"><summary>The full notes <span class="k">${esc(file)}</span></summary><div class="xp-body"></div></details>`
+      : `<p class="small muted">Full notes: <code>${esc(file)}</code></p>`
 const xpList = (title, items) => (arr(items).length ? xp(title, items.length, list(items)) : '')
 const xpText = (title, text) => {
   const items = Array.isArray(text) ? text : text ? [text] : []

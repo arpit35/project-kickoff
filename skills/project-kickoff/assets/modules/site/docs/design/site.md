@@ -20,20 +20,20 @@ The name and mark, the colour tokens, the typefaces, corners and lines, icons, t
 
 ## What is its own
 
-| | Value |
-|---|---|
-| Type scale | [[FILL: headline, section heading, text and small text, each for phone and desktop]] |
-| Width and spacing | [[FILL: content width, space between sections, for phone and desktop]] |
-| Motion | [[FILL: duration, easing, what appears on scrolling, and what never moves]] |
-| Pictures | [[FILL: how screenshots are framed, cropped and lit, and at which size]] |
+|                   | Value                                                                                |
+| ----------------- | ------------------------------------------------------------------------------------ |
+| Type scale        | [[FILL: headline, section heading, text and small text, each for phone and desktop]] |
+| Width and spacing | [[FILL: content width, space between sections, for phone and desktop]]               |
+| Motion            | [[FILL: duration, easing, what appears on scrolling, and what never moves]]          |
+| Pictures          | [[FILL: how screenshots are framed, cropped and lit, and at which size]]             |
 
 ## Sections of the home page
 
 Each has one job. One without a job is left out.
 
-| Section | Its job | Picture | Moves |
-|---|---|---|---|
-| [[FILL: one row for each section, in order]] | | | |
+| Section                                      | Its job | Picture | Moves |
+| -------------------------------------------- | ------- | ------- | ----- |
+| [[FILL: one row for each section, in order]] |         |         |       |
 
 ## Never
 

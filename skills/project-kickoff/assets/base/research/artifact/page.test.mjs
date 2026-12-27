@@ -1,17 +1,15 @@
 // The page draws every sheet from the data, whether the plan is full, empty or without progress.
 // Run with: node --test research/artifact/
 import assert from 'node:assert/strict'
-import { dirname } from 'node:path'
+import { readdirSync, readFileSync } from 'node:fs'
+import { dirname, join } from 'node:path'
 import { test } from 'node:test'
 import { fileURLToPath } from 'node:url'
 
-import { buildPage, scriptJson, standalone } from './lib/page.mjs'
-import { forPage } from './lib/plan-data.mjs'
 import { splitSections } from './lib/process.mjs'
-import { badTag, emptyPlan, largePlan, openPage, samplePlan } from './lib/testing.mjs'
+import { PROGRESS, badTag, emptyPlan, largePlan, load, page, samplePlan, withSettings } from './lib/testing.mjs'
 
 const here = dirname(fileURLToPath(import.meta.url))
-const page = buildPage(here, { name: 'Sample & Co', summary: 'A sample.' })
 const PROCESS = `# How we work
 
 A **slice** is one step.
@@ -37,24 +35,7 @@ It is small.
 run <all>
 \`\`\`
 `
-const TIME = { roles: { implement: 60, validate: 35 }, totalMin: 95 }
-const PROGRESS = {
-  generatedAt: '2030-01-11T09:00:00.000Z',
-  status: { slices: { 'S-001': 'validated', 'S-002': 'implemented' }, milestones: { M0: 'in_progress' }, goNoGo: { M0: { verdict: 'go', record: 'gonogo.json', passed: 3, failed: ['Backups'], signature: { signedAt: null } } } },
-  ledger: [{ id: 'GATE', step: 'Plan: the owner approves it', status: 'gate', dependsOn: 'K7', output: '', section: 'Kickoff' }],
-  next: { milestone: 'M0', ready: [], gates: ['Plan: the owner approves it'] },
-  ownerActions: [{ action: 'Choose the domain', unblocks: 'Go-live', raised: '2030-01-10', done: '', when: '', now: true }],
-  decisionsLog: [{ decision: 'D01', date: '2030-01-10', text: 'Taken at its recommendation.' }],
-  followups: [{ item: 'A small thing', raisedBy: 'S-001', landsIn: 'S-002', target: { id: 'S-002' } }],
-  whatsNew: [{ title: 'Next version', items: ['You can open the list'] }],
-  actuals: { overall: { ...TIME, runs: 2 }, bySlice: { 'S-001': TIME }, byMilestone: { M0: TIME } },
-  quality: { overall: { found: 2, fixed: 1, deferred: 1 }, bySlice: { 'S-001': { found: 2, fixed: 1, deferred: 1, verdict: 'PASS' } }, byMilestone: {} },
-}
-const load = (plan, progress, options) => {
-  const line = (name, value) => (value ? `window.${name} = ${scriptJson(value)}\n` : '\n')
-  return openPage(standalone(options?.page ?? page, { data: line('ROADMAP', plan && forPage(plan, options?.sources)), progress: line('PROGRESS', progress) }), options)
-}
-const SHEETS = ['#overview', '#research', '#product', '#product-all', '#examples', '#flow', '#decisions', '#decisions-log', '#roadmap', '#process']
+const SHEETS = ['#overview', '#research', '#product', '#product-all', '#screens', '#examples', '#flow', '#decisions', '#decisions-log', '#roadmap', '#process']
 
 for (const [name, plan, progress] of [
   ['a full plan', samplePlan(), PROGRESS],
@@ -81,8 +62,38 @@ test('the process is told in the words of the project’s own file, with its set
   assert.match(html, /<summary>1\. Roles<\/summary>/)
   assert.match(html, /<td>Builds \| tests <a href="#feature-aaa-01"/)
   assert.match(html, /<code>## not a heading\nrun &lt;all&gt;<\/code>/)
-  assert.match(html, /Agents at once, at most<\/dt><dd>7</)
+  assert.match(html, /Agents at once<\/dt><dd>7 at most</)
   assert.match(html, /<dt>ownSetting<\/dt><dd>yes</)
+})
+
+test('the settings say in plain words how often what is tested; what only the agents need is folded', () => {
+  const show = (settings, options) => {
+    const html = load({ ...samplePlan(), process: { config: 'config.json', settings: Object.entries(settings) } }, null, options).open('#process')
+    assert.equal(badTag(html), null)
+    const part = html.slice(html.indexOf('id="process-settings"'), html.indexOf('id="process-ledger"'))
+    return { part, value: (label) => new RegExp(`<dt>${label}</dt><dd>([^<]*)`).exec(part)?.[1] }
+  }
+  const now = { lanes: 'paired', sliceTests: 'own', checkpointEvery: 5, repeats: 3, proofRuns: { slice: 5, milestone: 20 }, coverage: 90, maxReruns: 2, wideFailure: 3, hubLimit: 12, parallel: 2 }
+  const { part, value } = show(now)
+  assert.equal(value('Slices at once'), 'two: one is checked while the next is built')
+  assert.equal(value('Tests run for a slice'), 'the ones it added or changed')
+  assert.equal(value('All tests run'), 'after every 5 finished slices, and once at the end of each milestone')
+  assert.equal(value('A new test that uses a browser or a real service runs'), '3 times, to see that it holds')
+  assert.equal(value('A repaired test runs'), '5 times in a slice, 20 times at the end of a milestone')
+  assert.equal(value('Code the tests must reach'), 'at least 90 percent')
+  const [open, folded] = part.split('<details')
+  assert.ok(open.includes('A repaired test runs') && !open.includes('checkpoint'))
+  assert.match(folded, /A checkpoint out of turn<\/dt><dd>when 3 or more main flows fail in one slice</)
+
+  const other = show({ ...now, lanes: 'single', sliceTests: 'reached', checkpointEvery: 0, repeats: 1, proofRuns: 20, maxReruns: 0 })
+  assert.equal(other.value('Slices at once'), 'one')
+  assert.equal(other.value('Tests run for a slice'), 'the ones it added or changed, and the older ones of the code it changed')
+  assert.equal(other.value('All tests run'), 'once at the end of each milestone')
+  assert.equal(other.value('A new test that uses a browser or a real service runs'), 'once')
+  assert.equal(other.value('A repaired test runs'), '20 times', 'a plain number, as older settings have it')
+  assert.equal(other.value('A red check runs again on the same files'), 'never')
+  assert.equal(show({ lanes: 'some <new> way', proofRuns: {} }).value('Slices at once'), 'some &lt;new&gt; way', 'a word the page does not know')
+  assert.doesNotMatch(show(now, { page: withSettings('data-words="plain"') }).part, /\b(slices?|milestones?|checkpoints?)\b/i)
 })
 
 test('words the page does not know are shown as the project wrote them', () => {
@@ -132,7 +143,7 @@ test('what the owner has to do now comes first; what can wait is folded and coun
   assert.match(html, /Your to-do <span class="count">1<\/span>/)
   assert.match(html, /Try the shop[\s\S]*<summary>Before people use it <span class="k">1<\/span><\/summary>[\s\S]*Buy the name[\s\S]*<summary>Later <span class="k">2</)
   const quiet = load(samplePlan(), { ...PROGRESS, ledger: [], ownerActions: later }).open('#overview')
-  assert.match(quiet, /Nothing to do now/)
+  assert.match(quiet, /No account, key, payment or approval is needed today\./)
   assert.ok(!quiet.includes('only you can do'), 'nothing is asked for before its time')
 })
 
@@ -145,7 +156,9 @@ test('a gap and a decision say it in plain words first, when the plan has them',
   assert.match(p.open('#research'), /<h3 class="h3">Nobody does this<\/h3>\s*<p class="plain">Nobody sells this yet, so we make it\.<\/p>/)
   p.open('#decisions')
   assert.match(p.text('dlist'), /<h2 class="h3">Where it runs<\/h2><p class="plain">You pay nothing until it is used\.<\/p><p class="prose">Where is it kept\?/)
-  assert.ok(p.text('dlist').indexOf('id="decision-d02"') < p.text('dlist').indexOf('id="decision-d01"'), 'what needs the owner’s answer is on top')
+  assert.ok(!p.text('dlist').includes('id="decision-d01"'), 'the sheet opens with what needs the owner’s answer')
+  p.evaluate("DV.filter = 'all'; renderDecisions()")
+  assert.ok(p.text('dlist').indexOf('id="decision-d02"') < p.text('dlist').indexOf('id="decision-d01"'), 'and it is on top of the whole list')
 })
 
 test('one setting takes the words of the trade out of the page', () => {
@@ -155,22 +168,26 @@ test('one setting takes the words of the trade out of the page', () => {
   plan.gaps[0].critic.verdict = 'narrowed'
   const progress = { ...PROGRESS, next: { milestone: 'M0', ready: ['S-002'], gates: [] }, ledger: [{ id: 'S-002 implement', step: 'The list', status: 'in_progress', dependsOn: '', output: '', section: 'Building' }] }
   const words = (html) => [html.replace(/<[^>]*>/g, ' '), ...[...html.matchAll(/(?:aria-label|placeholder|title)="([^"]*)"/g)].map((m) => m[1])].join('\n')
-  const trade = /\b(slices?|milestones?|validat\w*|critic|end-to-end)\b/gi
-  const plain = load(plan, progress, { page: page.replace('data-words="project"', 'data-words="plain"') })
-  for (const hash of [...SHEETS, '#slice-s-001', '#milestone-m0', '#feature-aaa-01']) {
+  const trade = /\b(slices?|milestones?|releases?|validat\w*|critic|end-to-end)\b/gi
+  plan.releases[0].title = 'First version'
+  const plain = load(plan, progress, { page: withSettings('data-words="plain"') })
+  for (const hash of [...SHEETS, '#slice-s-001', '#milestone-m0', '#feature-aaa-01', '#screen-aaa-kelder']) {
     plain.open(hash)
     assert.deepEqual(words(plain.all()).match(trade), null, hash)
   }
   assert.match(plain.open('#overview'), /Now: The list\./, 'no id of a task')
   assert.match(plain.open('#roadmap'), /Steps checked/)
   assert.match(load(plan, progress).open('#roadmap'), /Slices validated/)
+  assert.doesNotMatch(plain.text('sl-table') || 'no table', /no table|>Kind</, 'how a slice is built is a word of the trade')
+  const kept = load(plan, progress, { page: withSettings('data-words="plain" data-keep="slice milestone"') }).open('#roadmap')
+  assert.match(kept, /Slices checked[\s\S]*Milestones done/, 'the terms this owner uses stay')
 })
 
 test('a release that has no milestones yet is on the roadmap', () => {
   const plan = samplePlan()
   plan.releases.push({ id: 'V1', title: 'Second version', goal: 'Teams can use it' })
   const html = load(plan, PROGRESS).open('#roadmap')
-  assert.match(html, /<b>V1<\/b><span class="muted small">Teams can use it<\/span>/)
+  assert.match(html, /<b>V1<\/b><span class="h3">Second version<\/span><span class="muted small">Teams can use it<\/span>/)
   assert.match(html, /No milestones yet/)
 })
 
@@ -201,12 +218,26 @@ test('what the brief asked for and the plan leaves out is on the Overview', () =
 test('an area without a screen is a list of parts, not a browser window', () => {
   const plan = samplePlan()
   plan.areas[1].regions = ['the list command', 'the --all option']
+  Object.assign(plan.areas[0], { screens: undefined, route: '/old', regions: ['Header', 'Side bar'] })
   const p = load(plan, null)
-  p.open('#area-aaa')
-  assert.match(p.text('area-body'), /wire-frame/)
-  p.open('#area-bbb')
-  assert.ok(!p.text('area-body').includes('wire-frame'))
-  assert.match(p.text('area-body'), /<li>the list command<\/li>/)
+  for (const [area, part] of [['bbb', 'the list command'], ['aaa', 'Side bar']]) {
+    p.open(`#area-${area}`)
+    assert.ok(!p.text('area-body').includes('class="plan"'), 'no place is guessed from the name of a part')
+    assert.match(p.text('area-body'), new RegExp(`<li>${part}</li>`))
+  }
+  assert.match(p.open('#screens'), /No screens yet/)
+  assert.doesNotMatch(p.open('#overview'), /How it will look/)
+})
+
+test('a colour stands in tokens.css alone, where the build measures it, and every name used is there', () => {
+  const src = join(here, 'src')
+  const text = Object.fromEntries(readdirSync(src).filter((f) => /\.(css|js)$/.test(f)).map((f) => [f, readFileSync(join(src, f), 'utf8')]))
+  for (const [file, body] of Object.entries(text))
+    if (file !== 'tokens.css') assert.doesNotMatch(body, /#[0-9a-f]{6}\b|\b(?:rgba?|hsla?|oklch)\(/i, file)
+  const all = Object.values(text).join('\n')
+  const derived = ['--accent', '--accent-line', '--accent-soft', '--on-accent'] // the build works them out from --accent-from
+  const missing = [...new Set([...all.matchAll(/var\((--[\w-]+)\)/g)].map((m) => m[1]))].filter((name) => !derived.includes(name) && !new RegExp(`${name}['"]?\\s*[:,]`).test(all))
+  assert.deepEqual(missing, [])
 })
 
 test('an item of the wrong form is still words, never "[object Object]"', () => {

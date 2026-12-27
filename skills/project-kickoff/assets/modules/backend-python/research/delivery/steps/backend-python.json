@@ -37,7 +37,7 @@
       "command": ["uv", "run", "--frozen", "pyright"]
     },
     {
-      "id": "backend-guards", "kind": "static", "cwd": "backend",
+      "id": "backend-guards", "kind": "guards", "cwd": "backend",
       "onlyIf": ["backend/pyproject.toml", "backend/tests/guards"], "needs": ["backend-install"],
       "command": ["uv", "run", "--frozen", "pytest", "-q", "--junitxml={report}", "tests/guards"]
     },
@@ -54,7 +54,14 @@
     {
       "id": "backend-own-tests", "kind": "own-tests", "cwd": "backend", "onlyIf": ["backend/pyproject.toml"],
       "needs": ["backend-install"],
-      "tests": ["backend/**/test_*.py"],
+      "tests": ["backend/**/test_*.py", "!backend/tests/integration/**"],
+      "scoped": ["uv", "run", "--frozen", "pytest", "-q", "--junitxml={report}", "{test}"]
+    },
+    {
+      "id": "backend-own-integration", "kind": "own-tests", "repeats": true, "cwd": "backend",
+      "onlyIf": ["backend/pyproject.toml"], "needs": ["backend-install"],
+      "note": "Against a real database, queue or storage: a wrong wait or a shared row shows only now and then",
+      "tests": ["backend/tests/integration/**/test_*.py"],
       "scoped": ["uv", "run", "--frozen", "pytest", "-q", "--junitxml={report}", "{test}"]
     },
     {

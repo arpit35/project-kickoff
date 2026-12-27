@@ -1,0 +1,130 @@
+# Taking over a newer version of this skill
+
+For a project that an older version set up. The project goes on working without it: its rules, tools and settings are its
+own files. So this is a choice, and it costs one agent run and a merge. Do it when the newer version has something the
+project needs, not because there is one.
+
+`<skill>` is the folder of the newer version, `<project>` the repository.
+
+## Who decides, and when
+
+- **When:** between two slices, or between two rounds of lanes. No other agent works while the tools change under it. It is a tooling step of the process (`delivery-process.md`, section 9) with a brief, a report and
+  one line in the project's `CHANGELOG.md`.
+- **The coordinator** says what the new version brings and what it leaves out, in a few lines, before the step begins.
+- **The owner** says yes to whatever the project's "Ask first" names: a new dependency, a program to install, a service, a
+  changed permission, a rule of theirs that the new version would replace, and every file that goes.
+- **The agent of the step** takes the rest at the skill's recommendation, except where the project decided otherwise on
+  purpose. A rule that the project corrected for itself stays; the reason stands in its decisions log, its reports or in
+  `git log <file>`.
+
+## 1. Look, before anything is written
+
+1. Commit or finish what is open. The whole upgrade is then one diff, and `git` is the way back.
+2. Which version is the project on? `skillVersion` in `<project>/research/.kickoff-files.json`.
+3. Read [CHANGELOG.md](../CHANGELOG.md) from that version up to the new one, above all "By hand".
+4. Get a copy of the project's version of the skill, in a folder outside the project. The project keeps only a hash of each
+   file it was given, so without this copy nobody can tell the skill's changes from its own:
+
+   ```bash
+   git clone --quiet --depth 1 --branch v1.3.0 https://github.com/arpit35/project-kickoff <old>
+   ```
+
+5. The dry run writes nothing:
+
+   ```bash
+   node <skill>/scripts/scaffold.mjs --target <project> --previous <old> --dry-run
+   ```
+
+| In its answer | What it means | What you do |
+| --- | --- | --- |
+| updated | Nobody had changed the file, or only the formatter had | nothing; it is replaced |
+| joined | Both changed it, in different places | it gets the skill's change; read the difference afterwards |
+| beside, with a number | Both changed the same lines, so many times | a person or an agent decides |
+| beside, without a number | The project had a file of its own there, or an answer in it has changed, so the older text cannot be told | compare the two yourself |
+| kept | The project changed it, the skill did not | nothing |
+| kept, but the form has news | It holds what is yours: the plan, the brief, the logs. An empty form is nothing to merge | the table of your version, below, says what the form has gained |
+| created, in groups | New files, by the piece or the folder they belong to | decide for each group whether the project wants it |
+
+What a formatter did, yours or the skill's, is no change: the run looks past it, and a file it joined that way may need
+your formatter again. Only where every line was laid out anew right beside an edit does it still count as a collision.
+
+6. `--diff <path>` with the same command shows for one file what the skill changed and where that collides with your edits.
+   Look at the files that steer agents (`CLAUDE.md`, `.claude/agents/`, `delivery-process.md`, the standing rules) and at
+   the settings before the run, because a changed rule there changes every later slice.
+
+## 2. Say what does not come
+
+A project that does without a file says so once, with the reason, and is never asked again:
+
+```bash
+node <skill>/scripts/scaffold.mjs --target <project> --leave-out "docs/<page>.md" --why "the site has this page"
+node <skill>/scripts/scaffold.mjs --target <project> --leave-out "docs/design/<page>.md" --until S-004
+```
+
+The dry run proposes this itself for new files whose neighbours the project left out before. `pieces` in
+`research/kickoff.json` does the same for Docker and CI: with it only the named parts come
+([docker.md](docker.md) and [github.md](github.md) say what each is for).
+A file that waits comes when its entry is taken out of `later` and the scaffold runs once more; `doctor.mjs` names it when
+its slice is through.
+
+## 3. Run it
+
+1. The same command without `--dry-run`. It deletes nothing and overwrites no file with edits of yours; where both sides
+   changed the same lines, the new version lies beside the file as `<name>.kickoff-new`.
+2. Merge those, in this order: the tools and their settings, then the rules and agents, then the rest. For each one:
+   the skill's change (`--diff` is gone now, so keep its output, or compare `<old>` with `<skill>`), your own change, and one
+   file that holds both. Then delete the `.kickoff-new`. If your formatter lays files out in another way than the skill,
+   run it over the `.kickoff-new` first, so that you compare words and not lines
+   (`prettier --stdin-filepath <name> < <name>.kickoff-new`).
+3. **Take nothing away without saying so.** A file that is thinned out, such as a linter's settings or a list of tests, may
+   hold a protection that no other file names. The report lists each rule, check and test of the skill that did not come
+   along, with the reason.
+4. Do the "By hand" points of each version in between. Files that the new version no longer has stay where they are: show
+   the owner the list before any goes.
+5. Run your formatter over the files that came, if your settings differ from the skill's.
+
+## 4. Prove it
+
+```bash
+node <skill>/scripts/doctor.mjs --target <project>
+node --test "research/**/*.test.mjs"
+node research/plan/build-roadmap.mjs --strict
+node research/delivery/tools/check-records.mjs
+node research/delivery/tools/verify.mjs --slice <the last validated slice> --check --list-steps
+```
+
+The last one only prints what the next slice's check would run: read whether that is what the new rules say. With changed
+CI or Docker files run their own tests too. A project whose form is lean has no tests of the tools; there the checkpoint
+run is the proof.
+
+Then one line in the decisions log with both versions, and a commit of its own. The first slice after an upgrade is worth
+a closer look: its brief is the first one that the new rules wrote.
+
+## 1.3.0 → 1.4.0
+
+Everything of 1.3.0 is still read. What changes by itself, and what it needs:
+
+| What | Without doing anything | To use it |
+| --- | --- | --- |
+| A slice runs only its own tests | It does from now on: `verify.sliceTests` is `"own"` when nothing is set | `"reached"` keeps the wider run of 1.3.0. Correct sentences of your own rules that ask for more |
+| The checkpoint run | Due after so many validated slices (`verify.checkpointEvery`, 5) | 0 turns it off; then what a slice breaks in older code is found at the milestone |
+| Steps of your own in `research/delivery/steps/` | A step for `check` and `full` runs at the checkpoint too, one for `["full"]` alone does not. A changed test that no step runs now keeps a run open | Every part needs a step of the kind `own-tests`, and `e2e-own` when it has browser tests: a slice runs nothing else. Guard tests get `"kind": "guards"` |
+| Repeats and proofs | New tests of an `own-tests` step run once. A plain number in `verify.proofRuns` counts for slices and milestones | `"repeats": true` in a step whose tests use a real service; `{ "slice": 5, "milestone": 20 }` |
+| The milestone's run | It stops at once on a busy computer and says with what; `--resume` goes on all the same. After a fix nothing whole runs again | `verify.quiet` holds the limits |
+| Unit and guard tests of the app | They run in Node's environment when you take the new Vitest settings | `// @vitest-environment jsdom` on top of one that needs a page |
+| A feature built by several slices | A note, until such a slice gets its brief: `make-brief.mjs` then refuses | `rules` for each half in `featureSplits`; `restOf` for a feature of a later release that takes over the rest. The message says how |
+| Follow-ups that land only in steps that are done | `check-records.mjs` is red and gives the two commands for each | Settle or move them |
+| Reports already written | They stay valid; nothing in them is read as a question to the owner | The new form has a last section, "For others" |
+| The standing rules for agents | Nothing is said when the process they come from changes | The line "made from" at the top of the page, then `check-records.mjs --digest` |
+| A `plan.sizing.limit` that was lowered because agents were compacted | It stays | The owner may raise it: compaction costs nothing worth a smaller slice |
+| `research/00-vision-brief.md` | It stays as it is | A section "Words we use" with a table `\| Word \| Meaning \|`: the review page shows the words |
+| `research/plan/recommended-flow.json` | It stays as it is | `ownerFlow`, the order the owner had in mind, and `changes`, what the plan does otherwise and why |
+| Drawings on the review page | Areas in the old form stay valid; the page lists their parts and draws nothing | `system` (the parts that run by themselves) and `screens` in `areas.json`, `drawings` in the slices still planned, the design's `screens.json`, and `"design": { "record": null, "pictureLimitMB": 10 }` in `delivery.config.json`. With that group in the settings a screen without a drawing or a reason fails `--strict` |
+| Pieces of Docker and CI | All of them, as before | `pieces` in `research/kickoff.json` |
+| The alert about sign-in | It comes as `sign-in.yaml` beside your `rules.yaml`. If you changed that one, the rule is there twice, and `infra/observability/check.mjs` says so | Take the rule out of your `rules.yaml` |
+| One Node for all | `compose-lint.mjs` is red when an image's Node is not that of `.nvmrc` | Set both to one version |
+| One security job in CI | Branch protection asks only for `ci-gate`, so nothing changes there | `security.when` and `ownRules` in `.github/ci.config.json` |
+| A container that cannot start | It gives up after three tries | `STACK_RESTART` in `.env` |
+| `leftOut` | A list of paths, as before | `{ "path", "why" }`, and `later` for what waits |
+| The scaffold's record | It gets a second hash for each file: `sha256:<text>:<text without its layout>` | nothing |
+| Another skill for the app's design | The rules named the default skill | `uiSkills` in `delivery.config.json`, and the table in `.claude/skills/README.md` |

@@ -16,12 +16,12 @@ has to be able to change a contract with everyone who uses it.
 
 One repository. [[FILL: the shape: "Every project in it stands alone in its own folder, and the root holds none", the default as soon as there are two; or "It holds one package, at the root", for a single library or tool; or the layout an existing repository already has]]
 
-| Path | Holds |
-|---|---|
-| [[FILL: a row for each folder that holds code or infrastructure]] | |
-| `docs/` | Decision records, architecture, design, runbooks |
-| `research/` | The research, the plan, the ledger and the delivery records with their tools |
-| `.claude/` | Agent definitions and project skills |
+| Path                                                              | Holds                                                                        |
+| ----------------------------------------------------------------- | ---------------------------------------------------------------------------- |
+| [[FILL: a row for each folder that holds code or infrastructure]] |                                                                              |
+| `docs/`                                                           | Decision records, architecture, design, runbooks                             |
+| `research/`                                                       | The research, the plan, the ledger and the delivery records with their tools |
+| `.claude/`                                                        | Agent definitions and project skills                                         |
 
 - **Each project is complete in its folder**: manifest, lockfile, tool versions, configuration, tests. Its commands run inside it. With several projects the root
   has no manifest, no lockfile and no `scripts/` folder: a script lives with what it serves.

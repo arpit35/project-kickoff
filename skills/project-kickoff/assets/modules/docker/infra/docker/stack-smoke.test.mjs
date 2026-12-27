@@ -1,13 +1,13 @@
 import assert from 'node:assert/strict'
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { PassThrough, Readable } from 'node:stream'
 import { after, describe, it } from 'node:test'
 
 import { Refusal } from './common.mjs'
-import { ROOT } from './init-env.mjs'
 import { main } from './stack-smoke.mjs'
+import { shipped } from './testing.mjs'
 
 const made = []
 after(() => made.forEach((dir) => rmSync(dir, { recursive: true, force: true })))
@@ -172,7 +172,7 @@ describe('the settings', () => {
   })
 
   it('that are shipped name services of compose.yaml', () => {
-    const { stack } = JSON.parse(readFileSync(join(ROOT, 'research/delivery/steps/docker.ci.json'), 'utf8'))
+    const { stack } = JSON.parse(shipped('research/delivery/steps/docker.ci.json'))
     for (const app of stack.smoke)
       for (const name of [app.service, ...app.needs, ...app.degradedWithout]) assert.match(name, /^[a-z][a-z0-9-]*$/)
   })

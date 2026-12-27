@@ -15,7 +15,8 @@ import {
 import { CONFIG, fake } from './lib/testing-sample.mjs'
 import { makeRepo } from './lib/testing.mjs'
 
-const PLAN_LIB = fileURLToPath(new URL('../../plan/lib', import.meta.url))
+/** What check-records.mjs reads of the plan's scripts. */
+const PLAN = ['lib', 'context-budget.mjs']
 
 /** The project of these tests in a repository of its own, where verify.mjs runs for real and `records` is one of its steps. */
 function played(t) {
@@ -27,7 +28,7 @@ function played(t) {
   const repo = makeRepo({ files: { 'web/app.ts': 'export const one = 1\n' }, config: { ...CONFIG, verify } })
   t.after(() => repo.remove())
   cpSync(at(''), `${repo.root}/research`, { recursive: true })
-  cpSync(PLAN_LIB, `${repo.root}/research/plan/lib`, { recursive: true })
+  for (const name of PLAN) cpSync(fileURLToPath(new URL(`../../plan/${name}`, import.meta.url)), `${repo.root}/research/plan/${name}`, { recursive: true })
   useRoot(repo.root)
   repo.commit('the plan')
   return {

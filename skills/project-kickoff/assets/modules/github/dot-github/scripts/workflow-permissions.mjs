@@ -46,8 +46,7 @@ export const SCOPES = [
 
 /** How a job's steps show that they use each write scope. */
 export const USES = {
-  contents:
-    /\bgit push\b|\bgh release (?:create|upload|edit|delete)\b|softprops\/action-gh-release/,
+  contents: /\bgit push\b|\bgh release (?:create|upload|edit|delete)\b|softprops\/action-gh-release/,
   packages:
     /\bdocker push\b|push-by-digest=true|\bpush=true\b|"push":"true"|\bimagetools create\b|\bcosign (?:sign|attest)\b/,
   'id-token':
@@ -81,8 +80,7 @@ export function stepsText(job) {
   for (const step of Array.isArray(job?.steps) ? job.steps : []) {
     if (!isMapping(step)) continue
     for (const key of ['run', 'uses']) if (typeof step[key] === 'string') parts.push(step[key])
-    for (const key of ['with', 'env'])
-      if (isMapping(step[key])) parts.push(JSON.stringify(step[key]))
+    for (const key of ['with', 'env']) if (isMapping(step[key])) parts.push(JSON.stringify(step[key]))
   }
   return parts.join('\n')
 }
@@ -105,8 +103,12 @@ export function readPermissions(value) {
 /** Whether a job fetches code or files that the run named by the event made, which may be a stranger's. */
 function takesForeign(job, text) {
   const steps = (Array.isArray(job.steps) ? job.steps : []).filter(isMapping)
-  const checkout = steps.some((step) => /^actions\/checkout@/.test(String(step.uses ?? '')) && /github\.event\./.test(JSON.stringify(step.with ?? '')))
-  const byHand = /\bgit (?:checkout|switch|fetch|pull|clone)\b|\bgh pr checkout\b/.test(text) && /github\.event\./.test(text)
+  const checkout = steps.some(
+    (step) =>
+      /^actions\/checkout@/.test(String(step.uses ?? '')) && /github\.event\./.test(JSON.stringify(step.with ?? '')),
+  )
+  const byHand =
+    /\bgit (?:checkout|switch|fetch|pull|clone)\b|\bgh pr checkout\b/.test(text) && /github\.event\./.test(text)
   return checkout || byHand || /download-artifact|\bgh run download\b/.test(text)
 }
 
@@ -164,15 +166,10 @@ export function checkWorkflow(doc, load = () => null) {
         const calleeJobs = Object.entries(isMapping(callee.jobs) ? callee.jobs : {})
         text = calleeJobs.map(([, j]) => stepsText(j)).join('\n')
         for (const [cid, cjob] of calleeJobs) {
-          for (const [scope, want] of Object.entries(
-            readPermissions(cjob?.permissions).scopes ?? {},
-          )) {
+          for (const [scope, want] of Object.entries(readPermissions(cjob?.permissions).scopes ?? {})) {
             const has = scopes?.[scope] ?? 'none'
             if ((LEVEL[want] ?? 0) > (LEVEL[has] ?? 0)) {
-              add(
-                id,
-                `${job.uses} job ${cid} asks for ${scope}: ${want}, more than this job grants`,
-              )
+              add(id, `${job.uses} job ${cid} asks for ${scope}: ${want}, more than this job grants`)
             }
           }
         }

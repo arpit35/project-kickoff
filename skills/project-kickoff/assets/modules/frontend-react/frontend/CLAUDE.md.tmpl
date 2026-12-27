@@ -7,22 +7,28 @@ workflow, the definition of done and the commit rules. Paths are relative to `fr
 
 Changing a piece needs an ADR and the owner's yes. The exact versions are in `package.json`; why each was chosen is in the stack's ADR.
 
-| Job | Choice |
-|---|---|
-| Build | Vite, with the React Compiler |
-| Language | TypeScript, as strict as `tsconfig.base.json` says |
-| UI | React, Tailwind CSS (configured in CSS), shadcn/ui on one primitive library, `lucide-react` icons |
-| Routing | React Router, library mode |
-| Data from the server | TanStack Query, with a client generated from the API's OpenAPI document |
-| Shared client state | Zustand |
-| Tests | Vitest and React Testing Library (jsdom), Playwright with axe (browser) |
-| Lint and format | ESLint for this folder, Prettier for the whole repository |
-| Package manager | pnpm, pinned by `packageManager`; Node {{NODE_VERSION}}, pinned in `.nvmrc` and `engines` |
+| Job                  | Choice                                                                                            |
+| -------------------- | ------------------------------------------------------------------------------------------------- |
+| Build                | Vite, with the React Compiler                                                                     |
+| Language             | TypeScript, as strict as `tsconfig.base.json` says                                                |
+| UI                   | React, Tailwind CSS (configured in CSS), shadcn/ui on one primitive library, `lucide-react` icons |
+| Routing              | React Router, library mode                                                                        |
+| Data from the server | TanStack Query, with a client generated from the API's OpenAPI document                           |
+| Shared client state  | Zustand                                                                                           |
+| Tests                | Vitest and React Testing Library (jsdom), Playwright with axe (browser)                           |
+| Lint and format      | ESLint for this folder, Prettier for the whole repository                                         |
+| Package manager      | pnpm, pinned by `packageManager`; Node {{NODE_VERSION}}, pinned in `.nvmrc` and `engines`                       |
 
 [[FILL: pieces this project adds or leaves out, one line each with the reason (editor, charts, forms, tables); delete this line when there is none]]
 
 The settings came with the set-up: `tsconfig*.json`, `eslint.config.js`, `.prettierrc.json`, `vitest.config.ts`, `playwright.config.ts`, `ports.ts`. Those that can hold a comment name at the top the packages and scripts
-they expect. What they enforce is not repeated here. A rule is switched off for one line, with its reason beside it, never in the settings to get green.
+they expect. A rule is switched off for one line, with its reason beside it, never in the settings to get green.
+
+These rules of the linter protect people or the design. They hold also when another linter or another settings file takes its place, and `tests/guards/lint-rules.test.ts` tries each on a bad sample:
+
+- no text as HTML: `dangerouslySetInnerHTML`, `innerHTML`, `outerHTML`
+- no `fetch`, `XMLHttpRequest` or second API client outside `src/lib/`; no `import.meta.env` outside `src/lib/env.ts`
+- no raw colour in a component; no import that climbs two folders
 
 ## Structure
 
@@ -33,7 +39,7 @@ Feature first: a feature owns its components, state, types and helpers, so that 
 - `src/components/layout/`: the shell shared by all routes. It owns the header, the skip link and the one `main`; a page renders none of them.
 - `src/pages/`: one file a route, composing features. Every route is declared once, in `src/lib/routes.ts`, and loaded lazily.
 - `src/hooks/`, `src/stores/`, `src/lib/`: only what several features use. What one feature uses lives in that feature.
-- `tests/unit/`, `tests/component/`, `e2e/`: tests, each with its `helpers/`. `tests/guards/` holds lists and rules to the code and runs with every slice.
+- `tests/unit/`, `tests/component/`, `e2e/`: tests, each with its `helpers/`. `tests/guards/` holds lists and rules to the code. A slice adds its new thing to those lists; the guards run at every checkpoint.
 
 ## Code
 
@@ -49,7 +55,7 @@ Feature first: a feature owns its components, state, types and helpers, so that 
 - Design tokens only, never a raw colour, font or shadow. A new token goes into `src/index.css` and the record's `tokens.md` together, with its contrast pairs; a guard compares and measures.
 - `src/index.css` holds the tokens and what every screen needs, each with its reason. Component styles do not go there.
 - Before any UI work read [`docs/design/app-ui-rules.md`](../docs/design/app-ui-rules.md) and the design of record in
-  [`docs/design/`](../docs/design/README.md). Order of precedence: `CLAUDE.md` > the design of record > `ui-ux-pro-max` > 21st.dev references. The app never uses `motionsites-web-builder`.
+  [`docs/design/`](../docs/design/README.md). Order of precedence: `CLAUDE.md` > the design of record > the app's UI skill > 21st.dev references. The app never uses the landing site's skill.
 
 ## First paint
 
@@ -59,12 +65,12 @@ Feature first: a feature owns its components, state, types and helpers, so that 
 
 ## State
 
-| Kind | Where |
-|---|---|
-| Data from the server | TanStack Query. Hooks live beside their feature; keys come from a factory (`['items', 'list', filters]`) |
-| Shared client state | A Zustand store in the feature that owns it |
-| The state of one component | `useState` |
-| What a link should bring back: filters, tabs, selection | The URL |
+| Kind                                                    | Where                                                                                                    |
+| ------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
+| Data from the server                                    | TanStack Query. Hooks live beside their feature; keys come from a factory (`['items', 'list', filters]`) |
+| Shared client state                                     | A Zustand store in the feature that owns it                                                              |
+| The state of one component                              | `useState`                                                                                               |
+| What a link should bring back: filters, tabs, selection | The URL                                                                                                  |
 
 - Never copy server data into a store. Two copies of one truth disagree sooner or later.
 - Persist only what must survive a reload, by an explicit list of fields, with a version and a migration. Never tokens or personal data. One stored copy of each old version stays in the tests, and a test opens it.
@@ -100,22 +106,24 @@ Feature first: a feature owns its components, state, types and helpers, so that 
 
 ## Testing
 
-| What changed | Where |
-|---|---|
-| Stores, pure functions, mapping | `tests/unit/` |
-| What a component renders, its props, its interaction | `tests/component/` |
-| Anything that needs real layout (canvas, drag, virtual list, scroll) or crosses screens | `e2e/<area>*.spec.ts` |
-| A new interactive control or dialog | the same spec of its area, with axe through `e2e/helpers/axe.ts`. One file with the accessibility of all screens grows until every slice waits for it |
-| A new screen | `e2e/screens.ts`, which the layout, accessibility and header checks go through |
-| A deliberate change of a signature element | `e2e/*.visual.spec.ts` |
+| What changed                                                                            | Where                                                                                                                                                 |
+| --------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Stores, pure functions, mapping                                                         | `tests/unit/`                                                                                                                                         |
+| What a component renders, its props, its interaction                                    | `tests/component/`                                                                                                                                    |
+| Anything that needs real layout (canvas, drag, virtual list, scroll) or crosses screens | `e2e/<area>*.spec.ts`                                                                                                                                 |
+| A new interactive control or dialog                                                     | the same spec of its area, with axe through `e2e/helpers/axe.ts`. One file with the accessibility of all screens grows until every slice waits for it |
+| A new screen                                                                            | `e2e/screens.ts`, which the layout, accessibility and header checks go through; one screen of each frame (header, menu) names it there                |
+| A deliberate change of a signature element                                              | `e2e/*.visual.spec.ts`                                                                                                                                |
 
 - Find things as a user does: `getByRole`, `getByLabelText`. Set state up through a store or storage, not by clicking, unless the clicking is the subject.
+- Unit and guard tests run in Node, which starts faster. One that needs a page says `// @vitest-environment jsdom` in its first line.
 - jsdom has no layout. Do not mock measurements to force a layout test into it; write it in `e2e/`.
 - Fake the network at its edge, typed from the generated API types, so that a changed contract breaks the test. The answers of another company's service are recorded once by a script and played back; the normal suite never reaches the network.
 - To see "loading", hold the answer back with a promise. Load a lazy part before the first test, or that one runs out of time on a busy machine. Never compare page elements as objects: it does not end.
 - That something does not get slower with more data is tested by counting renders and requests, in an ordinary test. A clock in one turns a busy machine into a failure; budgets in milliseconds live in their own suite.
 - Undo, writing and reading back, sorting: let a generator make the cases. It is a new package, so the owner decides.
 - The browser tests run in each browser at each size of `plan.testMatrix`, as `<browser>-<size>`; read [`e2e/README.md`](e2e/README.md) before the first one. Tag a test `@sizes` when its screen changes its layout with the width, `@mouse` when it needs one and `@touch` when it needs a finger.
+- A test that is skipped in one browser or on one system says why in the same place, and which test covers it there.
 - Not worth a test: the primitives in `src/components/ui/`, a library's own behaviour, exact class strings.
 - Exclude a file from the coverage only when jsdom cannot run it, with the reason beside it.
 - Pictures are compared in one pinned Linux alone (`scripts/playwright-docker.ts`), because fonts differ between systems. Look at every changed picture before it is committed.

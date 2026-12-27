@@ -7,6 +7,7 @@ Everything that is not the product itself: why it should be built, and what was 
 | `00-vision-brief.md` | What the owner wants, in numbered points. Everything is judged against it | Coordinator, with the owner |
 | `PROGRESS.md` | The ledger: every step, its state and its agent. Read it first | Coordinator |
 | `kickoff.json` | The answers the project was set up with | Coordinator |
+| `.kickoff-files.json` | Which files the skill brought and in which version, so that a newer one can tell your edits from its own. It stays in git | The skill's scaffold |
 | `research_notes/` | One note per research question, one dossier per competitor, each fact with its source | Researchers |
 | `reports/` | The picture in one piece: the landscape, the gaps and the recommendations | Synthesis agent, critic |
 | `plan/` | The same findings as JSON, with the scripts that check them and keep the ledger | Synthesis agent, critic |

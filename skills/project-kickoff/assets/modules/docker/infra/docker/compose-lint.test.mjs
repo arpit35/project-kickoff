@@ -234,6 +234,28 @@ describe('the command', () => {
     assert.match(said, /^compose-lint \[memory\] db: has no memory limit\n/)
   })
 
+  it('fails when an image is built on another Node than the one that .nvmrc pins', () => {
+    const text = `ARG NODE_IMAGE=node:26.12.0-alpine@sha256:${'0'.repeat(64)}\nARG APP_DIR=web\nFROM \${NODE_IMAGE} AS build\n`
+    const root = repo({
+      'compose.yaml': COMPOSE,
+      'infra/docker/env.example': '# DB_HOST_PORT=5432\n',
+      'web.Dockerfile': text,
+    })
+    const built = model({ image: undefined, build: { context: root, dockerfile: 'web.Dockerfile' } })
+    writeFileSync(join(root, 'model.json'), JSON.stringify(built))
+    const lint = () => quiet(['--model', join(root, 'model.json')], root)
+    assert.equal(lint()[0], 0, 'nothing is pinned yet')
+    mkdirSync(join(root, 'web'))
+    for (const same of ['26.12.0', 'v26', '26.12\n', 'lts/*']) {
+      writeFileSync(join(root, 'web', '.nvmrc'), same)
+      assert.equal(lint()[0], 0, same)
+    }
+    for (const other of ['24', '26.1', '2']) {
+      writeFileSync(join(root, '.nvmrc'), other)
+      assert.match(lint()[1], new RegExp(`images\\] db: is built on Node 26\\.12\\.0, but \\.nvmrc says ${other}\\n`))
+    }
+  })
+
   it('refuses a stack that lies somewhere else, instead of finding nothing in it', () => {
     const [code, said] = quiet([], repo({ 'deploy/docker-compose-dev.yml': COMPOSE }))
     assert.equal(code, 2)

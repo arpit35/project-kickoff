@@ -11,6 +11,7 @@ reason, and mention it in the next message. Do not offer it as "optional" either
 **Why:** the owner would choose the recommended option anyway; a stream of questions costs their time and holds the work
 up.
 
-**How to apply:** still ask about money, accounts, credentials, domains, hardware, gates, dependencies outside the
-approved list, publishing, a rejected push, [[scanner-exceptions-need-the-owner]] and [[deletion-needs-approval]]. A
-matter the owner has claimed as theirs stays theirs.
+**How to apply:** still ask about what stands in `CLAUDE.md`, "Ask first, then build": money, accounts, credentials,
+hardware, names and domains, publishing and writing to other people, law and tax, anything outside the approved lists,
+permission settings, a rejected push, gates, [[scanner-exceptions-need-the-owner]] and [[deletion-needs-approval]]. "You
+decide" covers none of these. A matter the owner has claimed as theirs stays theirs.

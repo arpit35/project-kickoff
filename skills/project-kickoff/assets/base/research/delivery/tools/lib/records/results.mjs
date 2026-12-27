@@ -7,6 +7,13 @@ import { UsageError } from '../repo.mjs'
 import { REPORTS, checkImplementation, checkValidation, read, readRecord } from '../slice-reports.mjs'
 import { LEDGER, MILESTONES, SLICES, findRow, isEmpty, namedFile } from './ledger.mjs'
 
+/** Where the agent of a step writes how it ended; null for a step of the kickoff, whose row names its file. */
+export function reportOf({ id, kind, role }) {
+  if (kind === 'milestone') return milestoneFile(id, 'report.md')
+  if (kind === 'slice') return `${REPORTS}/${id}-${role === 'implement' ? 'implementation' : 'validation'}.md`
+  return role === 'tooling' ? `${REPORTS}/${id}.md` : null
+}
+
 /** The first line of a report that has to be there: `{ word, rest }`. */
 function closingLine(root, path, label) {
   const text = read(root, path)

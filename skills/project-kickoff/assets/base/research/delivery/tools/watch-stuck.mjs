@@ -11,7 +11,7 @@ import { leftContainers } from './lib/containers.mjs'
 import { openLanes } from './lib/lanes.mjs'
 import { lockOwner, waitingRuns } from './lib/lock.mjs'
 import { findLeftovers, listProcesses, readRuns } from './lib/processes.mjs'
-import { ROOT, UsageError } from './lib/repo.mjs'
+import { ROOT, UsageError, listTrees, trueCase } from './lib/repo.mjs'
 import { alive, descendants } from './lib/spawn.mjs'
 
 export const HELP = `usage: node research/delivery/tools/watch-stuck.mjs [--once] [options]
@@ -85,23 +85,27 @@ async function lastSign(agent, base) {
   }
 }
 
-/** Whether something of a slice is running or waits for the lock. A run that names no slice may be anybody's. */
-const isBusy = (row, runs, waiting) => {
+/**
+ * Whether something of a slice is running or waits for the lock. A run that names no slice may be of anybody who works in
+ * its folder, and of nobody else: one of the main tree says nothing about an agent in a lane.
+ */
+const isBusy = (row, runs, waiting, lanes) => {
   const slice = row.id.split(' ')[0]
+  const itsTree = trueCase(lanes.find((l) => l.id === slice)?.path ?? listTrees()[0].path) // git names the main tree first
   const live = [...runs.filter((r) => r.alive && r.ownerAlive), ...waiting]
-  return live.some((r) => !r.slice || r.slice === slice)
+  return live.some((r) => (r.slice ? r.slice === slice : !r.tree || trueCase(r.tree) === itsTree))
 }
 
 const minutes = (ms) => Math.round(ms / 60_000)
 
 /** What to say of each agent now: `[{ id, agent, verdict, idleMin }]`. */
-export async function lookAtAgents({ ledger, runs, waiting, idleMs, base }) {
+export async function lookAtAgents({ ledger, runs, waiting, idleMs, base, lanes = openLanes() }) {
   const out = []
   for (const row of agentsAtWork(ledger)) {
     const sign = await lastSign(row.agent, base)
     const verdict = !sign ? 'unknown: its session file was not found'
       : sign.handedBack ? 'handed back: bring its row up to date'
-        : isBusy(row, runs, waiting) ? 'working, or waiting for the lock'
+        : isBusy(row, runs, waiting, lanes) ? 'working, or waiting for the lock'
           : sign.idleMs < idleMs ? 'between two commands'
             : 'ORPHANED'
     out.push({ ...row, verdict, ...(sign ? { idleMin: minutes(sign.idleMs) } : {}) })

@@ -71,7 +71,10 @@ function defaultFiles(root) {
   const list = (folder, wanted) => {
     const dir = join(root, '.github', folder)
     const names = existsSync(dir) ? readdirSync(dir, { recursive: true }).map(slashes) : []
-    return names.filter((name) => wanted.test(name)).sort().map((name) => join(dir, name))
+    return names
+      .filter((name) => wanted.test(name))
+      .sort()
+      .map((name) => join(dir, name))
   }
   return [...list('workflows', /^[^/]+\.ya?ml$/), ...list('actions', /(^|\/)action\.ya?ml$/)]
 }

@@ -1,19 +1,20 @@
 // What the page needs from the plan to draw without holes: the lists, one id for one thing, links that
 // lead somewhere, and texts where it shows text. The plan's own rules are checked by build-roadmap.mjs.
+import { PLACES, refOf, screensOf } from '../../plan/lib/check-screens.mjs'
 import { checkForms } from './shapes.mjs'
 
 // roadmap.json is made from these; a mistake is corrected there.
 const FILES = {
   releases: 'milestones.json', milestones: 'milestones.json', areas: 'areas.json', visionDeferred: 'areas.json',
   decisions: 'decisions.json', gaps: 'gaps.json', slices: 'slices.json', examples: 'examples.json', flow: 'recommended-flow.json',
-  first5Minutes: 'recommended-flow.json', digest: 'research-digest.json', matrix: 'competitor-matrix.json',
+  first5Minutes: 'recommended-flow.json', ownerFlow: 'recommended-flow.json', changes: 'recommended-flow.json', system: 'areas.json', digest: 'research-digest.json', matrix: 'competitor-matrix.json',
 }
 const WITH_ID = ['releases', 'areas', 'features', 'decisions', 'gaps', 'slices', 'milestones', 'examples']
 
 export function checkPlan(plan) {
   const problems = []
   const say = (list, where, text, item) => {
-    const file = list === 'features' ? `features/${item?.area ?? '<area>'}.json` : FILES[list]
+    const file = list === 'features' || list === 'parked' ? `features/${item?.area ?? '<area>'}.json` : FILES[list]
     problems.push(`research/plan/${file}: ${where}: ${text}`)
   }
   if (!plan?.project?.name) problems.push('research/delivery/delivery.config.json: project.name is missing')
@@ -55,8 +56,28 @@ export function checkPlan(plan) {
     link('gaps', g, g.becomes?.featureIds, 'features', 'feature')
     link('gaps', g, g.becomes?.decisionIds, 'decisions', 'decision')
   }
+  for (const d of plan.decisions) link('decisions', d, [d.holdsUp?.milestone], 'milestones', 'milestone')
+  for (const part of plan.system ?? [])
+    for (const { to } of part.calls ?? []) if (!plan.system.some((other) => other.id === to)) say('system', part.id, `calls ${to}, which is no part of the system`)
+  checkScreens(plan, say, link)
   checkMatrix(plan, say, link)
   return problems
+}
+
+function checkScreens(plan, say, link) {
+  const screens = screensOf(plan.areas)
+  const lead = (from, id, name, area) => {
+    if (name && !screens.some((screen) => screen.ref === refOf(name, area))) say(from, id, `names the screen ${name}, which the plan does not have`)
+  }
+  for (const { ref, area, regions } of screens)
+    for (const region of regions ?? []) {
+      if (!PLACES.includes(region.at)) say('areas', ref, `"${region.name}" stands at "${region.at}", which is none of ${PLACES.join(', ')}`)
+      link('areas', { id: ref }, region.featureIds, 'features', 'feature')
+      lead('areas', ref, region.opens, area)
+    }
+  for (const slice of plan.slices) for (const name of slice.drawings ?? []) lead('slices', slice.id, name)
+  for (const example of plan.examples) for (const step of example.steps ?? []) lead('examples', example.id, step.screen)
+  for (const step of [...plan.flow, ...(plan.ownerFlow ?? [])]) lead('flow', `step ${step.n}`, step.screen, step.area)
 }
 
 function checkMatrix({ matrix, digest }, say, link) {

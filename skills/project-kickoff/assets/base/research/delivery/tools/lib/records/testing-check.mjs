@@ -133,6 +133,7 @@ beforeEach(() => {
 })
 
 export const finishMilestone = () => {
+  swap('delivery/followups.md', '| Slow test | S-001 | S-002 |\n', '')
   edit('plan/slices.json', (d) => (d.slices[1].status = 'dropped'))
   edit('plan/milestones.json', (d) => {
     d.milestones[0].status = 'done'

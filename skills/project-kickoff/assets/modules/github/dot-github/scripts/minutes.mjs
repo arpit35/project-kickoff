@@ -94,7 +94,12 @@ const list = (ask, path, key, fields) =>
 
 const jobsOf = (ask, repo, id) =>
   // `all` also returns the jobs of earlier attempts: a re-run is paid again.
-  list(ask, `repos/${repo}/actions/runs/${id}/jobs?filter=all&per_page=100`, 'jobs', 'started_at,completed_at,conclusion,labels')
+  list(
+    ask,
+    `repos/${repo}/actions/runs/${id}/jobs?filter=all&per_page=100`,
+    'jobs',
+    'started_at,completed_at,conclusion,labels',
+  )
 
 export function parseArgs(argv, { prices, plan = 'free', now = new Date() }) {
   const options = { repos: [], plan, prices, now, add: {}, json: false }
@@ -155,7 +160,9 @@ export function count(options, ask = gh, now) {
   }
   for (const repo of repos) {
     if (ask(['api', `repos/${repo}`, '--jq', '.visibility']).trim() === 'public') {
-      notes.push(`${repo} is public: standard runners are free there, so it is not counted (larger ones are paid there too)`)
+      notes.push(
+        `${repo} is public: standard runners are free there, so it is not counted (larger ones are paid there too)`,
+      )
       continue
     }
     const path = `repos/${repo}/actions/runs?created=%3E%3D${options.since}&per_page=100`
@@ -171,7 +178,10 @@ export function count(options, ask = gh, now) {
   const unknown = new Set(used.unknown)
   let like = []
 
-  let planned = Object.entries(options.add).reduce((sum, [system, minutes]) => sum + minutes * prices.perMinute[system], 0)
+  let planned = Object.entries(options.add).reduce(
+    (sum, [system, minutes]) => sum + minutes * prices.perMinute[system],
+    0,
+  )
   if (options.like) {
     const path = `repos/${repos[0]}/actions/workflows/${options.like}/runs?status=completed&per_page=5`
     // One page is enough here, so this is not `list`, which would read all of them.
@@ -221,9 +231,13 @@ export function report(result) {
     `used ${least}${money(result.used)} of the ${money(result.included)} that the ${result.plan} plan includes; left: ${most}${money(Math.max(0, result.left))}, or ${linux(result.left)}`,
   ]
   if (result.isPlanned) {
-    const no = result.whole ? 'it does not fit: make it smaller, wait for the next cycle, or ask the owner' : 'nobody can say whether it fits'
+    const no = result.whole
+      ? 'it does not fit: make it smaller, wait for the next cycle, or ask the owner'
+      : 'nobody can say whether it fits'
     const verdict = result.fits ? 'it fits' : no
-    lines.push(`planned: ${result.isGuess ? 'at least ' : ''}${money(result.planned)}, or ${linux(result.planned)}: ${verdict}`)
+    lines.push(
+      `planned: ${result.isGuess ? 'at least ' : ''}${money(result.planned)}, or ${linux(result.planned)}: ${verdict}`,
+    )
   }
   return [...lines, ...result.notes.map((note) => `note: ${note}`)].join('\n')
 }

@@ -3,10 +3,12 @@
 //   gaps    something is not finished yet: an empty text, a must feature in no slice. Fail with --strict.
 //   notes   worth a look; never fail.
 import { contextTokens, isFrozen, sizeProblems } from '../context-budget.mjs'
+import { checkScreens } from './check-screens.mjs'
 import { count } from './cli.mjs'
 import { resultOf } from './markdown.mjs'
 import { checkMatrix } from './matrix.mjs'
 import { CLOSED_SLICE, ENUMS, buildersOf, byId, criteriaOf, isLive } from './plan.mjs'
+import { checkSplitRules } from './split-rules.mjs'
 import { checkVision } from './vision.mjs'
 import { pathProblem } from './write-sets.mjs'
 
@@ -35,6 +37,7 @@ export function checkPlan(plan) {
     milestones: byId(plan.milestones),
   }
   checkAreas(ctx)
+  checkScreens(ctx)
   checkFeatures(ctx)
   checkVision(ctx)
   checkDecisions(ctx)
@@ -42,6 +45,7 @@ export function checkPlan(plan) {
   checkMilestones(ctx)
   checkSlices(ctx)
   checkCoverage(ctx)
+  checkSplitRules(ctx)
   checkStories(ctx)
   return found
 }
@@ -103,21 +107,29 @@ function checkAreas(ctx) {
   if (!plan.areas.length) ctx.gap('areas.json', 'the plan has no areas yet')
   checkIds(ctx, plan.areas, /^[A-Z]{3}$/, 'AAA', 'areas.json')
   const orders = new Set()
-  const seen = new Set(plan.slices.filter((s) => s.uiTooling).flatMap((s) => list(s.featureIds).map((id) => String(id).slice(0, 3))))
   for (const area of plan.areas) {
     const where = `areas.json ${area.id}`
     needText(ctx, where, area, ['name', 'purpose', 'whoUsesIt'])
-    if (area.route || seen.has(area.id)) needList(ctx, where, area, ['regions'])
-    else if (!Array.isArray(area.regions)) ctx.error(where, '"regions" must be a list')
     if (!Number.isInteger(area.order)) ctx.error(where, '"order" must be a whole number')
     else if (orders.has(area.order)) ctx.error(where, `order ${area.order} is used twice`)
     orders.add(area.order)
-    if (area.route !== null && !filled(area.route)) ctx.error(where, '"route" must be text, or null')
-    if (!plan.features.some((f) => f.area === area.id)) ctx.gap(where, 'has no features')
+    const parked = plan.featureDocs.find((file) => file.code === area.id)?.doc.parked
+    if (!list(parked).length && !plan.features.some((f) => f.area === area.id)) ctx.gap(where, 'has no features')
   }
   for (const { name, code, doc } of plan.featureDocs) {
     if (!areas.has(code)) ctx.error(name, `there is no area ${code} in areas.json`)
     if (doc.area !== code) ctx.error(name, `"area" is ${JSON.stringify(doc.area)}, but the file is ${code}.json`)
+    checkParked(ctx, name, doc.parked ?? [])
+  }
+}
+
+/** What an area does not build now. It is in no count and no slice; its id stays its own when it comes back. */
+function checkParked(ctx, name, parked) {
+  if (!Array.isArray(parked)) return ctx.error(name, '"parked" must be a list')
+  checkIds(ctx, parked, /^[A-Z]{3}-\d{2,}$/, 'AAA-01', `${name} "parked"`)
+  for (const item of parked) {
+    if (ctx.features.has(item.id)) ctx.error(`${name} ${item.id}`, 'stands under "features" and under "parked"')
+    needText(ctx, `${name} ${item.id}`, item, ['title', 'why'])
   }
 }
 
@@ -352,6 +364,9 @@ function checkSliceTests(ctx, where, slice) {
     ctx.gap(where, 'names no tests')
   if (slice.kind !== 'docs' && slice.validationTier === 'light')
     ctx.note(where, 'has the light tier, which is for documents and plain configuration only')
+  const has = (...tiers) => tiers.some((tier) => list(slice.tests?.[tier]).length)
+  if (slice.uiTooling && slice.status === 'planned' && has('e2e', 'a11y', 'visual') && !has('unit', 'component'))
+    ctx.note(where, 'proves its screens in a browser only: name what a "component" or "unit" test can hold, which is faster and says where it broke')
 }
 
 function checkEstimate(ctx, where, slice) {

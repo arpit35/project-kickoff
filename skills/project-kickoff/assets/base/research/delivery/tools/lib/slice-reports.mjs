@@ -1,12 +1,14 @@
 // What a finished report has to hold. Used by check-records.mjs: by the agent before it hands back, and by the
 // coordinator before the next step. Each check returns a list of problems, one line each; an empty list is good.
+import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 
 import { readText } from '../../../plan/lib/cli.mjs'
 import { firstLine } from '../../../plan/lib/ledger.mjs'
 import { criteriaOf } from '../../../plan/lib/plan.mjs'
-import { fillPlaces, readRun, readVerdict } from './evidence.mjs'
+import { fillPlaces, parse, readRun, readVerdict } from './evidence.mjs'
 import { COMMIT, DEFECT_AREAS, settingsOf } from './records/settings.mjs'
+import { git } from './repo.mjs'
 
 export { firstLine }
 export const REPORTS = 'research/delivery/reports'
@@ -106,6 +108,15 @@ function uiProblems(text, part, skills) {
   return problems
 }
 
+/** A test that failed only sometimes counts as repaired by its proof, so one that a report names has to be green and long enough. */
+function proofProblems(root, text) {
+  return [...new Set(text.match(/research\/delivery\/logs\/[\w-]+\/proof-\d+\/proof\.json/g) ?? [])].flatMap((path) => {
+    const proof = parse(read(root, path) ?? '')
+    if (!proof || proof.enough !== false) return []
+    return [proof.failed ? `${path} is red: a test in it failed` : `${path} has ${proof.times} runs of ${proof.asked}: run prove.mjs again without --times`]
+  })
+}
+
 /**
  * Problems with an implementation report that is handed back. With `handOver` the log of its run has to be here too:
  * at that moment it is, on this machine; later or in a fresh clone it need not be.
@@ -126,6 +137,7 @@ export function checkImplementation(root, slice, plan, { handOver = false, notes
   for (const id of slice.featureIds ?? [])
     if (!new RegExp(`^#{2,5} .*${id}(?!\\d)`, 'm').test(text)) problems.push(`feature ${id} has no section`)
   for (const id of criteriaIds(slice, plan)) if (!names(text, id)) problems.push(`criterion ${id} is not mentioned`)
+  problems.push(...proofProblems(root, text))
   if (slice.uiTooling) problems.push(...uiProblems(text, slice.uiTooling, { ...UI_SKILLS, ...plan.config.uiSkills }))
   const run = handOver ? readRun(root, slice.id, 'own') : readVerdict(root, slice.id, 'own', { notes })
   return [...say(problems), ...run.problems, ...(handOver ? run.absent : [])]
@@ -241,6 +253,7 @@ export function checkValidation(root, slice, plan, { handOver = false, notes } =
   if (record && record.verdict !== verdict) problems.push(`the report says ${verdict}, the record ${record.verdict}`)
   if (record?.validationTier === 'light' && slice.validationTier === 'full')
     problems.push('the slice needs a full validation, the record says light')
+  problems.push(...proofProblems(root, text))
   const defects = Array.isArray(record?.defects) ? record.defects : []
   for (const d of defects) if (d?.id && !names(text, d.id)) problems.push(`defect ${d.id} of the record is not in the report`)
   if (verdict === 'PASS') {
@@ -253,8 +266,15 @@ export function checkValidation(root, slice, plan, { handOver = false, notes } =
   return [...problems.map((p) => `${file}: ${p}`), ...inRecord]
 }
 
+/** The files under research/ that a text names and that are neither here nor in the last commit, as for one that goes. */
+function missingFiles(text, root) {
+  const named = [...text.matchAll(/(?<![\w./-])research\/[\w@./-]*\w\/?(?![\w*<{[…$-])/g)].map(([path]) => path)
+  const wasThere = (path) => git(['cat-file', '-e', `HEAD:${path.replace(/\/$/, '')}`], { cwd: root, ok: true }) !== null
+  return [...new Set(named)].filter((path) => !existsSync(join(root, path)) && !wasThere(path))
+}
+
 /** Problems with a commit message. A slice's commit also links its validation, unless that is still pending. */
-export function checkMessage(text, { pattern, maxSubject, recordsPrefix } = COMMIT) {
+export function checkMessage(text, { pattern, maxSubject, recordsPrefix } = COMMIT, root = null) {
   const [subject = '', second] = text.replace(/\r\n/g, '\n').split('\n')
   const problems = []
   if ([...subject].length > maxSubject) problems.push(`the subject has ${[...subject].length} characters, at most ${maxSubject} fit`)
@@ -271,5 +291,6 @@ export function checkMessage(text, { pattern, maxSubject, recordsPrefix } = COMM
   const slice = !subject.startsWith(recordsPrefix) && /^(?:[^:]+: |\S+ )?(S-\d{3,})\b/.exec(subject)?.[1]
   if (slice && !/validation pending$/i.test(subject) && !text.includes(`Validation: ${REPORTS}/${slice}-validation.md`))
     problems.push(`a slice's commit has the line "Validation: ${REPORTS}/${slice}-validation.md"`)
+  if (root) for (const path of missingFiles(text, root)) problems.push(`${path} is not there: name the file as it is called`)
   return problems
 }

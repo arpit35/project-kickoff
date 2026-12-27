@@ -3,7 +3,11 @@
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import vm from 'node:vm'
+
+import { buildPage, scriptJson, standalone } from './page.mjs'
+import { forPage } from './plan-data.mjs'
 
 const feature = (id, area, more = {}) => ({
   id, area, title: `Feature ${id}`, oneLiner: `What ${id} does`, origin: 'owner', priority: 'must', release: 'MVP',
@@ -19,16 +23,29 @@ const slice = (id, milestone, more = {}) => ({
   estimate: { linesWritten: 100, contextTokens: 200000 }, risks: [], sharedCode: false, status: 'planned', ...more,
 })
 
+/** The head of a PNG file, which is all the page's build reads of a picture. */
+export function png(w, h) {
+  const data = Buffer.alloc(33)
+  data.write('\x89PNG\r\n\x1a\n\0\0\0\rIHDR', 'latin1')
+  data.writeUInt32BE(w, 16)
+  data.writeUInt32BE(h, 20)
+  return data
+}
+
+/** Its names are made up, so that nothing can be drawn from the meaning of a word. */
 export function samplePlan() {
   return {
     generated: '2030-01-10T08:00:00.000Z',
     project: { name: 'Sample & Co', slug: 'sample', tagline: 'A sample <b>project</b>' },
     releases: [{ id: 'MVP', title: 'First version', goal: 'One person can use it' }],
     areas: [
-      { id: 'AAA', name: 'First area', order: 1, purpose: 'Shows the list', whoUsesIt: 'Everyone', route: '/', regions: ['Header', 'List', 'Detail panel'] },
+      { id: 'AAA', name: 'First area', order: 1, purpose: 'Shows the list', whoUsesIt: 'Everyone', screens: [
+        { id: 'kelder', name: 'Kelder', route: '/kelder', access: 'members', states: ['still empty'], regions: [{ name: 'Zorv', at: 'left', featureIds: ['AAA-01'] }, { name: 'Mip', at: 'drawer', featureIds: ['AAA-02'], opens: 'ulmo' }] },
+        { id: 'ulmo', name: 'Ulmo', route: null, regions: [{ name: 'Brask', at: 'center', featureIds: ['AAA-02'] }] },
+      ] },
       { id: 'BBB', name: 'Second area', order: 2, purpose: 'Settings', whoUsesIt: 'The owner', route: null, regions: [] },
     ],
-    features: [feature('AAA-01', 'AAA', { sliceIds: ['S-001'] }), feature('AAA-02', 'AAA', { origin: 'gap', gapRefs: ['G01'], dependsOn: ['AAA-01'] })],
+    features: [feature('AAA-01', 'AAA', { sliceIds: ['S-001'] }), feature('AAA-02', 'AAA', { origin: 'gap', gapRefs: ['G01'], dependsOn: ['AAA-01'], sliceIds: ['S-002'] })],
     decisions: [
       { id: 'D01', title: 'Which store', question: 'Where is it kept?', context: 'Background', options: [{ name: 'A file', pros: 'Simple', cons: 'One user' }, { name: 'A database', pros: ['Many users'], cons: ['More work'] }], recommendation: 'A database', why: 'More than one user', impact: ['AAA-01'], sources: ['https://example.com/a'], status: 'open', ownerAnswer: null, date: null, needsOwner: true },
     ],
@@ -139,7 +156,7 @@ export function openPage(html, { storage = {}, claude } = {}) {
   const current = node('current')
   const document = {
     title: /<title>([^<]*)/.exec(html)?.[1].replaceAll('&amp;', '&') ?? '', activeElement: null,
-    documentElement: Object.assign(node('root'), { lang: /<html lang="([^"]*)"/.exec(html)?.[1] ?? '', dataset: { words: /<html [^>]*data-words="([^"]*)"/.exec(html)?.[1] } }), body: node('body'),
+    documentElement: Object.assign(node('root'), { lang: /<html lang="([^"]*)"/.exec(html)?.[1] ?? '', dataset: Object.fromEntries([...(/<html [^>]*>/.exec(html)?.[0] ?? '').matchAll(/data-(\w+)="([^"]*)"/g)].map(([, name, value]) => [name, value])) }), body: node('body'),
     getElementById: byId,
     querySelector: (sel) => (/^#[\w-]+$/.test(sel) ? byId(sel.slice(1)) : sel === '#sheets [aria-current]' ? current : null),
     querySelectorAll: () => [],
@@ -182,4 +199,29 @@ export function badTag(html) {
     } else if (!VOID.has(name) && !all.endsWith('/>')) open.push(name)
   }
   return open.length ? `<${open.at(-1)}> is not closed` : null
+}
+
+/** How far the sample is: one slice validated, one built. */
+const TIME = { roles: { implement: 60, validate: 35 }, totalMin: 95 }
+export const PROGRESS = {
+  generatedAt: '2030-01-11T09:00:00.000Z',
+  status: { slices: { 'S-001': 'validated', 'S-002': 'implemented' }, milestones: { M0: 'in_progress' }, goNoGo: { M0: { verdict: 'go', record: 'gonogo.json', passed: 3, failed: ['Backups'], signature: { signedAt: null } } } },
+  ledger: [{ id: 'GATE', step: 'Plan: the owner approves it', status: 'gate', dependsOn: 'K7', output: '', section: 'Kickoff' }],
+  next: { milestone: 'M0', ready: [], gates: ['Plan: the owner approves it'] },
+  ownerActions: [{ action: 'Choose the domain', unblocks: 'Go-live', raised: '2030-01-10', done: '', when: '', now: true }],
+  decisionsLog: [{ decision: 'D01', date: '2030-01-10', text: 'Taken at its recommendation.' }],
+  followups: [{ item: 'A small thing', raisedBy: 'S-001', landsIn: 'S-002', target: { id: 'S-002' } }],
+  whatsNew: [{ title: 'Next version', items: ['You can open the list'] }],
+  actuals: { overall: { ...TIME, runs: 2 }, bySlice: { 'S-001': TIME }, byMilestone: { M0: TIME } },
+  quality: { overall: { found: 2, fixed: 1, deferred: 1 }, bySlice: { 'S-001': { found: 2, fixed: 1, deferred: 1, verdict: 'PASS' } }, byMilestone: {} },
+}
+
+/** The page itself, and the same with other settings on <html>. */
+export const page = buildPage(join(dirname(fileURLToPath(import.meta.url)), '..'), { name: 'Sample & Co', summary: 'A sample.' })
+export const withSettings = (settings) => page.replace(/<html [^>]*>/, `<html lang="en" ${settings}>`)
+
+/** The page of one file with a plan and its progress, opened. */
+export function load(plan, progress, options) {
+  const line = (name, value) => (value ? `window.${name} = ${scriptJson(value)}\n` : '\n')
+  return openPage(standalone(options?.page ?? page, { data: line('ROADMAP', plan && forPage(plan, options?.sources)), progress: line('PROGRESS', progress) }), options)
 }

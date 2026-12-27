@@ -1,7 +1,7 @@
 // Runs the command in a project that holds nothing but the files it says it needs.
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
-import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { test } from 'node:test'
@@ -55,8 +55,13 @@ function project(t, ledger = LEDGER) {
     assert.equal(text(), before)
   }
   const text = () => readFileSync(join(root, 'research/PROGRESS.md'), 'utf8')
+  /** The events in the log of the runs. */
+  const times = () => {
+    const file = join(root, 'research/delivery/logs/records/runs.jsonl')
+    return existsSync(file) ? readFileSync(file, 'utf8').trim().split('\n').map((line) => JSON.parse(line)) : []
+  }
   const rowOf = (id) => text().split(/\r?\n/).find((line) => line.startsWith(`| ${id} |`))
-  return { put, run, good, refused, text, rowOf }
+  return { put, run, good, refused, text, rowOf, times }
 }
 
 test('a research row goes from its plan to its end', (t) => {
@@ -75,6 +80,24 @@ test('a research row goes from its plan to its end', (t) => {
   good('done', 'K2')
   good('next', 'K3: start G1')
   assert.match(text(), /## Next step\n\nK3: start G1\n\n## Kickoff\n/)
+})
+
+test('the times of the research agents are kept for the day when the delivery tools measure them', (t) => {
+  const { put, good, refused, times } = project(t)
+  good('row', 'R1', '--step', 'Users')
+  assert.deepEqual(times(), [], 'a row is no run')
+  good('start', 'R1')
+  good('start', 'R1', '--agent', 'agent001')
+  refused(/runs with agent agent001/, 'start', 'R1', '--agent', 'agent002')
+  good('start', 'R1', '--agent', 'agent002', '--replace')
+  put('research/r1.md', 'Status: complete\n')
+  good('done', 'R1', '--output', 'research/r1.md')
+  good('done', 'K2')
+  assert.deepEqual(
+    times().map(({ id, event, agent, verdict }) => [id, event, agent, verdict].filter(Boolean).join(' ')),
+    ['R1 start', 'R1 agent agent001', 'R1 finish agent001 partial', 'R1 start agent002', 'R1 finish agent002 done', 'K2 finish done'],
+  )
+  assert.ok(times().every(({ at, by }) => by === 'ledger' && !Number.isNaN(Date.parse(at))))
 })
 
 test('an agent that is blocked, lost, or one too many', (t) => {

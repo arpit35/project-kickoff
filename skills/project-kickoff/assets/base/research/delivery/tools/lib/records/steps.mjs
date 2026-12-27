@@ -8,9 +8,10 @@ import {
   HOW_TO_END, addRow, agentOf, canEnd, changeRow, closeGate, dayOf, dropRows, findRow, isEmpty, ledgerRows, planEntry, stepOf,
 } from './ledger.mjs'
 import { setValue } from './json-edit.mjs'
-import { against, againstPass, readGoNoGo, resultOf } from './results.mjs'
-import { openRun, workedMinutes } from './runs.mjs'
-import { IDLE, findTranscript, readTranscript, timeByKind, usageOf } from './transcript.mjs'
+import { NAMES, askedOnly, leftToOthers, maybeSettled, wouldBeLost } from './loose-ends.mjs'
+import { against, againstPass, readGoNoGo, reportOf, resultOf } from './results.mjs'
+import { earlierRuns, openRun, runFrom, workedMinutes } from './runs.mjs'
+import { IDLE, endOfWork, findTranscript, readTranscript, timeByKind, usageOf } from './transcript.mjs'
 
 export const ACTUALS = 'research/delivery/actuals.csv'
 const HEAD = 'slice,role,agentId,startedAt,finishedAt,durationMin,totalTokens,toolUses,verdict,compactions'
@@ -64,7 +65,9 @@ function startSlice(ctx, { id, role, row }, agent, o) {
     const { slices } = set.json(SLICES)
     for (const need of slice.dependsOn ?? []) {
       const status = slices.find((s) => s.id === need)?.status
-      if (status !== 'validated') ctx.note(`${id} depends on ${need}, which is ${status ?? 'not in the plan'}`)
+      if (status === 'implemented' && ctx.settings.lanes === 'paired')
+        ctx.note(`${id} builds on ${need}, whose validation is pending: in a worktree that starts at its commit; what its validator changes comes with the merge`)
+      else if (status !== 'validated') ctx.note(`${id} depends on ${need}, which is ${status ?? 'not in the plan'}`)
     }
     if (slice.status !== 'in_progress') setSlice(set, id, 'in_progress')
     if (milestone.status === 'planned') setMilestone(set, slice.milestone, 'in_progress')
@@ -173,11 +176,20 @@ export const resume = (ctx, ids) => switchTo(ctx, ids, { from: 'paused', to: 'in
 
 // ------------------------------------------------------------------ done
 
-/** When a run began and ended, how long it worked, and what it used. Nothing is guessed: what is unknown stays empty. */
-function measure(ctx, run, agent, o) {
+function readTranscriptOf(ctx, agent) {
   const file = findTranscript(agent, { base: ctx.claudeDir })
-  const events = file ? readTranscript(file) : []
-  const seen = usageOf(events, { from: o.started ?? run?.startedAt, to: ctx.now })
+  return file ? readTranscript(file) : []
+}
+
+/**
+ * When a run began and ended, how long it worked, and what it used. Nothing is guessed: what is unknown stays empty. It
+ * ends with the last work on its report, because an agent that answers a question afterwards does not work on the step.
+ */
+function measure(ctx, run, agent, o, report) {
+  const events = readTranscriptOf(ctx, agent)
+  const from = o.started ?? run?.startedAt
+  const to = o.finished ?? (report && endOfWork(events, { report, from, to: ctx.now })) ?? ctx.now
+  const seen = usageOf(events, { from, to })
   const startedAt = o.started ?? run?.startedAt ?? seen?.startedAt
   if (!startedAt) throw new UsageError(`nobody recorded when this run began: add --started <time>, for example ${seconds(ctx.now)}`)
   const finishedAt = o.finished ?? seen?.finishedAt ?? ctx.now
@@ -199,6 +211,31 @@ function measure(ctx, run, agent, o) {
   }
 }
 
+/**
+ * Measures the last recorded run of a step once more and puts the new line in the place of the old one, for a line that
+ * is wrong: a message that came later counted as its end, or a pause was missing. Plan and ledger stay as they are.
+ */
+function measureAgain(ctx, step, o) {
+  if (o.output ?? o.incomplete ?? o.ended) throw new UsageError('--again goes with --agent, --started, --finished, --minus and the figures')
+  const wanted = givenAgent(o)
+  const lines = ctx.set.read(ACTUALS).split(/\r?\n/)
+  const isRun = (line) => line.startsWith(`${step.id},${step.role},`)
+  const index = lines.findLastIndex((line) => isRun(line) && (!wanted || line.split(',')[2] === wanted))
+  if (index < 0)
+    throw new UsageError(
+      lines.some(isRun) ? `${ACTUALS} has no run of ${step.row} by ${wanted}` : `${ACTUALS} has no run of ${step.row} to measure again`,
+    )
+  const [, , agent, startedAt, finishedAt, , tokens, tools, verdict, compactions] = lines[index].split(',')
+  const run = runFrom(ctx.events, step.row, startedAt) ?? { startedAt, pauses: [] }
+  const report = reportOf(step)
+  const finished = o.finished ?? (report && endOfWork(readTranscriptOf(ctx, agent), { report, from: startedAt, to: ctx.now })) ?? finishedAt
+  const m = measure(ctx, run, agent, { started: startedAt, ...o, finished })
+  const values = [step.id, step.role, agent, m.startedAt, m.finishedAt, m.minutes, m.tokens || tokens, m.tools || tools, verdict, m.compactions === '' ? compactions : m.compactions]
+  if (m.minutes < 0) throw new UsageError('--minus is longer than the whole run')
+  if (values.join(',') === lines[index]) return ctx.note(`${step.row} stays as it is: nothing here says anything else. --finished, --minus or the figures change it`)
+  ctx.set.edit(ACTUALS, (text) => text.replace(lines[index], () => values.join(',')))
+}
+
 function addActuals(ctx, step, m) {
   if (m.minutes < 0) throw new UsageError('--minus is longer than the whole run')
   const values = [step.id, step.role, m.agent, m.startedAt, m.finishedAt, m.minutes, m.tokens, m.tools, m.verdict, m.compactions]
@@ -210,6 +247,26 @@ function addActuals(ctx, step, m) {
   })
   if (m.tokens === '')
     ctx.note(`no session file of agent ${m.agent} here: --tokens, --tools and --compactions take the figures from its last message`)
+}
+
+/**
+ * The agents of the research worked before there was an actuals.csv: ledger.mjs kept their times, and the first command
+ * here writes their lines. Without them the most expensive hours of a kickoff would be missing in every sum.
+ */
+export function adoptEarlier(ctx) {
+  const runs = earlierRuns(ctx.events)
+  if (!runs.length) return
+  const lines = ctx.set.read(ACTUALS)
+  const added = runs
+    .filter((run) => !lines.includes(`${run.id},kickoff,${run.agent},${seconds(run.startedAt)},`))
+    .map((run) => {
+      const m = measure({ ...ctx, now: run.end.at, note: () => {} }, run, run.agent, {})
+      addActuals({ ...ctx, note: () => {} }, { id: run.id, role: 'kickoff' }, { ...m, agent: run.agent, verdict: run.end.verdict ?? 'done' })
+      return m.tokens === '' ? run.agent : null
+    })
+  if (!added.length) return
+  const lost = added.filter(Boolean)
+  ctx.note(`${added.length} runs of the research stand in ${ACTUALS} now${lost.length ? `; no session file here of ${lost.join(', ')}` : ''}`)
 }
 
 const shown = (path) => `\`${path.replace(/^research\//, '')}\``
@@ -275,6 +332,31 @@ function reasonFor(ctx, step, { problems, final }, given) {
   return `; incomplete: ${given.trim()}`
 }
 
+/**
+ * What a step would leave behind that nobody opens again: a question to the owner that stands only in its report, and
+ * follow-ups that landed in it. Says so and returns true. The kickoff's own steps put their questions to the owner at once.
+ */
+function leavesLooseEnds(ctx, step, { path, ends }) {
+  if (step.role === 'kickoff') return false
+  const asked = askedOnly(ctx, step.id, path)
+  if (asked.length) {
+    ctx.refuse(`${step.row} is not recorded, because its report asks the owner for something that no list holds (${NAMES}):`, asked)
+    return true
+  }
+  const lost = ends ? wouldBeLost(ctx, step.id) : []
+  if (lost.length) {
+    ctx.refuse(`${step.row} is not recorded, because follow-ups land in ${step.id} and are still open:`, lost)
+    return true
+  }
+  for (const line of leftToOthers(ctx, path))
+    ctx.note(`its report leaves this to another slice: "${line}" (the validator who works on that one, or record.mjs followup "…" --by ${step.id} --lands <slice>)`)
+  const maybe = maybeSettled(ctx, step.id, path)
+  if (maybe.length)
+    ctx.note(`${step.row} touches what these follow-ups are about, so they may be settled now (record.mjs followup --done): ${maybe.slice(0, MOST_HINTS).join('; ')}`)
+  return false
+}
+const MOST_HINTS = 5
+
 /** The owner's answer at a gate. What a release still needs after it is a command of its own. */
 function doneGate(ctx, o) {
   const { step, depends } = closeGate(ctx.set, { output: o.output, ended: o.ended, today: dayOf(new Date(ctx.now)) })
@@ -288,6 +370,7 @@ export function done(ctx, [id], o) {
   if (id === 'GATE') return doneGate(ctx, o)
   if (o.ended) throw new UsageError('--ended is for a gate: done GATE --ended')
   const step = stepOf(id, o.role)
+  if (o.again) return measureAgain(ctx, step, o)
   const row = findRow(ctx.set, step.row)
   if (!row) throw new UsageError(`the ledger has no row "${step.row}"`)
   const result = resultOf(ctx.set, step, o.output)
@@ -300,8 +383,10 @@ export function done(ctx, [id], o) {
   const judged = against(ctx, step, result)
   const incomplete = reasonFor(ctx, step, judged, o.incomplete)
   if (incomplete === null) return
+  const ends = ['PASS', 'go'].includes(result.verdict) || (step.kind === 'step' && result.row === 'done')
+  if (leavesLooseEnds(ctx, step, { path: result.path, ends })) return
   if (judged.rests) ctx.keep(id, judged.rests)
-  if (agent) addActuals(ctx, step, { ...measure(ctx, run, agent, o), agent, verdict: result.verdict })
+  if (agent) addActuals(ctx, step, { ...measure(ctx, run, agent, o, result.path), agent, verdict: result.verdict })
   else if (step.kind === 'slice') throw new UsageError(`${step.row} has no agent id in the ledger: add --agent <id>`)
 
   if (step.kind === 'slice') {
@@ -357,6 +442,7 @@ export function milestone(ctx, [id], o) {
   const judged = againstPass(ctx, id, { path, record })
   const incomplete = reasonFor(ctx, step, judged, o.incomplete)
   if (incomplete === null) return
+  if (leavesLooseEnds(ctx, step, { path: milestoneFile(id, 'report.md'), ends: true })) return
   if (judged.rests) ctx.keep(id, judged.rests)
   if (incomplete) changeRow(set, step.row, { output: `${findRow(set, step.row).output}${incomplete}` })
   finishMilestone(ctx, id, verdict, path)

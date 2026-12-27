@@ -1,10 +1,12 @@
 // Runs what was planned: the cheap checks first, then the rest, one after another or in small groups, each heavy part
 // under the machine lock. Stops early when going on makes no sense, and leaves a state that --resume can finish.
 import { batches } from './config.mjs'
-import { describeOwner, lockEnv, takeLock } from './lock.mjs'
+import { whatIsBusy } from './load.mjs'
+import { describeOwner, lockEnv, takeLock, waitForQuiet, waitWhileQuiet } from './lock.mjs'
 import { settingsId } from './plan.mjs'
+import { endOrphans, findLeftovers } from './processes.mjs'
 import { isHere, missingPrograms, named, programOf } from './programs.mjs'
-import { fingerprint, mapChanges, treeMap } from './repo.mjs'
+import { ROOT, fingerprint, mapChanges, trueCase, treeMap } from './repo.mjs'
 import { runStep } from './runner.mjs'
 import { factsOf, mergeRecord, noteInstall, saveState } from './state.mjs'
 
@@ -17,20 +19,23 @@ async function sideBySide(jobs, atOnce) {
 }
 
 /** What a step's line shows: enough to act on, little enough to read. */
-export const stepLine = ({ step, ok, durationS, tests, repeats, attempts, unstable, leftBehind, timedOut, failures, moreFailures, log }) => ({
+export const stepLine = ({ step, ok, durationS, tests, repeats, attempts, unstable, leftBehind, timedOut, notQuiet, load, failures, moreFailures, log }) => ({
   step, ok, durationS,
   ...(tests ? { tests } : {}),
   ...(repeats ? { repeats } : {}),
   ...(attempts > 1 ? { attempt: attempts } : {}),
   ...(unstable ? { unstable } : {}),
   ...(leftBehind ? { leftBehind: 'it ended while something it had started was still running; that was ended too' } : {}),
-  ...(ok ? {} : { ...(timedOut ? { timedOut } : {}), failures, ...(moreFailures ? { moreFailures } : {}), log }),
+  ...(notQuiet ? { notQuiet } : {}),
+  ...(ok ? {} : { ...(timedOut ? { timedOut } : {}), load, failures, ...(moreFailures ? { moreFailures } : {}), log }),
 })
 
 /**
  * Runs `state.run.plans` (by step id) for the steps still in `state.run.todo`. `map` is the tree the run was given.
- * `folder` takes the logs. Returns when all ran, or with `state.run.stop` set. A program that is missing is told before
- * the first step, not after the long ones; who goes on without it gets the other results, and its steps stay owed.
+ * `folder` takes the logs. Returns when all ran, or with `state.run.stop` set. What would spoil the results is told
+ * before the first step, not after the long ones: a missing program, a test run of this project that nobody looks after,
+ * and before a milestone's whole run a busy computer. Who goes on without a program gets the other results, and its steps
+ * stay owed.
  */
 export async function execute({ state, config, map, folder, env, say }) {
   const { run } = state
@@ -49,6 +54,18 @@ export async function execute({ state, config, map, folder, env, say }) {
 
   const missing = run.pastPrograms ? [] : missingPrograms(steps)
   if (missing.length) return stop({ by: 'programs', missing: missing.map(named) })
+  const { leftovers, lock: timing, quiet: limits } = config.verify
+  if (leftovers.length && !run.pastOthers) {
+    const ended = endOrphans()
+    if (ended.length) say({ endedLeftovers: ended })
+    // Beside a milestone nothing runs. A slice shares the computer with the other lanes, and theirs are not its concern.
+    const found = findLeftovers({ patterns: leftovers }).others
+    if (!found) say({ note: 'this system did not list its processes, so nobody has looked for test runs that were left behind' })
+    const others = (found ?? []).filter((o) => state.mode === 'full' || !o.tree || trueCase(o.tree) === ROOT)
+    if (others.length) return stop({ by: 'others', processes: others.map((o) => `${o.command} (process ${o.pid})`) })
+  }
+  const busy = state.mode === 'full' && run.kind === 'run' && !run.pastLoad ? await whatIsBusy(limits) : null
+  if (busy) return stop({ by: 'load', ...busy })
 
   // What ran while a file changed proves nothing about either tree, so it is taken back and stays to be done. The tree
   // is read after every long part, and once after the cheap checks, which take seconds together.
@@ -63,17 +80,22 @@ export async function execute({ state, config, map, folder, env, say }) {
     const ready = batch.filter((s) => isHere(programOf(s)) && !s.needs.some((n) => isRed(n) || run.todo.includes(n)))
     const settles = !batch[0].cheap || !planned[i + 1]?.[0].cheap
     if (!ready.length && !(settles && since.length)) continue
-    const lock = ready.some((s) => s.lock)
+    const quiet = ready.some((s) => s.quiet)
+    const needsLock = ready.some((s) => s.lock)
+    if (!needsLock) await waitWhileQuiet({ timing, onWait: (owner) => say({ waiting: 'a measurement', heldBy: describeOwner(owner) }) })
+    const lock = needsLock
       ? await takeLock({
           label: `verify ${state.slice} --${state.mode}: ${ready.map((s) => s.id).join(', ')}`,
           slice: state.slice,
-          timing: config.verify.lock,
+          timing,
+          quiet,
           onWait: (owner) => say({ waiting: 'the machine lock', heldBy: describeOwner(owner) }),
         })
       : null
     if (lock?.ended.length) say({ endedLeftovers: lock.ended })
     try {
-      const before = lock?.waitedS ? changedFiles() : []
+      const notQuiet = quiet ? await waitForQuiet({ limits, timing, onWait: (b) => say({ waiting: 'a quiet computer', busy: b }) }) : null
+      const before = lock?.waitedS || quiet ? changedFiles() : []
       if (before.length) return stop({ by: 'files', files: before, during: 'the wait for the machine lock' })
       const records = []
       const stepEnv = lock ? lockEnv(lock.token, env) : env
@@ -92,7 +114,7 @@ export async function execute({ state, config, map, folder, env, say }) {
       for (const record of records) {
         const step = steps.find((s) => s.id === record.step)
         const facts = { treeId: run.treeId, settings: settingsId(step), ...factsOf(run.plans[record.step]) }
-        const merged = mergeRecord(state, { ...record, ...facts })
+        const merged = mergeRecord(state, { ...record, ...facts, ...(notQuiet ? { notQuiet } : {}) })
         if (record.ok && step.runIfMissing) noteInstall(step, map)
         run.todo = run.todo.filter((id) => id !== record.step)
         say(stepLine(merged))

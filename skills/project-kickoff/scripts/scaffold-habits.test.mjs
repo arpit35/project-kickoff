@@ -52,7 +52,10 @@ test('a line that would hide a kind of file the repository tracks is left out an
     assert.equal(isIgnored(target, file), false, file);
   for (const file of ['.env', '.env.local', 'api/.env.production.local', 'x.key', 'node_modules/a/b.js'])
     assert.equal(isIgnored(target, file), true, `${file} stays out of git`);
-  assert.match(formatReport(report), /Left out:\n[^]*dist\/ in \.gitignore: the repository tracks such files \(dist/);
+  assert.match(
+    formatReport(report),
+    /Held back, because the repository has habits of its own:\n[^]*dist\/ in \.gitignore: the repository tracks such files \(dist/,
+  );
   assert.equal(statusOf(run(), '.gitignore'), 'unchanged');
 });
 
@@ -69,9 +72,11 @@ test('a repository with Windows line ends keeps them: the rules cover only the f
   });
   const report = run();
   const rules = read(target, '.gitattributes');
-  assert.doesNotMatch(rules, /^\*/m, 'no rule for all files');
+  assert.doesNotMatch(rules, /^\* /m, 'no rule for all files');
+  assert.doesNotMatch(rules, /^\*\.bat/m, 'run.bat is stored with CRLF, so git would show it as changed');
+  assert.match(formatReport(report), /\*\.bat text eol=crlf in \.gitattributes: a rule for the whole repository/);
   assert.match(rules, /^research\/\*\* text=auto eol=lf$/m);
-  assert.doesNotMatch(rules, /^(docs|\.claude|\.claude\/skills)\/\*\*/m, 'a folder with files of the repository');
+  assert.doesNotMatch(rules, /^(docs|\.claude|\.claude\/skills)\/\*\* text/m, 'a folder with files of the repository');
   const eol = (file) => git(target, 'check-attr', 'eol', '--', file).trim().split(': ').at(-1);
   assert.equal(eol('research/PROGRESS.md'), 'lf');
   assert.equal(eol('docs/runbooks/README.md'), 'lf');
@@ -82,6 +87,29 @@ test('a repository with Windows line ends keeps them: the rules cover only the f
   assert.equal(statusOf(report, '.editorconfig'), 'left out');
   assert.match(report.warnings.join('\n'), /\.gitattributes covers only the folders of the kickoff/);
   assert.deepEqual(run().warnings, [], 'said once, when the file is new');
+});
+
+test('a skill of others keeps its bytes, and its command file keeps the line ends that Windows needs', (t) => {
+  const { target, run } = newProject(t, {
+    files: { 'src/main.c': 'int a;\n', '.claude/skills/theirs/SKILL.md': '# Theirs\n', 'bin/start.cmd': '@echo off\n' },
+    answers: ANSWERS,
+    isRepository: true,
+  });
+  const { files } = run();
+  const rules = read(target, '.gitattributes');
+  assert.match(rules, /^\.claude\/skills\/\*\* -text$/m);
+  assert.match(rules, /^\*\.cmd text eol=crlf$/m);
+  assert.equal(changedInGit(target), '');
+  assert.deepEqual(files.find(({ path: file }) => file === '.gitattributes').notTaken ?? [], []);
+});
+
+test('notes and finished drawings under docs/ are no habit', (t) => {
+  const { run } = newProject(t, {
+    files: { 'docs/design/first/index.html': '<p>One</p>\r\n', 'docs/design/first/look.css': 'p{}\n' },
+    answers: ANSWERS,
+    isRepository: true,
+  });
+  assert.equal(statusOf(run(), '.editorconfig'), 'created');
 });
 
 test('the habits are still known when the kickoff files are committed and a module follows', (t) => {
@@ -96,7 +124,7 @@ test('the habits are still known when the kickoff files are committed and a modu
   run();
   commitAll(target);
   const report = run({ modules: ['frontend-react'] });
-  assert.doesNotMatch(read(target, '.gitattributes'), /^\*/m);
+  assert.doesNotMatch(read(target, '.gitattributes'), /^\* /m);
   assert.match(read(target, '.gitattributes'), /^frontend\/\*\* text=auto eol=lf$/m);
   assert.equal(statusOf(report, '.editorconfig'), 'left out');
 });
@@ -132,7 +160,7 @@ for (const [what, init] of [
     run({ stage: 'research' });
     answer(ANSWERS);
     const report = run();
-    assert.doesNotMatch(read(target, '.gitattributes'), /^\*/m);
+    assert.doesNotMatch(read(target, '.gitattributes'), /^\* /m);
     assert.equal(statusOf(report, '.editorconfig'), 'left out');
   });
 

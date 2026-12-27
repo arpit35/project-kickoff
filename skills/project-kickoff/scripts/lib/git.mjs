@@ -77,6 +77,13 @@ export function filesOf(root) {
   return listTree(root, { skipDir }).files.filter((file) => !/(^|\/)\.env(\.(?!example$).*)?$/.test(file));
 }
 
+/** The line ends of the tracked files that match a pattern: `[{ stored, here }]`, each "lf", "crlf", "mixed", "none" or
+ *  "-text" as git says it. */
+export const lineEndsOf = (dir, pattern) =>
+  [...(git(dir, ['ls-files', '--eol', '--', pattern]) ?? '').matchAll(/^i\/(\S*)\s+w\/(\S*)/gm)].map(
+    ([, stored, here]) => ({ stored, here }),
+  );
+
 /** The tracked files that these lines of a .gitignore would leave out. */
 export const trackedBy = (dir, rules) =>
   paths(git(dir, ['ls-files', '-z', '--cached', '--ignored', ...rules.map((rule) => `--exclude=${rule}`)]));

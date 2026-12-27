@@ -33,17 +33,19 @@ The test: **if you can write "recommended" next to an option, do not ask. Do it,
 is asked twenty times and takes the recommended option twenty times has learned that your questions are not worth
 reading, and then the one that matters is missed.
 
-Only these need their yes, in that moment and for that one thing:
+Only these need their yes, in that moment and for that one thing. The project's root `CLAUDE.md` has the same list in short,
+for the time when this guide is no longer read:
 
 | Always the owner's | Why |
 |---|---|
 | Money: buying, subscribing, a paid tier, a payment method | It is theirs |
-| Accounts, credentials, domains, hardware; creating a repository; the first commit and the first push, a yes for each that then holds | They act in the owner's name |
-| Publishing or sending anything to other people | It cannot be taken back |
+| Accounts, credentials, names, domains, hardware; creating a repository; the first commit and the first push, a yes for each that then holds | They act in the owner's name |
+| Publishing or sharing anything, or sending it to other people | It cannot be taken back |
 | A gate: the direction (K3/K4), the plan (K7), every release | This is where their judgement counts |
 | A dependency, skill or MCP server outside the approved list | It runs with their rights and ships in their product |
 | An exception in a security scanner; permission settings | It weakens a check that protects them |
-| Deleting anything the agents did not make themselves | Even with git history, it is their work |
+| Changing the stack or the repository's layout once it is decided | Everything built rests on it |
+| Deleting anything the agents did not make themselves, also a section of the rules, a branch or a container | Even with git history, it is their work |
 | A rejected push, or anything else that would need force | Somebody else's work may be there |
 | A legal, tax or ethical question | You can prepare it, not answer it |
 
@@ -155,9 +157,10 @@ unless they ask; if they write like an engineer, answer like one.
 Do not estimate how long agents will take. Early guesses are wrong in both directions, and an agent that sees a figure
 works towards it.
 
-What you may give is measured: how long finished steps took, from the ledger and `actuals.csv`. If the owner asks for a
-forecast, wait until a handful of slices are validated, compute it from their measured times, say how few they are, and
-give a range. It goes to the owner and the review page, never into a brief, a plan file or an agent's reply.
+What you may give is measured: how long finished steps took, from the ledger and `actuals.csv`. A **forecast** is the
+owner's choice: once a handful of slices are validated, ask them one time whether the review page shall carry one. It is
+computed from the measured slices alone, as a range, and says how few they are and on which date it was last checked. It
+goes to the owner and the review page, never into a brief, a plan file or an agent's reply.
 
 **An owner with a date** hears three things at the first gate, because "it can be done" sounds like a promise. What the
 research shows is that nothing forbids the date, no more. Whether the work fits, nobody knows yet. After the first

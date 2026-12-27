@@ -8,6 +8,7 @@ export const fake = (name, ...args) => ['node', '{root}/fake.mjs', name, ...args
 export const CONFIG = {
   project: { name: 'Tidepool', slug: 'tidepool' }, maxAgents: 3, lanes: 'single', defaultBranch: 'main',
   verify: {
+    sliceTests: 'reached', // the setting with the most to choose from; verify-kinds.test.mjs has the other
     repeats: 3, maxReruns: 2, wideFailure: 2, hubLimit: 3, lock: { lookSeconds: 0.05 },
     records: ['research/**'],
     sharedCode: ['web/src/app/**'],
@@ -20,7 +21,7 @@ export const CONFIG = {
       { id: 'guards', kind: 'static', command: fake('guards') },
       { id: 'site', kind: 'static', cwd: 'site', command: fake('site') },
       { id: 'build', kind: 'build', cwd: 'web', command: fake('build'), inputs: ['web/src/**'], needs: ['types'] },
-      { id: 'own-unit', kind: 'own-tests', cwd: 'web', scoped: fake('own-unit', '{test}', '--report={report}'), tests: ['web/tests/**/*.test.ts'] },
+      { id: 'own-unit', kind: 'own-tests', repeats: true, cwd: 'web', scoped: fake('own-unit', '{test}', '--report={report}'), tests: ['web/tests/**/*.test.ts'] },
       {
         id: 'unit', kind: 'related-unit', cwd: 'web', command: fake('unit', '--all', '--report={report}'), scoped: fake('unit', 'related', '{file}', '--report={report}'),
         rerun: fake('unit', '{test}', '--report={report}'), coverageArgs: ['--cover={source}', '--limit={coverage}'],

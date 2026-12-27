@@ -102,6 +102,60 @@ test('in pairs the second lane opens when the first slice goes to its validator'
   assert.deepEqual(pair('planned', { lanes: 2 }).group, ['S-001', 'S-002'], '--lanes asks for them all at once')
 })
 
+test('in pairs the next slice may depend on the one being validated, follow its shared code and go on with its files', (t) => {
+  const pair = (second, options = {}) =>
+    next(t, [slice(1, { status: 'validated' }), slice(2, { status: 'implemented', ...options.first }), slice(3, second), slice(4, { dependsOn: ['S-003'] })], {
+      config: { lanes: 'paired' },
+      ...options,
+    })
+  const depends = pair({ dependsOn: ['S-001', 'S-002'] })
+  assert.deepEqual(depends.group, ['S-003'])
+  assert.match(depends.advice, /S-003 starts from the commit of S-002, whose validation is pending/)
+  assert.equal(reasonFor(depends, 'S-004'), 'waits for S-003 (planned)', 'one step ahead, never two')
+  assert.deepEqual(pair({ writeSet: ['src/s-002/a.ts'] }).group, ['S-003'])
+  assert.deepEqual(pair({}, { first: { sharedCode: true } }).group, ['S-003'])
+  assert.deepEqual(pair({ sharedCode: true }).group, ['S-003'])
+
+  const taken = [{ id: 'S-005', branch: 'origin/slice/s-005', author: 'Some Body' }]
+  const held = next(t, [slice(2, { status: 'implemented' }), slice(3, { writeSet: ['src/e/a.ts'] }), slice(5, { writeSet: ['src/e/**'] })], { config: { lanes: 'paired' }, taken })
+  assert.deepEqual(held.group, [], 'what somebody else builds is on no commit here')
+
+  for (const options of [{ lanes: 2 }, { config: { lanes: 'parallel' } }]) {
+    assert.equal(reasonFor(pair({ dependsOn: ['S-002'] }, options), 'S-003'), 'waits for S-002 (implemented)')
+    assert.match(reasonFor(pair({ writeSet: ['src/s-002/a.ts'] }, options), 'S-003'), /which S-002 writes too; S-002 is in work/)
+  }
+  const building = next(t, [slice(1, { status: 'in_progress' }), slice(2, { dependsOn: ['S-001'] })], { config: { lanes: 'paired' } })
+  assert.equal(reasonFor(building, 'S-002'), 'waits for S-001 (in_progress)')
+})
+
+test('after every few validated slices everything is tested once, and no slice starts before that', (t) => {
+  const slices = [1, 2, 3].map((n) => slice(n, { status: 'validated' }))
+  const run = (options = {}, { every = 3, summary, open = [slice(4), slice(5)] } = {}) => {
+    const root = projectWith(t, (docs) => {
+      file(docs, 'slices.json').slices = [...slices, ...open]
+      file(docs, 'milestones.json').milestones = [make.milestone('M0', [...slices, ...open].map((s) => s.id))]
+      docs['research/delivery/actuals.csv'] =
+        `slice,role,finishedAt\n${slices.map((s, i) => `${s.id},validate,2030-01-0${i + 1}T10:00:00Z`).join('\n')}\n`
+      if (summary) docs['research/delivery/logs/M0/summary-checkpoint.json'] = { startedAt: '2030-01-02T12:00:00Z', ok: true, final: true, ...summary }
+      Object.assign(docs['research/delivery/delivery.config.json'], { verify: { checkpointEvery: every }, ...options })
+    })
+    return nextSlices(loadPlan(root))
+  }
+  const due = run()
+  assert.deepEqual([due.group, due.ready], [[], []])
+  assert.equal(reasonFor(due, 'S-004'), 'waits for the checkpoint of M0')
+  assert.match(due.advice, /checkpoint of M0 is due: 3 slices .*\n.*verify\.mjs --slice M0 --checkpoint/)
+  assert.deepEqual(run({}, { every: 4 }).group, ['S-004'])
+  assert.deepEqual(run({}, { every: 0 }).group, ['S-004'], '0 turns it off')
+  assert.deepEqual(run({}, { summary: {} }).group, ['S-004'], 'one slice was validated since the last one')
+  assert.equal(run({}, { every: 1, summary: {} }).group.length, 0)
+  const red = run({}, { summary: { ok: false, final: false } })
+  assert.match(red.advice, /last checkpoint of M0 is not green/)
+  assert.deepEqual(red.group, [])
+  assert.match(run({}, { open: [] }).advice, /Next is its milestone pass/, 'the pass runs everything anyway')
+  assert.match(run({}, { open: [slice(4, { status: 'in_progress' })] }).advice, /Nothing can start beside S-004/)
+})
+
 test('nothing starts before the owner has opened the gates of the kickoff', (t) => {
   const shut = next(t, [slice(1)], { progress: ledger('done', 'GATE') })
   assert.deepEqual([shut.group, shut.gates], [[], ['Plan']])

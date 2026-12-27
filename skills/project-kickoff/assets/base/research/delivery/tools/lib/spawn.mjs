@@ -127,3 +127,5 @@ export const shownCommand = (text, max = 200) => {
   const clean = String(text).replace(SECRET, '$1…').replace(/\s+/g, ' ').trim()
   return clean.length > max ? `${clean.slice(0, max)}…` : clean
 }
+/** The same for a line from the list of processes: without the folders of its program, or a long path is all that shows. */
+export const shownProcess = (text, max) => shownCommand(text.replace(/^(?:"[^"]*[\\/]([^"\\/]+)"|\S*[\\/](\S+))/, '$1$2'), max)

@@ -14,7 +14,9 @@ const prices = {
 }
 const now = new Date('2030-01-20T10:00:00Z')
 const parseArgs = (argv) => parse(argv, { prices, now })
-const settings = (more) => ({ '.github/ci.config.json': JSON.stringify({ ...JSON.parse(ownConfig()), prices, ...more }) })
+const settings = (more) => ({
+  '.github/ci.config.json': JSON.stringify({ ...JSON.parse(ownConfig()), prices, ...more }),
+})
 
 /** A job that ran for `seconds` on `label`. */
 const job = (seconds, label = 'ubuntu-latest', more = {}) => ({
@@ -36,7 +38,10 @@ const github =
     const id = /\/runs\/(\d+)\/jobs/.exec(path)?.[1]
     if (id) return runs[id].map((each) => JSON.stringify(each)).join('\n')
     if (/\/workflows\/[\w.]+\/runs/.test(path)) return JSON.stringify(Object.keys(runs).map(Number))
-    if (/\/actions\/runs\?/.test(path)) return Object.keys(runs).map((each) => `{"id":${each}}`).join('\n')
+    if (/\/actions\/runs\?/.test(path))
+      return Object.keys(runs)
+        .map((each) => `{"id":${each}}`)
+        .join('\n')
     return `${visibility}\n`
   }
 
@@ -62,7 +67,8 @@ describe('what a job costs', () => {
 
   it('knows every form of a standard name, a Mac called after its Xcode too', () => {
     const cost = (label) => costOf(job(60, label), prices)
-    for (const label of ['ubuntu-26.04', 'ubuntu-slim']) assert.deepEqual([cost(label).system, cost(label).dollars], ['linux', 0.006], label)
+    for (const label of ['ubuntu-26.04', 'ubuntu-slim'])
+      assert.deepEqual([cost(label).system, cost(label).dollars], ['linux', 0.006], label)
     for (const label of ['windows-2025-vs2026', 'windows-11-arm', 'windows-11-vs2026-arm'])
       assert.deepEqual([cost(label).system, cost(label).dollars], ['windows', 0.01], label)
     for (const label of ['macos-26', 'macos-15-intel', 'xcode-27'])
@@ -106,7 +112,11 @@ describe('the month', () => {
     assert.equal(result.fits, false)
     assert.match(report(result), /xcode-27-xlarge 4 min/)
     assert.match(report(result), /used at least \$0\.01 of/)
-    assert.match(report(result), /planned: \$0\.01, .*nobody can say whether it fits/, 'what was named is known exactly')
+    assert.match(
+      report(result),
+      /planned: \$0\.01, .*nobody can say whether it fits/,
+      'what was named is known exactly',
+    )
     const about = result.notes.filter((note) => note.includes('xcode-27-xlarge'))
     assert.equal(about.length, 1)
     assert.match(about[0], /prices\.otherRunners in \.github\/ci\.config\.json/)
@@ -114,7 +124,8 @@ describe('the month', () => {
   })
 
   it('does not say that a planned push fits when one like it used a runner without a price', () => {
-    const recent = (args) => (args.some((arg) => arg.includes('/actions/runs?')) ? '' : github({ 1: [job(60, 'our-big-runner')] })(args))
+    const recent = (args) =>
+      args.some((arg) => arg.includes('/actions/runs?')) ? '' : github({ 1: [job(60, 'our-big-runner')] })(args)
     const result = count(parseArgs(['--like', 'ci.yml']), recent)
     assert.equal(result.fits, false)
     assert.match(report(result), /planned: at least \$0\.00.*nobody can say whether it fits/)
@@ -197,7 +208,15 @@ describe('the command', () => {
   })
 
   it('refuses what it does not know', () => {
-    const wrong = [['--all'], ['--plan', 'gold'], ['--repo', 'app'], ['--add', 'beos=3'], ['--since', 'May'], ['--like', '../x'], ['--plan']]
+    const wrong = [
+      ['--all'],
+      ['--plan', 'gold'],
+      ['--repo', 'app'],
+      ['--add', 'beos=3'],
+      ['--since', 'May'],
+      ['--like', '../x'],
+      ['--plan'],
+    ]
     for (const argv of wrong) assert.throws(() => parseArgs(argv), UsageError, argv.join(' '))
   })
 

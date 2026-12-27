@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { UsageError } from './cli.mjs';
 import { joinRules } from './gitignore.mjs';
 import { PARTS, asksForParts, onlyFor } from './parts.mjs';
+import { holdingOf } from './pieces.mjs';
 import { hashOf } from './placing.mjs';
 import { RESEARCH, splitAt } from './stages.mjs';
 import { PLACEHOLDERS, placeholderPattern } from './templates.mjs';
@@ -20,7 +21,7 @@ function contentOf(template, answers, stage, { onUnknown = () => {}, onMissing =
     if (!isTemplate) return content;
     const whole = content.toString('utf8');
     if (!answers.parts && asksForParts(whole)) onMissing('parts', to);
-    const text = onlyFor(whole, [...partsOrAll(answers), answers.form], from).replace(
+    const text = onlyFor(whole, [...partsOrAll(answers), answers.form], from, holdingOf(answers)).replace(
       placeholderPattern(),
       (all, name) => {
         const key = Object.hasOwn(PLACEHOLDERS, name) ? PLACEHOLDERS[name] : null;
@@ -66,9 +67,10 @@ export function render(templates, answers, { missing, stage, dryRun }) {
 }
 
 /** Whether the template is still the one that was offered last, so that only an answer in it is another one. A part
- *  that came or went, or the other form, is more than that: its text has to reach a file the project has changed, too. */
-export function isOnlyAnswers(item, record, stage, { parts, form }) {
+ *  or a piece that came or went, or the other form, is more than that: its text has to reach a file the project has
+ *  changed, too. */
+export function isOnlyAnswers(item, record, stage, { parts, form, pieces, modules }) {
   const recorded = record.files[item.to];
   if (!item.isTemplate || !recorded || hashOf(item.content) === recorded) return false;
-  return hashOf(contentOf(item, { ...record.answers, parts, form }, stage)) === recorded;
+  return hashOf(contentOf(item, { ...record.answers, parts, form, pieces, modules }, stage)) === recorded;
 }

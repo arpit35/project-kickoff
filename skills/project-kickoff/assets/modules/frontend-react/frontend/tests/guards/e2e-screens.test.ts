@@ -18,11 +18,12 @@ it('the list opens every address of the app', ({ skip }) => {
 })
 
 describe('a list that is not filled in', () => {
-  const one = { name: 'Sign in', path: '/sign-in' }
+  const one = { name: 'Sign in', path: '/sign-in', frame: 'before the sign-in' }
 
   it.each([
     ['nothing in it', [], '', /the list is empty/],
     ['the marker', [one], `// [[${'FILL'}: the screens]]`, /still has its marker/],
+    ['no frame', [{ name: 'Sign in', path: '/sign-in' }], '', /No screen .* has a "frame"/],
     ['one name twice', [one, { ...one, path: '/' }], '', /Two screens .* are called "Sign in"/],
   ])('says so: %s', (_, screens, source, says) => {
     expect(listProblem(screens, source)).toMatch(says)

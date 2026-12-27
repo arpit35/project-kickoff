@@ -6,11 +6,40 @@
       "order": 1,
       "purpose": "Shows the team's habits for this week and lets people check them off.",
       "whoUsesIt": "Everyone in the team, every day",
-      "route": "/",
-      "regions": [
-        "Week header",
-        "Habit rows",
-        "New habit form"
+      "screens": [
+        {
+          "id": "board",
+          "name": "The board",
+          "route": "/",
+          "access": "members",
+          "states": [
+            "no habit yet",
+            "offline"
+          ],
+          "regions": [
+            {
+              "name": "This week",
+              "at": "top",
+              "featureIds": [
+                "HAB-03"
+              ]
+            },
+            {
+              "name": "The habits",
+              "at": "center",
+              "featureIds": [
+                "HAB-02"
+              ]
+            },
+            {
+              "name": "A new habit",
+              "at": "drawer",
+              "featureIds": [
+                "HAB-01"
+              ]
+            }
+          ]
+        }
       ]
     },
     {
@@ -19,11 +48,33 @@
       "order": 2,
       "purpose": "Says who is in the team and brings new people in.",
       "whoUsesIt": "The team's owner; members read it",
-      "route": "/team",
-      "regions": [
-        "Member list",
-        "Invite form",
-        "Weekly summary"
+      "screens": [
+        {
+          "id": "people",
+          "name": "The team",
+          "route": "/team",
+          "access": "the owner; members read it",
+          "states": [
+            "only you",
+            "a link that has expired"
+          ],
+          "regions": [
+            {
+              "name": "Who is in it",
+              "at": "center",
+              "featureIds": [
+                "TEA-01"
+              ]
+            },
+            {
+              "name": "Monday summary",
+              "at": "bottom",
+              "featureIds": [
+                "TEA-02"
+              ]
+            }
+          ]
+        }
       ]
     },
     {
@@ -32,10 +83,27 @@
       "order": 3,
       "purpose": "Signs a person in and out.",
       "whoUsesIt": "Everyone, when a session starts",
-      "route": "/sign-in",
-      "regions": [
-        "Sign-in form",
-        "Account menu"
+      "screens": [
+        {
+          "id": "sign-in",
+          "name": "Signing in",
+          "route": "/sign-in",
+          "access": "everyone",
+          "states": [
+            "the link is sent",
+            "an expired link"
+          ],
+          "regions": [
+            {
+              "name": "Your address",
+              "at": "center",
+              "featureIds": [
+                "ACC-01"
+              ],
+              "opens": "HAB/board"
+            }
+          ]
+        }
       ]
     }
   ],

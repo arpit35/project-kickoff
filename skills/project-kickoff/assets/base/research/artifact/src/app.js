@@ -8,6 +8,7 @@ const SLUGS = {
   decision: byslug(DEC),
   milestone: byslug(MS),
   slice: byslug(SLI),
+  screen: byslug(SCR),
 }
 const UNDER = { gap: 'research', topic: 'research', competitor: 'research', followups: 'roadmap' }
 
@@ -19,6 +20,8 @@ function parseHash() {
   if (kind === 'example' || kind === 'examples') return { sheet: 'product', page: 'examples' }
   if (kind === 'flow') return { sheet: 'product', page: 'flow' }
   if (kind === 'area') return { sheet: 'product', area: id }
+  if (kind === 'screens') return { sheet: 'product', page: 'screens' }
+  if (kind === 'screen') return { sheet: 'product', screen: id }
   if (kind === 'feature') return { sheet: 'product', feature: id }
   if (kind === 'product') return { sheet: 'product', area: hash === 'product-all' ? 'all' : undefined }
   if (kind === 'decision') return { sheet: 'decisions', decision: id }
@@ -30,7 +33,7 @@ function parseHash() {
 }
 function draw(r) {
   const page =
-    r.page === 'examples' ? viewExamples : r.page === 'flow' ? viewFlow : { overview: viewOverview, research: viewResearch, product: viewProduct, decisions: viewDecisions, roadmap: viewRoadmap, process: viewProcess }[r.sheet]
+    { examples: viewExamples, flow: viewFlow, screens: viewScreens }[r.page] || { overview: viewOverview, research: viewResearch, product: viewProduct, decisions: viewDecisions, roadmap: viewRoadmap, process: viewProcess }[r.sheet]
   view.innerHTML = page(r)
   renderMatrix()
   renderProduct()
@@ -71,6 +74,7 @@ const found = (type, id, title, text, href) => ({
 })
 const SEARCH = [
   ...FEATURES.map((f) => found('Features', f.id, f.title, f.oneLiner, '#feature-' + slug(f.id))),
+  ...SCREENS.map((s) => found('Screens', s.id, s.name, `${s.route || ''} ${arr(s.regions).map((part) => part.name).join(', ')}`.trim(), screenHref(s))),
   ...AREAS.map((a) => found('Areas', a.id, a.name, a.purpose, '#area-' + slug(a.id))),
   ...GAPS.map((g) => found('Gaps', g.id, g.title, g.simple || g.recommendation, '#gap-' + slug(g.id))),
   ...DECISIONS.map((d) => found('Decisions', d.id, d.title, d.simple || d.recommendation, '#decision-' + slug(d.id))),
@@ -127,8 +131,26 @@ const ACTIONS = {
     body.hidden = !open
     el.setAttribute('aria-expanded', String(open))
     el.closest('.fcard').classList.toggle('is-open', open)
-    note(open ? '#feature-' + slug(id) : PV.area === 'all' ? '#product-all' : '#area-' + slug(PV.area))
+    note(open ? '#feature-' + slug(id) : PV.screen ? '#screen-' + slug(PV.screen) : PV.area === 'all' ? '#product-all' : '#area-' + slug(PV.area))
   },
+  part: (el) => {
+    const { id } = el.dataset
+    const i = Number(el.dataset.i)
+    if (SV.part.get(id) === i) SV.part.delete(id)
+    else SV.part.set(id, i)
+    renderProduct()
+    $$('.plan [data-act="part"]').find((b) => Number(b.dataset.i) === i)?.focus({ preventScroll: true })
+  },
+  shot: (el) => {
+    const { k } = el.dataset
+    const i = Number(el.dataset.i)
+    SV.shot.set(k, i)
+    renderProduct()
+    $$('[data-act="shot"]').find((b) => b.dataset.k === k && Number(b.dataset.i) === i)?.focus({ preventScroll: true })
+  },
+  zoom: (el) => openZoom(el.dataset.id, el.dataset.file),
+  'zoom-step': (el) => stepZoom(Number(el.dataset.by)),
+  'zoom-close': () => $('#zoom').close(),
   filter: (el) => {
     const { k, v } = el.dataset
     const set = PV.on[k]
@@ -225,6 +247,7 @@ function start() {
   document.addEventListener('click', (e) => {
     const el = e.target.closest('[data-act]')
     if (el) ACTIONS[el.dataset.act]?.(el, e)
+    else if (e.target.id === 'zoom') e.target.close() // beside the picture
     if (!e.target.closest('.gsearch')) gres.hidden = true
   })
   document.addEventListener('input', (e) => {
@@ -244,7 +267,9 @@ function start() {
   })
   document.addEventListener('keydown', (e) => {
     const el = e.target
-    if (el.closest?.('.gsearch')) searchKey(e)
+    if ($('#zoom').open) {
+      if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') stepZoom(e.key === 'ArrowRight' ? 1 : -1)
+    } else if (el.closest?.('.gsearch')) searchKey(e)
     else if (el.classList?.contains('hh-b')) matrixKey(e, el)
     else if (e.key === 'Escape' && el.closest?.('#hh-detail')) ACTIONS['hh-close']()
     else if (e.key === '/' && !/INPUT|TEXTAREA|SELECT/.test(el.tagName)) {
@@ -252,6 +277,16 @@ function start() {
       gq.focus()
     }
   })
+  // The notes of a topic are drawn when their fold opens.
+  document.addEventListener(
+    'toggle',
+    (e) => {
+      const { notes } = e.target.dataset || {}
+      const body = notes && e.target.open && $('.xp-body', e.target)
+      if (body && !body.innerHTML) body.innerHTML = md(R.notes[notes])
+    },
+    true,
+  )
   gq.addEventListener('focus', renderSearch)
   window.addEventListener('hashchange', route)
   window.addEventListener('pagehide', saveTyped)
@@ -268,6 +303,7 @@ function start() {
   if (!location.hash && last && last.length > 1) history.replaceState(null, '', last)
   route()
   initReview()
+  watchPresses()
 }
 
 if (R) start()

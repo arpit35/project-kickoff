@@ -2,15 +2,16 @@
 name: project-kickoff
 license: MIT
 metadata:
-  version: "1.3.0"
-description: Finds out whether an idea is worth building, then sets up the project before the first line of product code. Several spawned agents do market research, a critic attacks the gaps and recommendations, and the answer may be a ready tool instead. If the owner goes on, it writes the plan (features, decisions, slices, milestones) and leaves a repository ready to be built by agents - CLAUDE.md files, .claude agents, a research folder with ledger, briefs and test tools, GitHub CI, Docker, observability, a review page, and an optional separate landing-page project. Use it whenever someone starts a new product, app, SaaS, tool or library, asks "is this idea worth building?" or "does this exist already?", says "set up my project", "plan this idea", "do market research and make a roadmap", "divide this into slices and milestones", "scaffold the repo with agents", or wants an existing repository to work this way, even if they do not name the skill. Not for a single feature, one page, or a quick question about a market.
+  version: "1.4.0"
+description: Finds out whether an idea is worth building, then sets up the project before the first line of product code. Several spawned agents do market research, a critic attacks the gaps and recommendations, and the answer may be a ready tool instead. If the owner goes on, it writes the plan (features, decisions, slices, milestones) and leaves a repository ready to be built by agents - CLAUDE.md files, .claude agents, a research folder with ledger, briefs and test tools, GitHub CI, Docker, observability, a review page, and an optional landing page. Use it whenever someone starts a new product, app, SaaS, tool or library, asks "is this idea worth building?" or "does this exist already?", says "set up my project", "plan this idea", "do market research and make a roadmap", "divide this into slices and milestones", "scaffold the repo with agents", wants an existing repository to work this way, or wants a project of this skill on its newer version. Not for a single feature, one page, or a quick question about a market.
 ---
 
 # Project kickoff
 
 Takes an idea and leaves a repository in which agents can build the product slice by slice, with the research, the plan,
 the rules, the records and the tools in place. It is used once, at the start. After the hand-over the project stands on
-its own and does not need this skill again.
+its own and does not need this skill again, except when it takes over a newer version of it: then
+[references/upgrading.md](references/upgrading.md) is all you read.
 
 `<skill>` below is the folder this file is in.
 
@@ -154,6 +155,7 @@ closes every row still open and sets the next step. Nothing has to be removed, b
      "parts": ["screens", "server"],
      "form": "whole",
      "modules": ["docker", "github"],
+     "pieces": ["database", "api-image", "releases"],
      "nodeVersion": "<current LTS>",
      "pythonVersion": "<current>",
      "githubOwner": "<account>"
@@ -163,13 +165,15 @@ closes every row still open and sets the next step. Nothing has to be removed, b
    `parts` says what the product consists of: `screens`, which people look at in a browser or an app, and `server`, which runs and answers others, and `remote`, a repository online with checks there (the module `github` brings it; with another host, name it). A command line tool or a library that is only here has none: `[]`. The process texts
    leave out what a missing part would need. `form` is what the owner picked at the gate: `whole` or `lean`; lean can become whole later, never the other way round. `nodeVersion` is always needed: it is the Node of the project's own scripts and CI, not of the product. `pythonVersion` only with `backend-python`, `githubOwner` only with `github`; is the account not known yet,
    leave `github` out and add it later. Modules: `frontend-react`, `backend-python`, `docker`, `observability`, `github`, `site`. They hold the default stack; for another stack take none of the first
-   two, and K6 writes its rules instead. `observability` needs `docker`. Take only those that are already sure.
-3. `node <skill>/scripts/scaffold.mjs --target <project> --dry-run`. Its notes name files this product may not need; put those into `leftOut`. Then run it without `--dry-run`. A file that exists gets a `.kickoff-new`
+   two, and K6 writes its rules instead. `observability` needs `docker`. Take only those that are already sure. `pieces` are the parts of Docker and CI: name what the first release needs, not what could be useful once, because each one is a service to run,
+   to update and to merge; left out, all of them come. [docker.md](references/docker.md) has the table under "Fitting it to this project".
+3. `node <skill>/scripts/scaffold.mjs --target <project> --dry-run`. It says what each piece would bring, and its notes name files this product may not need; put those into `leftOut`, each with its reason
+   (`--leave-out <path> --why "…"`), and one that waits for its slice into `later` (`--until S-004`). Then run it without `--dry-run`. A file that exists gets a `.kickoff-new`
    neighbour, which an agent merges in K6. From here on `node research/delivery/tools/record.mjs` keeps the ledger, with the same commands.
 4. Every choice becomes an entry in `decisions.json` with options and a recommendation. Ask the owner the ones marked `needsOwner`, recommendation first. Take the recommendation on the others and log it.
 5. With a public page, ask whether its domain stays with today's provider, moves, or does not exist yet: the host and the framework follow from it ([hosting.md](landing-page/hosting.md)).
 6. Then settle the modules and run the scaffold again for any that were added: `--modules <a,b>`. It can be run at any time. A part that comes later, such as a landing page, is added to `parts` the same way:
-   untouched files are replaced, changed ones get a `.kickoff-new`. The same run takes over a newer version of this skill; the tools' README has the steps.
+   untouched files are replaced, changed ones get a `.kickoff-new`.
 
 ### K5 Plan
 
@@ -216,8 +220,9 @@ No agent sees what another one replied, so between them you carry it on:
 1. After the stack agent: put the decisions it proposes into `decisions.json`, and ask the owner once for the list of dependencies, the set-up's own programs included. For an owner who does not
    program that is one sentence, not a list of names: what these parts do for them, that they cost nothing, and what happens with a new one later.
 2. Two agents stop for the owner's answer, and you continue the same agent with it: the one for the design, when the directions can be looked at, and the one for the landing page, for the yes to its design skill.
-3. Put what it says the first slice has to provide into that slice's `scope.in` and `tests` in `slices.json`; `acceptance` is for what a user would notice, and each entry there counts against the slice's size. Where the layout it wrote down (ADR 0001) names other folders than the plan did, correct each `writeSet`,
-   and add the folder of the design record to the slices that build what people see. Does the first slice still fit (`node research/plan/context-budget.mjs --write`)? If not, move a part into a new one right after it:
+3. Put what it says the first slice has to provide into that slice's `scope.in` and `tests` in `slices.json`; `acceptance` is for what a user would notice, and each entry there counts against the slice's size. Where the layout it wrote down (ADR 0001) names other folders than the plan did, correct each `writeSet`.
+   Put the parts it says are started or paid for by themselves, and what each one calls, into `system` in `areas.json`: the review page draws them. After the design agent `node research/plan/build-roadmap.mjs --strict` names every screen that nobody draws and every slice whose `writeSet`
+   lacks the design's folder. Does the first slice still fit (`node research/plan/context-budget.mjs --write`)? If not, move a part into a new one right after it:
    `node research/delivery/tools/record.mjs slice <file> --after S-001`. Then `node research/plan/build-roadmap.mjs --strict`.
 4. Fit the process, the standing rules and the templates to this project, as "K6" in `delivery.md` says.
 5. Ask the owner once about all programs the tools agent found missing: install it, run a scanner from its image when Docker is there, or take its step out with a decision (`"off": "D04"`).
@@ -236,7 +241,7 @@ The lean form has no page: give the owner the outline that `node research/plan/b
 1. `node <skill>/scripts/doctor.mjs --target <project>` until it is green. It finds left-over placeholders, dead links, a plan that does not build, records that disagree, and programs
    that a check calls and this machine does not have.
 2. Offer the memory seeds in `<skill>/assets/memory/`: show the few that its README names for this owner, in plain words, and take only those they confirm. Memory belongs to the folder a session
-   was started in. If that is not the project, write the confirmed texts to `research/delivery/memory-to-save.md` and make "save these as memory, then delete the file" the first step of the next session.
+   was started in. If that is not the project, write the confirmed texts to `research/delivery/memory-to-save.md` and make "save these as memory, then delete the file" the first step of the next session. Say in K8's `--output` what came of it ("memory: 2 saved", "memory: none wanted"); until then the doctor asks.
 3. Render the first slice's brief with `node research/plan/make-brief.mjs S-001`. Agree with the owner how many slices may run at once: one at a time, a pair, or several in git
    worktrees; [parallel-slices.md](references/parallel-slices.md) says what each costs. It is the `lanes` setting in `delivery.config.json`.
    When a gate stands before the first slice, such as a trial of a finished service, the script refuses: read the brief with `--stdout` and leave its writing to the session that passes the gate.
@@ -249,8 +254,9 @@ From here the project's own `CLAUDE.md`, `research/plan/delivery-process.md` and
 
 ## What always needs the owner's yes
 
-Spending money, creating accounts or repositories, publishing, pushing for the first time, choosing a domain, sending anything to other people, installing a third-party skill or MCP server, changing permission
-settings, deleting anything the agents did not make themselves, and passing a gate. Ask for exactly one thing, name it plainly, and wait.
+Spending money, creating accounts or repositories, publishing or sharing anything, pushing for the first time, sending anything to other people, the product's name and its domain, whatever touches law or tax, a dependency outside the approved list,
+installing a third-party skill or MCP server, changing permission settings, an exception in a security scanner, deleting anything the agents did not make themselves (with the exact list and the reasons first), and passing a gate. "You decide" does not cover these.
+Ask for exactly one thing, name it plainly, and wait. The project's own `CLAUDE.md` carries the list on, under "Ask first, then build".
 
 ## When something goes wrong
 

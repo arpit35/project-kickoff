@@ -6,16 +6,20 @@ import type { Locator, Page } from '@playwright/test'
 //
 // [[FILL: one entry in SCREENS for each screen of the app, in the state in which it opens; then delete this marker]]
 //
-// Until then the three specs fail and say so. The first entry has to show the app's frame, its header and its menu, because
-// a11y.spec.ts walks through that one with the keyboard. What a screen opens later, a dialog or a full list, is checked in
-// the spec of its area with the same helpers: `expectGoodLayout(page, { within: '[role="dialog"]' })` and
-// `expectAccessible(page)`.
+// Until then the three specs fail and say so. What a screen opens later, a dialog or a full list, is checked in the spec
+// of its area with the same helpers: `expectGoodLayout(page, { within: '[role="dialog"]' })` and `expectAccessible(page)`.
 
 export type Screen = {
   /** What a person calls it. */
   name: string
   /** Its address, with real values where the route has parameters. */
   path: string
+  /**
+   * On one screen for each frame of the app, what the frame is: the header, the menu and the skip link that its screens
+   * share. a11y.spec.ts walks through these screens with the keyboard. An app with a sign-in has at least two frames, and
+   * the one that a stranger sees says nothing about the one behind it.
+   */
+  frame?: string
   /** What has to be there before it opens: a person who is signed in, answers of the API, saved data. */
   arrange?: (page: Page) => Promise<void>
   /** What shows once it is there. Not its frame alone: a skeleton passes every check. */
@@ -28,6 +32,7 @@ export const SCREENS: readonly Screen[] = [
   // {
   //   name: 'Sign in',
   //   path: '/sign-in',
+  //   frame: 'before the sign-in',
   //   ready: (page) => page.getByRole('heading', { name: 'Sign in' }),
   // },
 ]

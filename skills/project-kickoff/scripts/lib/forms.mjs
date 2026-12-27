@@ -2,6 +2,7 @@
 // what a small project never opens. This list is the only place that says what that is: the scaffold, the doctor,
 // check-skill and the tests all read it. A text that speaks of such a file stands in a mark (parts.mjs).
 import { partsOfModules } from './parts.mjs';
+import { isWithoutPiece } from './pieces.mjs';
 import { isListed } from './templates.mjs';
 
 /**
@@ -26,15 +27,18 @@ const holds = ({ files }, file) => (typeof files === 'string' ? isListed(file, [
 const isNeeded = ({ neededBy = [] }, { parts = [], modules = [] }) =>
   [...parts, ...partsOfModules(modules), ...modules].some((name) => neededBy.includes(name));
 
-/** Whether a project of this form does without a file. `project` is `{ form, parts, modules }`. */
-export const isLeftOut = (file, project, list = LEAN_WITHOUT) =>
+const isOutOfTheForm = (file, project, list) =>
   project.form === 'lean' && list.some((entry) => holds(entry, file) && !isNeeded(entry, project));
+
+/** Whether a project does without a file, by its form or by its pieces. `project` is `{ form, parts, modules, pieces }`. */
+export const isLeftOut = (file, project, list = LEAN_WITHOUT) =>
+  isOutOfTheForm(file, project, list) || isWithoutPiece(file, project);
 
 /** What the form left out of these paths, for the report: `[{ what, files }]`, with the number of files. */
 export const leftOutOf = (paths, project) =>
   LEAN_WITHOUT.map((entry) => ({
     what: entry.what,
-    files: paths.filter((file) => isLeftOut(file, project, [entry])).length,
+    files: paths.filter((file) => isOutOfTheForm(file, project, [entry])).length,
   })).filter(({ files }) => files > 0);
 
 /** The entries of these paths that a product with these parts and modules hardly needs, in any form. */

@@ -1,7 +1,8 @@
 // The one check that branch protection requires. `ci-gate` needs every other job of ci.yml and is green only when each
 // of them did what it had to: a job may be skipped only when ci-changes.mjs said that it has nothing to do, so a wrong
 // `if:` can never hide a check. It is red as well when a changed file is read by no check at all (`unread`, a sentence from
-// ci-changes.mjs). JOBS is the whole policy for jobs, and the test beside this file fails when it and ci.yml differ.
+// ci-changes.mjs). JOBS is the whole policy for jobs, and the test beside this file fails when it and ci.yml differ. A
+// project without images or a local stack has no job for them; the gate is red as soon as one that is not there had to run.
 import { run, UsageError, writeSummary } from './shared.mjs'
 
 const HELP = `
@@ -11,7 +12,7 @@ Reads NEEDS (the workflow's 'toJSON(needs)') from the environment, writes the de
 0 when it is green, 1 when it is red, 2 for wrong use.
 `
 
-/** Every job ci-gate needs: `always`, or the output of `changes` that turns it on (`on`), and the one that must be off. */
+/** Every job that ci.yml can have: `always`, or the output of `changes` that turns it on (`on`), and the one that must be off. */
 export const JOBS = {
   changes: { always: true },
   security: { always: true },
@@ -38,18 +39,22 @@ export function decide(needs, jobs = JOBS) {
   // GitHub leaves out an output in which it sees a secret. An empty one would read as "nothing to do".
   const outputs = needs.changes?.outputs ?? {}
   const asked = [...new Set(Object.values(jobs).flatMap(({ on = [], off = [] }) => [...on, ...off]))]
-  const unsaid = [...asked.filter((name) => !['true', 'false'].includes(outputs[name])), ...(outputs.unread ? [] : ['unread'])]
-  if (known && unsaid.length) problems.push(`changes: did not say ${unsaid.join(', ')}, so nobody knows whether something was left out`)
+  const unsaid = [
+    ...asked.filter((name) => !['true', 'false'].includes(outputs[name])),
+    ...(outputs.unread ? [] : ['unread']),
+  ]
+  if (known && unsaid.length)
+    problems.push(`changes: did not say ${unsaid.join(', ')}, so nobody knows whether something was left out`)
   const rows = []
   for (const [name, job] of Object.entries(jobs)) {
     const result = needs[name]?.result
     const runs = known ? expected(job, outputs) : true
     let verdict = 'ok'
-    if (result === undefined) verdict = 'ci-gate does not need it in ci.yml'
+    if (result === undefined) verdict = runs ? 'had to run, but ci-gate does not need it in ci.yml' : 'ok'
     else if (result === 'skipped' && runs) verdict = 'was skipped, but it had to run'
     else if (result !== 'success' && result !== 'skipped') verdict = result
     if (verdict !== 'ok') problems.push(`${name}: ${verdict}`)
-    rows.push({ name, result: result ?? 'missing', runs, verdict })
+    rows.push({ name, result: result ?? 'not in ci.yml', runs, verdict })
   }
   return { rows, problems }
 }

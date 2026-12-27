@@ -18,13 +18,19 @@ import { endRunning, failingLines, runLogged } from './lib/runner.mjs'
 import { namedFiles } from './lib/select.mjs'
 import { logsOf, openLogs } from './lib/state.mjs'
 
-export const HELP = `usage: node research/delivery/tools/prove.mjs --slice S-001 "<test file>::<title>" [--times 20] [--load <cores>]
+export const HELP = `usage: node research/delivery/tools/prove.mjs --slice <S-001 | M1> "<test file>::<title>" [more tests] [options]
 
-Runs one test many times under the machine lock and names every failure. --load keeps that many processor cores busy
-beside it, for a test that fails only on a busy computer. Leaves proof.json and the logs in
+Runs tests many times under the machine lock: each round once alone first, then the rest. It stops at the first failure,
+because one is enough to know that a test is not sound. How often, verify.proofRuns says: "slice" for a slice, "milestone"
+for a milestone, which proves all the tests its pass has repaired in one call. Leaves proof.json and the logs in
 research/delivery/logs/<slice>/proof-<n>/. The runner has to write a JUnit report ({report} in its command under
 "prove"), because an exit code of 0 does not say that the test ran.
-Exit: 0 it ran each time and passed, 1 a run failed, 2 wrong use or no such test.`
+
+  --times <n>            other than the settings say; a proof with fewer runs says that it is not enough
+  --load <cores>         keeps that many processor cores busy beside it, for a test that fails only on a busy computer
+  --beside <step>        runs this step of verify.mjs beside it again and again: a real load, with its disk and memory
+  --browsers <a,b>       for a runner with {browser}: the browsers in which the tests failed
+Exit: 0 each test ran each time and passed, 1 a run failed, 2 wrong use or no such test.`
 
 /** A title however a runner joins it: "the day > counts" and "the day › counts" are the same. */
 const plain = (text) => text.replace(/\s*[>›]\s*|\s+/g, ' ').trim()
@@ -32,7 +38,7 @@ const plain = (text) => text.replace(/\s*[>›]\s*|\s+/g, ' ').trim()
 const fullName = (test) => plain([test.suite, test.classname, test.name].filter((n) => n === test.name || !/[\\/]/.test(n)).join(' '))
 
 export function parseArgs(argv) {
-  const args = { load: 0 }
+  const args = { load: 0, tests: [] }
   for (let i = 0; i < argv.length; i++) {
     const word = argv[i]
     const number = () => {
@@ -40,22 +46,27 @@ export function parseArgs(argv) {
       if (!Number.isInteger(n) || n < 1) throw new UsageError(`${word} needs a whole number from 1`)
       return n
     }
+    const text = () => {
+      const value = argv[++i]
+      if (!value || value.startsWith('--')) throw new UsageError(`${word} needs a value`)
+      return value
+    }
     if (word === '--help' || word === '-h') args.help = true
-    else if (word === '--slice') args.slice = argv[++i]
+    else if (word === '--slice') args.slice = text()
     else if (word === '--times') args.times = number()
     else if (word === '--load') args.load = number()
+    else if (word === '--beside') args.beside = text()
+    else if (word === '--browsers') args.browsers = text().split(',').filter(Boolean)
     else if (word.startsWith('--')) throw new UsageError(`unknown argument ${word}`)
-    else if (args.file) throw new UsageError('prove one test at a time')
     else {
       const cut = word.indexOf('::')
-      if (cut < 1 || !word.slice(cut + 2).trim()) throw new UsageError('name the test as "<test file>::<title>"')
-      args.file = word.slice(0, cut)
-      args.title = word.slice(cut + 2)
+      if (cut < 1 || !word.slice(cut + 2).trim()) throw new UsageError('name each test as "<test file>::<title>"')
+      args.tests.push({ file: word.slice(0, cut), title: word.slice(cut + 2) })
     }
   }
   if (args.help) return args
   if (!/^[A-Z][A-Za-z0-9]*(?:-[A-Za-z0-9]+)*$/.test(args.slice ?? '')) throw new UsageError('--slice needs an id such as S-001')
-  if (!args.file) throw new UsageError('name the test as "<test file>::<title>"')
+  if (!args.tests.length) throw new UsageError('name each test as "<test file>::<title>"')
   return args
 }
 
@@ -75,77 +86,163 @@ function newFolder(slice) {
   }
 }
 
+/**
+ * The tests that one command can run together, each group with its runner. A pattern of titles takes several tests; the
+ * plain words of a title are for one.
+ */
+function groupsOf(tests, runners, paths) {
+  const groups = []
+  for (const { file: named, title } of tests) {
+    const [file] = namedFiles([named], { paths, steps: runners })
+    const runner = runners.find((p) => matcher(p.tests)(file))
+    if (![runner.command, Object.values(runner.env ?? {})].some((words) => usesPlaceholder(words, 'report')))
+      throw new UsageError(`the runner for ${file} writes no report, so nobody sees whether the test ran: put {report} into its command or env under "prove"`)
+    const test = { id: `${file}::${title}`, file, title }
+    const same = usesPlaceholder(runner.command, 'titlePattern') && groups.find((g) => g.runner === runner)
+    if (same) same.tests.push(test)
+    else groups.push({ runner, tests: [test] })
+  }
+  return groups
+}
+
+/** The words of a group's command. A runner with {times} in them repeats the tests by itself, so often. */
+function commandOf({ runner, tests }, times, { folder, report, browsers }) {
+  const pattern = tests.map((t) => escapeRegExp(t.title)).join('|')
+  const words = runner.command.map((a) =>
+    a.replaceAll('{times}', () => String(times)).replaceAll('{titlePattern}', () => (tests.length > 1 ? `(?:${pattern})` : pattern)).replaceAll('{title}', () => tests[0].title),
+  )
+  const files = [...new Set(tests.map((t) => t.file))]
+  return expand(words, {
+    cwd: runner.cwd, lists: { files, tests: files, browsers: browsers ?? runner.browsers ?? [] },
+    values: { report: slashes(report), logs: slashes(folder), root: slashes(ROOT) },
+  })
+}
+
+/** Runs a step of the project beside the proof, over and over, until the function returned is called. */
+function runBeside(step, { config, folder, env, slice }) {
+  let isOver = false
+  const command = expand(step.command, {
+    cwd: step.cwd, lists: { browsers: step.browsers?.slice, rules: config.scan.semgrepRules },
+    values: {
+      base: 'HEAD', slice, logs: slashes(folder), root: slashes(ROOT), step: 'beside', report: slashes(join(folder, 'beside.xml')),
+      coverage: 0, repeats: 1, stopAfter: 0, changedDir: slashes(folder),
+    },
+  })
+  const going = (async () => {
+    for (let n = 1; !isOver; n++) {
+      const log = createWriteStream(join(folder, `beside-${n}.log`))
+      const { code } = await runLogged(command, { cwd: join(ROOT, step.cwd), env: { ...env, ...step.env }, log, slice, step: 'beside' })
+      await new Promise((done) => log.end(done))
+      if (code === 127) return
+    }
+  })()
+  return () => {
+    isOver = true
+    endRunning() // the proof's own command has ended, so this one alone is left
+    return going
+  }
+}
+
+/** Runs one group so often and gives what it has seen of each test: `{ ran, failures, wrongUse }`. Ends at a failure. */
+async function proveGroup(group, times, { folder, name, env, slice, paths, browsers, startLoad }) {
+  const { runner, tests } = group
+  const report = join(folder, 'report.xml')
+  const atOnce = usesPlaceholder(runner.command, 'times')
+  // A browser more is a run more, and must not hide another in which the test ran less often.
+  const perRun = (browsers ?? runner.browsers)?.length || 1
+  const ran = new Map(tests.map((t) => [t.id, 0]))
+  const own = Object.fromEntries(Object.entries(runner.env ?? {}).map(([k, v]) => [k, String(v).replaceAll('{report}', () => report)]))
+  let done = 0
+  for (let round = 1; done < times; round++) {
+    const share = atOnce && round > 1 ? times - done : 1
+    rmSync(report, { force: true })
+    const log = createWriteStream(join(folder, `${name}-${round}.log`))
+    const command = commandOf(group, share, { folder, report, browsers })
+    const { code, tail } = await runLogged(command, { cwd: join(ROOT, runner.cwd), env: { ...env, ...own }, log, slice, step: 'prove' })
+    await new Promise((end) => log.end(end))
+    const cases = existsSync(report) ? readJunit(readFileSync(report, 'utf8')) : []
+    const where = { paths, cwd: runner.cwd, isTest: matcher(runner.tests) }
+    const { failed } = summarise(cases, where)
+    for (const test of tests) {
+      const mine = summarise(cases.filter((c) => fullName(c).includes(plain(test.title))), where)
+      // Nothing ran and nothing failed: a typing mistake in the title, or a test that skips itself.
+      if (!mine.ran && !failed.length && (code === 0 || round === 1))
+        return { ran, failures: [], wrongUse: `no test of ${test.file} with "${test.title}" in its title ran${mine.skipped ? ': it was skipped' : `; see ${slashes(log.path)}`}` }
+      ran.set(test.id, ran.get(test.id) + (atOnce ? Math.floor(mine.ran / perRun) : 1))
+    }
+    if (code !== 0 || failed.length) {
+      const messages = failed.length ? failed.map((f) => `${f.title}: ${f.message}`) : [failingLines(tail, 5).join(' | ')]
+      return { ran, failures: messages.map((message) => ({ run: share > 1 ? null : done + 1, message, log: slashes(log.path) })) }
+    }
+    done += share
+    if (round === 1) startLoad()
+  }
+  return { ran, failures: [] }
+}
+
 export async function main(argv) {
   const args = parseArgs(argv)
   if (args.help) {
     console.log(HELP)
     return 0
   }
-  const { verify } = loadConfig()
+  const config = loadConfig()
+  const { verify } = config
   const paths = new Set(Object.keys(treeMap({ records: verify.records })))
-  const how = verify.prove.map((p) => ({ cwd: '.', ...p }))
-  const [file] = namedFiles([args.file], { paths, steps: how })
-  const runner = how.find((p) => matcher(p.tests)(file))
-  if (![runner.command, Object.values(runner.env ?? {})].some((words) => usesPlaceholder(words, 'report')))
-    throw new UsageError(`the runner for ${file} writes no report, so nobody sees whether the test ran: put {report} into its command or env under "prove"`)
-  const times = args.times ?? verify.proofRuns
+  const groups = groupsOf(args.tests, verify.prove.map((p) => ({ cwd: '.', ...p })), paths)
+  const beside = args.beside && verify.steps.find((s) => s.id === args.beside && s.command)
+  if (args.beside && !beside) throw new UsageError(`there is no step ${args.beside} with a command for all of it; the steps are ${verify.steps.map((s) => s.id).join(', ')}`)
+  const asked = verify.proofRuns[/^M\d/.test(args.slice) ? 'milestone' : 'slice']
+  const times = args.times ?? asked
   const folder = newFolder(args.slice)
-  const report = join(folder, 'report.xml')
-  const atOnce = usesPlaceholder(runner.command, 'times') // the runner repeats the test by itself
-  const words = runner.command.map((a) =>
-    a.replaceAll('{times}', () => String(times)).replaceAll('{titlePattern}', () => escapeRegExp(args.title)).replaceAll('{title}', () => args.title),
-  )
-  const command = expand(words, { cwd: runner.cwd, lists: { files: [file], tests: [file] }, values: { report: slashes(report), logs: slashes(folder), root: slashes(ROOT) } })
   const say = (value) => console.log(JSON.stringify(value))
   onSignal(() => {
     endRunning()
     process.exit(4)
   })
   const lock = await takeLock({
-    label: `prove ${args.slice} ${file}`, slice: args.slice, timing: verify.lock,
+    label: `prove ${args.slice} ${args.tests.map((t) => t.file).join(' ')}`, slice: args.slice, timing: verify.lock,
     onWait: (o) => say({ waiting: 'the machine lock', heldBy: describeOwner(o) }),
   })
-  const env = {
-    ...lockEnv(lock.token), ...verify.env, ...laneEnv(laneOf(ROOT)),
-    ...Object.fromEntries(Object.entries(runner.env ?? {}).map(([k, v]) => [k, String(v).replaceAll('{report}', () => report)])),
-  }
-  const endLoad = args.load ? makeLoad(args.load) : null
-  const failures = []
-  let ran = 0
+  const env = { ...lockEnv(lock.token), ...verify.env, ...laneEnv(laneOf(ROOT)) }
+  const ran = new Map()
+  let failures = []
   let wrongUse = null
   try {
-    for (let i = 1; i <= (atOnce ? 1 : times); i++) {
-      rmSync(report, { force: true })
-      const log = createWriteStream(join(folder, `run-${i}.log`))
-      const { code, tail } = await runLogged(command, { cwd: join(ROOT, runner.cwd), env, log, slice: args.slice, step: 'prove' })
-      await new Promise((done) => log.end(done))
-      const cases = existsSync(report) ? readJunit(readFileSync(report, 'utf8')) : []
-      const where = { paths, cwd: runner.cwd, isTest: matcher(runner.tests) }
-      const { failed } = summarise(cases, where)
-      const mine = summarise(cases.filter((c) => fullName(c).includes(plain(args.title))), where)
-      // Nothing ran and nothing failed: a typing mistake in the title, or a test that skips itself.
-      if (!mine.ran && !failed.length && (code === 0 || i === 1)) {
-        wrongUse = `no test of ${file} with "${args.title}" in its title ran${mine.skipped ? ': it was skipped' : `; see ${slashes(log.path)}`}`
-        break
+    for (const [i, group] of groups.entries()) {
+      // Alone first: a test that is broken says so in one run, and not after minutes beside a load.
+      const ends = []
+      const startLoad = () => {
+        if (args.load) ends.push(makeLoad(args.load))
+        if (beside) ends.push(runBeside(beside, { config, folder, env, slice: args.slice }))
       }
-      ran += atOnce ? mine.ran : 1
-      if (code !== 0 || failed.length) {
-        const messages = failed.length ? failed.map((f) => `${f.title}: ${f.message}`) : [failingLines(tail, 5).join(' | ')]
-        failures.push(...messages.map((message) => ({ run: atOnce ? null : i, message, log: slashes(join(folder, `run-${i}.log`)) })))
-      }
+      const name = groups.length > 1 ? `run-${i + 1}` : 'run'
+      const seen = await proveGroup(group, times, { folder, name, env, slice: args.slice, paths, browsers: args.browsers, startLoad })
+      for (const end of ends) await end()
+      for (const [id, n] of seen.ran) ran.set(id, n)
+      failures = seen.failures
+      wrongUse = seen.wrongUse ?? null
+      if (failures.length || wrongUse) break
     }
   } finally {
-    await endLoad?.()
     lock.release()
   }
   if (wrongUse) throw new UsageError(wrongUse)
-  const proof = { test: `${file}::${args.title}`, times: ran, load: args.load, failed: failures.length, failures }
-  writeJson(join(folder, 'proof.json'), { ...proof, at: new Date().toISOString(), command })
+  const names = groups.flatMap((g) => g.tests.map((t) => t.id))
+  const least = Math.min(...names.map((id) => ran.get(id) ?? 0)) // the one that ran least often counts for all
+  const isShort = !failures.length && least < asked
+  const proof = {
+    tests: names, times: least, load: args.load, ...(beside ? { beside: beside.id } : {}),
+    ...(args.browsers ? { browsers: args.browsers } : {}), failed: failures.length, enough: !failures.length && !isShort, failures,
+  }
+  writeJson(join(folder, 'proof.json'), { ...proof, asked, at: new Date().toISOString() })
   const { failures: _all, ...short } = proof
-  const ok = !failures.length && ran >= times
-  const line = failures.length ? `${failures.length} of ${ran} runs failed`
-    : ok ? `${ran} runs passed, none failed${args.load ? `, beside ${args.load} busy cores` : ''}`
-      : `the report shows only ${ran} of the ${times} runs`
+  const ok = !failures.length && least >= times
+  const what = names.length > 1 ? `each of ${names.length} tests` : names[0]
+  const under = [args.load && `${args.load} busy cores`, beside?.id].filter(Boolean).join(' and ')
+  const line = failures.length ? `${failures[0].run ? `run ${failures[0].run}` : `one of the repeats after the first run`} failed: ${what}`
+    : !ok ? `the report shows only ${least} of the ${times} runs`
+      : `${least} runs passed, none failed${under ? `, beside ${under}` : ''}${isShort ? `; not enough, verify.proofRuns asks for ${asked}` : ''}`
   say({
     done: true, ok, ...short,
     ...(failures.length ? { first: failures.slice(0, 5) } : {}),

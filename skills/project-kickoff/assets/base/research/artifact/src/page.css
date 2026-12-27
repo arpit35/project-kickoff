@@ -131,6 +131,8 @@ textarea { width: 100%; min-height: 64px; resize: vertical; padding: 8px 10px; l
 .chip { display: inline-flex; align-items: center; gap: 6px; min-height: 26px; padding: 1px 8px; border: 1px solid var(--rule); border-radius: 3px; background: var(--sheet); color: var(--ink-2); font-size: 12.5px; line-height: 1.3; text-decoration: none; max-width: 100%; box-sizing: border-box; }
 .chip > .mono { font-size: 11.5px; font-weight: 600; color: var(--ink); flex: none; }
 .chip > .ct { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 28ch; }
+/* Where the names matter more than a tidy row. */
+.whole .chip > .ct { max-width: none; white-space: normal; }
 a.chip:hover { border-color: var(--accent); color: var(--accent); }
 /* A round chip that switches something on and off. */
 .fopts { display: flex; flex-wrap: wrap; gap: 5px; }
@@ -174,6 +176,9 @@ a.chip:hover { border-color: var(--accent); color: var(--accent); }
 .tbl th button { all: unset; cursor: pointer; }
 .tbl th button:focus-visible, .rowbtn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .rowbtn { all: unset; cursor: pointer; color: var(--accent); font: 600 12.5px var(--f-mono); white-space: nowrap; }
+/* A row that names the group below it. */
+.tbl .tr-g th { padding: 18px 10px 7px; background: var(--sheet-2); font: 600 13.5px/1.3 var(--f-body); letter-spacing: 0; text-transform: none; color: var(--ink); white-space: normal; }
+.tbl .tr-g span { position: sticky; left: 10px; }
 .tbl tr.is-click { cursor: pointer; }
 .tbl tr.is-click:hover > td { background: var(--sheet-2); }
 .tbl tr.is-open > td { background: var(--accent-soft); }

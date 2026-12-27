@@ -28,6 +28,11 @@ export function renderMilestoneBrief(milestone, plan, { notes } = {}) {
   const verify = `${VERIFY} --slice ${milestone.id}`
   const shared = mine.filter((s) => s.sharedCode).map((s) => s.id)
   const browsers = milestone.matrix?.browsers ?? []
+  const { sliceTests, checkpointEvery, proofRuns } = plan.config.verify
+  const seen =
+    sliceTests === 'reached'
+      ? 'No slice ran the whole suite'
+      : `The slices ran their own tests only${checkpointEvery ? ', and since the last checkpoint nobody ran the others' : ''}`
 
   return page(
     `# Milestone brief: ${milestone.id} ${milestone.title}`,
@@ -49,12 +54,12 @@ export function renderMilestoneBrief(milestone, plan, { notes } = {}) {
       '## The order of your runs',
       numbered([
         `**Known problems first**: open follow-ups and advisories for this milestone${shared.length ? `, those in shared code before all others (${shared.join(', ')} changed it)` : ''}.`,
-        `**Everything, once**: \`${verify} --full\`. No slice ran the whole suite, so this is the first time it runs together. Read every failure before the first fix.`,
+        `**Everything, once**: \`${verify} --full\`. ${seen}, so expect red tests, and read every failure before the first fix: one cause often breaks several.`,
         `**The scenarios** above, as automated tests in the folder the "Testing" table of \`CLAUDE.md\` gives, with real clicks, keys or commands.`,
         browsers.length > 1 && '**The wide run**: every browser test in the browsers of the matrix that the full run left out.',
-        `**Proofs**: \`node research/delivery/tools/prove.mjs --slice ${milestone.id} "<test file>::<title>"\` for new and repaired tests.`,
         `**The matrix**: the scenarios in every cell, each system with its JUnit report in \`research/delivery/logs/${milestone.id}/matrix/\`. Then \`node research/delivery/tools/matrix-report.mjs --milestone ${milestone.id}\` says which cells are still open.`,
-        `**After a fix**: \`${verify} --after-fix\`; after a cut: \`${verify} --resume\`; one step alone: \`${verify} --steps <a,b>\`.`,
+        `**After a fix**: \`${verify} --after-fix\`; after a cut: \`${verify} --resume\`; one step alone: \`${verify} --steps <a,b>\`. What failed runs again where it failed, with the tests of the code the fix changed; for code most of the product uses also the main flows, in every environment. Never a second whole run, wide run or matrix.`,
+        `**Proofs, once, when the last repair is in**: every test you repaired because it failed only sometimes, all in one command, ${proofRuns.milestone} runs each: \`node research/delivery/tools/prove.mjs --slice ${milestone.id} "<test file>::<title>" …\`.`,
         plan.parts.includes('server') && '**Last**: tests against a running local stack, where the project has them, because they delete its data.',
       ].filter(Boolean)),
       `\`${verify} --full --list-steps\` prints the steps. The reasons and the rules for late fixes: ${PROCESS}, sections 8 and 15.`,

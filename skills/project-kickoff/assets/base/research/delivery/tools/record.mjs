@@ -16,7 +16,7 @@ import { ChangeSet } from './lib/records/change-set.mjs'
 import { decision, followup, next, ownerAction, row, slice } from './lib/records/lists.mjs'
 import { addEvents, readEvents } from './lib/records/runs.mjs'
 import { asOwnError, mustBeWhole, readSettings } from './lib/records/settings.mjs'
-import { done, milestone, pause, resume, start } from './lib/records/steps.mjs'
+import { adoptEarlier, done, milestone, pause, resume, start } from './lib/records/steps.mjs'
 import { ROOT, UsageError, isWorktree, trueCase } from './lib/repo.mjs'
 import { alive } from './lib/spawn.mjs'
 
@@ -30,6 +30,9 @@ Steps (S-001 with --role implement or validate; M0; T1; R1 …)
                                                 what is incomplete is refused, except with --incomplete "<reason>"
         [--tokens N --tools N --compactions N]  otherwise read from the agent's session on this machine
         [--started <time>] [--finished <time>] [--minus <minutes>] [--output "<words>"]
+        --again: the line in actuals.csv is wrong; measures that run once more and changes nothing else
+        Refused too while its report asks the owner for something that stands in no list, or a follow-up that lands in
+        the step is still open; the command that puts it right is shown with it
         a step (T1, P2 …) that nobody will do:  --output "not needed: <why>"
   done  GATE --output "<date, the owner's words>"      after their yes in the conversation: the first gate that is shut
         [--ended: they end the project there, before anything is built; closes the rest too]
@@ -73,6 +76,7 @@ const COMMANDS = {
         ['role', 'agent', 'tokens', 'tools', 'compactions', 'started', 'finished', 'minus', 'output', 'incomplete'].map((name) => [name, TEXT]),
       ),
       ended: FLAG,
+      again: FLAG,
     },
     takes: 1,
   },
@@ -164,6 +168,7 @@ function execute(argv, { root, now, claudeDir, say, warn }) {
     tell()
     return code
   }
+  adoptEarlier(ctx)
   command.run(ctx, positionals, values)
   if (ctx.refused) {
     const { what, lines } = ctx.refused

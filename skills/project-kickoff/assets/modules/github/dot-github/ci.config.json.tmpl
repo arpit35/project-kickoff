@@ -13,7 +13,24 @@
     "timeoutMinutes": 15,
     "skip": ["research", "docs", ".claude"],
     "blocks": ["ERROR", "HIGH", "CRITICAL"],
-    "exceptionDays": 90
+    "exceptionDays": 90,
+    "when": {
+      "code": ["**", "!research/**", "!docs/**", "!.claude/**", "!**/*.md"],
+<!-- only: whole -->
+      "tools": [
+        "research/**/*.mjs",
+        "research/artifact/src/**",
+        "research/delivery/delivery.config.json",
+        "research/delivery/steps/*.json"
+      ]
+<!-- /only -->
+    }
+  },
+  "ownRules": {
+    "about": "What the owner decided about CI. scripts/own-rules.test.mjs holds the workflows to it, so changing it needs the owner's yes.",
+    "startedBy": ["push", "pull_request", "workflow_call", "workflow_dispatch"],
+    "systemsOfAPush": ["linux"],
+    "secrets": []
   },
   "plan": "free",
   "prices": {

@@ -32,38 +32,52 @@ It is worth its cost when the product has a server or needs a service. A library
 | `infra/docker/api.Dockerfile` | Any service of the Python workspace |
 | `infra/docker/postgres/`, `keycloak/` | The first start: roles and databases, sign-in settings, one local person |
 | `infra/docker/init-env.mjs`, `env.example` | Writes `.env` with random secrets; the list of variables |
-| `infra/docker/stack.mjs` | From a fresh clone to a running stack: finds what is in the way (Docker, ports, old data), then starts and waits. `reset` deletes only this project's data |
+| `infra/docker/stack.mjs` | From a fresh clone to a running stack: finds what is in the way (Docker, ports, old data), then starts and waits. `reset` deletes only this project's data. What Docker says is asked in `stack-docker.mjs`, everything about ports is in `stack-ports.mjs` |
 | `infra/docker/backup/` | An encrypted copy of every database, and the restore that proves it, with the numbers in `policy.json` |
+| `infra/docker/stack-try.mjs` | Starts everything once from nothing beside your own stack, asks each app, runs what `stack.after` names, and takes it all away again. The step `stack-starts` of `verify.mjs` |
 | `infra/docker/stack-smoke.mjs` | Takes the database and the cache away from the running stack and brings them back: what has to go on goes on |
 | `infra/docker/keycloak/sign-in-check.mjs` | Signs the local person in without a browser, and tries what has to be refused |
-| `infra/docker/release.mjs`, `release-host.mjs` | Puts signed digests on a host and goes back by itself. A managed host replaces only the second |
+| `infra/docker/release.mjs`, `release-images.mjs`, `release-host.mjs` | Puts signed digests on a host and goes back by itself. The second says which images and whether they may; a managed host replaces only the third |
 | `infra/docker/check-live.mjs` | Looks at the running product from outside |
 | `docs/runbooks/` | Releasing, backup and restore, a migration that failed, sign-in that fails |
 | `infra/docker/compose-lint.mjs` | Holds the Compose files to their rules: ports, names, digests, memory, health checks, secrets |
 | `research/delivery/steps/docker.json`, `docker.ci.json` | What `verify.mjs` and CI check of all this |
 | `infra/docker/README.md` | How to start it, what the app has to bring, and what to do when something fails |
 
-With the `github` module, CI also starts the whole stack from nothing whenever these files change.
+**That it still starts is checked**: by `stack-starts` at every checkpoint and milestone and in a slice that changed the stack, and with the `github` module also in CI. A stack that only grows on machines where it already runs is broken for the next person, and nobody notices.
 
 ## Fitting it to this project
 
 Do this in K6, and again when a milestone brings a new service.
 
-1. **Keep only what the first release needs.** Take a service out with its variables, its volume and its line in the README, and write down which milestone brings it back. Every service costs memory on every developer's machine.
+1. **Choose the pieces the first release needs**, best before the full stage is written: `"pieces": ["database", "api-image"]` in `research/kickoff.json`. Files, services, variables, CI jobs and texts follow from it. Without that answer everything comes, which is more than most first releases need, and every service costs memory on every
+   developer's machine. Write down which milestone brings the next one: then its name joins the list, and a run of the scaffold adds it.
 2. **Look up the images again**, with tag and digest: `docker buildx imagetools inspect <image>:<tag>`. A tag that was right when this skill was written may point to another image today, because base images are published again under the same tag. When Docker is not running, the registry's page shows the digest.
 3. **Move the variables** of `infra/docker/env.example` (and of `infra/observability/env.example`) into the root's `.env.example`, delete those two files, and name them under `leftOut` in `research/kickoff.json`: otherwise the next run of the scaffold brings them back. There is one list for the project. Each module keeps its lines apart only because two modules cannot write the same file.
 4. **With the `observability` module**, take the comment signs off the `include` lines in `compose.yaml`.
 5. **Set the Node and Python of the images.** The versions in `web.Dockerfile` and `api.Dockerfile` are only examples, because a digest cannot be filled in from an answer. Take the version that the project pins (`.nvmrc`, `.python-version` or `research/kickoff.json`), look up the digest of that tag as in step 2, and write both. With two versions the tests run on something else than what is delivered; the doctor reports it.
 6. Run `node infra/docker/compose-lint.mjs`. It needs the `docker` program, but no running engine.
 
+| Piece | Brings | Needs |
+|---|---|---|
+| `database` | Postgres with a role for each task | |
+| `cache` | Valkey, which speaks the Redis protocol | |
+| `storage` | The stand-in for S3 | |
+| `mail` | The mail server that keeps every email here | |
+| `sign-in` | Keycloak with its realm, one local person, the check that signs in, a runbook | `database`, `mail` |
+| `backups` | The encrypted copy, a second store for it, the restore test, a runbook | `database` |
+| `api-image` | `api.Dockerfile`, the services `migrate` and `api`, `stack-smoke.mjs` | |
+| `web-image` | `web.Dockerfile`, `web/`, the service `web` | |
+| `releases` | Publishing and signing in CI, `release.mjs`, `check-live.mjs`, a runbook | one of the two images |
+
+What a piece needs comes by itself, and the module `observability` brings `database`, `cache` and `mail`, which its collector and its alerts use. The pieces of CI are in [github.md](github.md#fitting-it-to-this-project). With the module and no piece at all the scripts come, and `compose.yaml` is written with your first service.
+
 | The project | What to change |
 |---|---|
+| **Does not need a piece that it has** | The scaffold takes nothing away. Take the name out of `pieces`, delete the files that `assets/pieces.json` of the skill lists for it, and its lines in `compose.yaml`, the list of variables and the two steps files. If only `web` is left, a Compose file is hardly worth it: keep the image file alone |
 | Other folder names | `APP_DIR` in the two image files, the lines with `!` in `.dockerignore`, the paths in the two steps files |
-| **Has no frontend** | Delete the service `web`, `web.Dockerfile`, `web/`, and the `WEB_*` variables. `WEB_ORIGIN` goes too when no browser calls the API |
-| **Has no backend** | Delete `migrate`, `api`, the block `x-backend`, `api.Dockerfile`, `postgres/`, `backup/` and the services only they used, and in `docker.ci.json` the entries of `api` and the line of `stack-smoke.mjs`. If only `web` is left, a Compose file is hardly worth it: keep the image file alone |
-| Has no sign-in | Delete `keycloak`, its folder, `02-keycloak.sql`, the `OIDC_*` lines, its database in `backup/policy.json`, its line under `stack.after` in `docker.ci.json`, and the runbook `sign-in-failures.md` |
 | Has a server in another language | Write its image file after the list in `infra/docker/README.md`, "Changing the stack". `compose.yaml` needs the path, and `backup/policy.json` the question that its own table of migrations answers |
-| Uses another database, cache or store | Replace the service. The rules stay: digest, port on `127.0.0.1` with a variable, memory limit, health check |
+| Uses another database, cache or store | Leave the piece out and write the service. The rules stay: digest, port on `127.0.0.1` with a variable, memory limit, health check |
 | **Has no GitHub** | Nothing. The module needs nothing of the other one |
 | Lets strangers make their own account | `registrationAllowed: true` in `keycloak/app-realm.json`. It is off, because for an inside or a health product it would be a hole that nobody chose |
 | **Has no Docker**, but services | Run them natively or in a free tier of a host, with the versions written into the README. Tests against a real database are then slower to set up, and "works on my machine" comes back. Say so to the owner before they decide |
@@ -122,7 +136,10 @@ Each worktree needs its own database, or two slices change the same tables. For 
 - The code speaks to a narrow interface of its own. Behind it is one adapter for the stand-in's protocol and, when it differs, one for the provider. Settings choose. No provider's library is called outside its adapter.
 - **A missing key or account never stops a slice.** Build all of it against the stand-in, check what can be checked without the key, and write the rest into `owner-actions.md`. Mark the tests that must run again (`cloud` in the backend's rules), so that go-live finds them.
 - **Keycloak after its database was away.** Java remembers for ten seconds that a name was not found, and the pool hands out connections that are dead, so sign-in goes on failing while the database is back. The two files in `infra/docker/keycloak/conf/` end that. Production needs the same two settings.
-- A stand-in never goes to production, and its data never holds real people.
+- A stand-in never goes to production, and its data never holds real people. Nothing that is released imports it; a guard test holds that.
+
+**A stand-in of your own**, for an outside service, is worth as much as it can go wrong. It is told to be away, to answer slowly, to refuse, to leave a field out or change it, and to deliver the same message twice, and a test does each of these to our code. It keeps what was sent to it, so that a test can look. At its top stand the maker's
+page it was written from, with the date, and what nobody has compared with the real service yet: that list is what go-live tries first.
 
 ## Any cloud
 
@@ -144,7 +161,7 @@ Secrets reach a container as environment variables or files. Which store fills t
 - The process itself gets the stop signal (`CMD ["program"]`, not a shell line) and finishes its work.
 - CI scans each image. When a serious hole sits in the base image, take a newer digest first. Only when none has the fix yet, upgrade that one package in the image file, with a comment that says when the line can go.
 - **Never change the system below a filled database**: Alpine and Debian, and two releases of one of them, sort text differently, and lookups silently miss rows until every index is built again.
-- The smoke test starts everything from nothing, as a new developer would. An existing volume hides a broken first start for months.
+- `stack-try.mjs` starts everything from nothing, as a new developer would. An existing volume hides a broken first start for months.
 
 ## Backups and the restore drill
 

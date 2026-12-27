@@ -1,0 +1,66 @@
+{
+  "pieces": {
+    "database": { "module": "docker", "what": "Postgres on the local stack, with a role for each task" },
+    "cache": { "module": "docker", "what": "Valkey on the local stack, which speaks the Redis protocol" },
+    "storage": { "module": "docker", "what": "a stand-in for S3 object storage" },
+    "mail": { "module": "docker", "what": "a mail server that keeps every email on this machine" },
+    "sign-in": {
+      "module": "docker",
+      "what": "Keycloak for sign-in over OpenID Connect, with a check that signs in",
+      "needs": ["database", "mail"]
+    },
+    "backups": {
+      "module": "docker",
+      "what": "encrypted copies of the database in another bucket, and the test that brings one back",
+      "needs": ["database"]
+    },
+    "api-image": { "module": "docker", "what": "an image of our own server, and the check that takes its database away" },
+    "web-image": { "module": "docker", "what": "an image that serves the web app" },
+    "releases": {
+      "module": "docker",
+      "what": "publishing the images, putting them on a host and going back",
+      "needsOneOf": ["api-image", "web-image"]
+    },
+    "dependency-scan": { "module": "github", "what": "Trivy: known holes in dependencies and images" },
+    "update-bot": { "module": "github", "what": "Renovate, which proposes newer versions" },
+    "pull-requests": { "module": "github", "what": "who has to approve a change, and the form for one" },
+    "python": { "module": "github", "what": "Python with uv on the machines of CI" },
+    "go": { "module": "github", "what": "Go on the machines of CI" }
+  },
+  "modules": { "observability": ["database", "cache", "mail"] },
+  "files": {
+    "compose.yaml": "database|cache|storage|mail|api-image|web-image",
+    "infra/docker/postgres/": "database",
+    "infra/docker/postgres/02-keycloak.sql": "sign-in",
+    "infra/docker/keycloak/": "sign-in",
+    "docs/runbooks/sign-in-failures.md": "sign-in",
+    "infra/observability/grafana/provisioning/alerting/sign-in.yaml": "sign-in",
+    "infra/docker/backup/": "backups",
+    "docs/runbooks/backup-and-restore.md": "backups",
+    "infra/docker/api.Dockerfile": "api-image",
+    "infra/docker/stack-smoke.mjs": "api-image",
+    "infra/docker/stack-smoke.test.mjs": "api-image",
+    "docs/runbooks/migration-failed.md": "api-image+database",
+    "infra/docker/web.Dockerfile": "web-image",
+    "infra/docker/web/": "web-image",
+    "infra/docker/release.mjs": "releases",
+    "infra/docker/release.test.mjs": "releases",
+    "infra/docker/release-images.mjs": "releases",
+    "infra/docker/release-images.test.mjs": "releases",
+    "infra/docker/release-host.mjs": "releases",
+    "infra/docker/release-host.test.mjs": "releases",
+    "infra/docker/release-testing.mjs": "releases",
+    "infra/docker/check-live.mjs": "releases",
+    "infra/docker/check-live.test.mjs": "releases",
+    "docs/runbooks/release.md": "releases",
+    ".github/workflows/images.yml": "api-image|web-image",
+    ".github/workflows/compose-smoke.yml": "docker",
+    ".github/scanners/trivy.yaml": "dependency-scan",
+    ".github/scanners/trivyignore.yaml": "dependency-scan",
+    ".github/scripts/scanner-exceptions.mjs": "dependency-scan",
+    ".github/scripts/scanner-exceptions.test.mjs": "dependency-scan",
+    ".github/renovate.json": "update-bot",
+    ".github/CODEOWNERS": "pull-requests",
+    ".github/pull_request_template.md": "pull-requests"
+  }
+}

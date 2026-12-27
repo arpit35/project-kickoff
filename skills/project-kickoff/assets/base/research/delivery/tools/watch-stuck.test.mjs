@@ -49,6 +49,11 @@ describe('what the watch thinks of an agent', () => {
     assert.match((await look({ runs: [run] }))[0].verdict, /^working/)
     assert.match((await look({ waiting: [{ slice: 'S-001' }] }))[0].verdict, /^working/)
     assert.equal((await look({ runs: [{ ...run, slice: 'S-009' }] }))[0].verdict, 'ORPHANED')
+    // A command that names no slice may be of anybody who works in its folder, and of nobody in another one.
+    const nameless = { alive: true, ownerAlive: true, tree: repo.root }
+    const lanes = [{ id: 'S-001', path: join(repo.root, '.claude/worktrees/s-001') }]
+    assert.equal((await look({ runs: [nameless], lanes }))[0].verdict, 'ORPHANED')
+    assert.match((await look({ runs: [{ ...nameless, tree: lanes[0].path }], lanes }))[0].verdict, /^working/)
     assert.equal((await look({ idleMs: 3 * 3600_000 }))[0].verdict, 'between two commands')
     assert.match((await look({ base: repo.root }))[0].verdict, /^unknown/)
   })

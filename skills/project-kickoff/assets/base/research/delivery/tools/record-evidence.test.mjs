@@ -96,6 +96,14 @@ test('nobody validates what they built, whenever their id is given', () => {
   agree()
 })
 
+test('what a validator leaves to the owner stands in a list before the slice is validated', () => {
+  validate()
+  edit('delivery/reports/S-001-validation-r1.json', (r) => (r.blockedByOwner = ['S-001 #1']))
+  incomplete(/asks the owner for something that no list holds[^]*"S-001 #1"/, 9, ...DONE, 'validate')
+  record(9, 'owner-action', 'The key of the mail service', '--unblocks', 'S-001 #1')
+  assert.equal(record(9, ...DONE, 'validate').code, 0)
+})
+
 // ------------------------------------------------------------------ the go of a milestone
 
 /** M1, the end of its release, in the hands of its tester. */
@@ -315,6 +323,12 @@ test('after passes on what the finished slices say about the sizes, also when al
   const head = text('delivery/actuals.csv').split('\n')[0]
   put('delivery/actuals.csv', `${head}\nS-001,implement,${BUILDER},x,y,10,50000,30,implemented,0\n`)
   assert.match(record(1, 'after').said, /^context-budget\.mjs: good\n {2}Sizes: too high\..*plan\.sizing\.scale/m)
+})
+
+test('after passes on what somebody has to do although every check is green', (t) => {
+  wholeProject(t)
+  put('delivery/templates/standing-rules-digest.md', '<!-- made from: research/plan/delivery-process.md sections 6 @ 0123456789ab -->\n')
+  assert.match(record(1, 'after').said, /^check-records\.mjs: good\n {2}to do: .*standing-rules-digest\.md: sections 6 of .* have changed/m)
 })
 
 // ------------------------------------------------------------------ safety

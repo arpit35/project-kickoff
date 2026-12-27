@@ -23,14 +23,21 @@ const config = {
   },
 }
 const matrix = (os, browsers) => ({ milestones: [{ id: 'M0', matrix: { os, browsers } }] })
-const cells = (options, plan = matrix(['linux', 'macos'], ['chromium', 'webkit']), runners = config.scenarios.runners) =>
+const cells = (
+  options,
+  plan = matrix(['linux', 'macos'], ['chromium', 'webkit']),
+  runners = config.scenarios.runners,
+) =>
   cellsOf({ milestone: 'M0', ...options }, plan, { ...config, scenarios: { ...config.scenarios, runners } }, () => true)
 
 describe('the jobs of a milestone', () => {
   it("are its matrix's systems and browsers, in shards", () => {
     const all = cells({})
     assert.equal(all.length, 2 * 2 * 2)
-    assert.deepEqual([all[0].name, all[0].runner, all[0].run[0]], ['linux, chromium (1 of 2)', 'linux-runner', 'play M0 chromium 1/2'])
+    assert.deepEqual(
+      [all[0].name, all[0].runner, all[0].run[0]],
+      ['linux, chromium (1 of 2)', 'linux-runner', 'play M0 chromium 1/2'],
+    )
     assert.equal(all.at(-1).runner, 'mac-runner')
   })
 
@@ -41,6 +48,16 @@ describe('the jobs of a milestone', () => {
     )
     assert.throws(() => cells({ systems: 'windows' }), /windows is not one of the systems/)
     assert.throws(() => cells({ browsers: 'opera' }), /opera is not one of the browsers/)
+  })
+
+  it('are none at all when the matrix names something and leaves it out as well, before anything is paid', () => {
+    const plan = matrix(['linux', 'macos (15)'], ['chromium', 'webkit'])
+    const leftOut = (what) => ({
+      milestones: [{ id: 'M0', matrix: { ...plan.milestones[0].matrix, leftOut: [{ what, why: 'x' }] } }],
+    })
+    assert.throws(() => cells({}, leftOut('macos')), /names macos and leaves it out as well/)
+    assert.throws(() => cells({ systems: 'linux' }, leftOut('webkit')), /names webkit and leaves it out as well/)
+    assert.equal(cells({}, leftOut('windows')).length, 2 * 2 * 2)
   })
 
   it('find the runner by the name a system begins with, and can be narrowed by it', () => {
@@ -54,20 +71,32 @@ describe('the jobs of a milestone', () => {
     const tool = { ...config, scenarios: { ...config.scenarios, shards: 1, run: ['play {milestone}'] } }
     const plan = matrix(['linux', 'macos'], [])
     const all = cellsOf({ milestone: 'M0' }, plan, tool, () => true)
-    assert.deepEqual(all.map((cell) => [cell.name, cell.run[0]]), [['linux', 'play M0'], ['macos', 'play M0']])
+    assert.deepEqual(
+      all.map((cell) => [cell.name, cell.run[0]]),
+      [
+        ['linux', 'play M0'],
+        ['macos', 'play M0'],
+      ],
+    )
     // A command that asks for a browser would run with none, and could be green without a test.
     assert.throws(() => cells({}, plan), /use \{browser\}, but the matrix of M0 names none/)
   })
 
   it('keep their report under the name of their system, so that it can be counted afterwards', () => {
-    const [first] = cells({}, matrix(['Windows (Python 3.13)', 'linux'], ['webkit']), { windows: 'windows-runner', linux: 'x' })
+    const [first] = cells({}, matrix(['Windows (Python 3.13)', 'linux'], ['webkit']), {
+      windows: 'windows-runner',
+      linux: 'x',
+    })
     assert.deepEqual(
       [first.system, first.artifact, first.report, first.keep],
       ['Windows (Python 3.13)', 'windows-python-3-13-webkit-1-of-2', 'app/junit.xml', 'app/pictures\napp/junit.xml'],
     )
     const { report, ...without } = config.scenarios
     const silent = { ...config, scenarios: without }
-    assert.throws(() => cellsOf({ milestone: 'M0' }, matrix(['linux'], ['webkit']), silent, () => true), /scenarios\.report is missing/)
+    assert.throws(
+      () => cellsOf({ milestone: 'M0' }, matrix(['linux'], ['webkit']), silent, () => true),
+      /scenarios\.report is missing/,
+    )
   })
 
   it('need a known milestone, a runner for each system, and scenarios in the settings', () => {

@@ -1,10 +1,10 @@
 // Runs Playwright in the pinned Linux of playwright.Dockerfile, so that a picture is the same on every computer and in CI.
 import { spawnSync } from 'node:child_process'
-import { readFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { availableParallelism } from 'node:os'
 import { resolve } from 'node:path'
 
-import { runArguments, versionProblem, workersFor } from './lib/playwright-image.ts'
+import { packageFolders, runArguments, versionProblem, workersFor } from './lib/playwright-image.ts'
 
 const HELP = `
 node scripts/playwright-docker.ts pictures [word …]            compares the pictures of every *.visual.spec.ts
@@ -47,8 +47,17 @@ const { slug } = settings.project
 const name = `${process.env.COMPOSE_PROJECT_NAME ?? slug}-playwright`
 const image = `${slug}-playwright`
 
+const list = ['ls-files', '--cached', '--others', '--exclude-standard', '--', 'package.json', '**/package.json']
+const listed = spawnSync('git', list, { cwd: root, encoding: 'utf8' })
+if (listed.status !== 0) stop('git does not list the files of this repository')
+const folders = packageFolders(
+  existsSync(resolve(root, 'pnpm-workspace.yaml')),
+  listed.stdout.split('\n').filter(Boolean),
+)
+
 // The Dockerfile alone goes to Docker: nothing of the repository belongs into this image.
-const built = spawnSync('docker', ['build', '--quiet', '--tag', image, '-'], {
+const asked = ['build', '--quiet', '--build-arg', `PACKAGE_FOLDERS=${folders.join(' ')}`, '--tag', image, '-']
+const built = spawnSync('docker', asked, {
   input: dockerfile,
   stdio: ['pipe', 'ignore', 'inherit'],
 })
@@ -69,7 +78,7 @@ const env = {
 // Linux alone knows owners in a mounted folder; on Windows and macOS Docker gives the files to the person by itself.
 const user = process.platform === 'linux' ? `${process.getuid?.()}:${process.getgid?.()}` : undefined
 const run = runArguments({
-  ...{ image, name, root, memoryGb, env },
+  ...{ image, name, root, memoryGb, folders, env },
   ...(user && { user }),
   words: [
     'test',

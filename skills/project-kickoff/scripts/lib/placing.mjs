@@ -5,7 +5,9 @@ import { existsSync, lstatSync, readFileSync, readdirSync } from 'node:fs';
 import path from 'node:path';
 import { isBinary, isInside, realPathOf, writeSafely } from './files.mjs';
 import { ignoreAddition, rulesOf } from './gitignore.mjs';
-import { splitAt } from './stages.mjs';
+import { joinAll } from './joining.mjs';
+import { isSameButLayout, layoutFree } from './layout.mjs';
+import { isSeed, splitAt } from './stages.mjs';
 
 export const NEW_SUFFIX = '.kickoff-new';
 export const GITIGNORE = '.gitignore';
@@ -13,7 +15,13 @@ export const GITIGNORE = '.gitignore';
 /** Two texts that differ only in their line ends (a git setting) count as the same file. */
 const comparable = (buffer) =>
   isBinary(buffer) ? buffer : Buffer.from(buffer.toString('latin1').replaceAll('\r\n', '\n'), 'latin1');
-export const hashOf = (buffer) => createHash('sha256').update(comparable(buffer)).digest('hex').slice(0, 16);
+const digest = (content) => createHash('sha256').update(content).digest('hex').slice(0, 16);
+export const hashOf = (buffer) => digest(comparable(buffer));
+/** The same for every layout of a text, or null for what is no text. */
+export const layoutHashOf = (file, buffer) => {
+  const text = layoutFree(file, buffer);
+  return text === null ? null : digest(text);
+};
 
 /** Refuses a path that leaves the project through a link, or that a folder or file is in the way of. */
 export function checkPlace(target, relative, checkedDirs) {
@@ -64,10 +72,11 @@ function grown(current, { content, growsAt }) {
 /**
  * Decides what happens to one file. `write` is the path to write, when there is one, `content` what goes
  * there when it is not the template itself, and `hash` what the record keeps as the last offer. `record`
- * is what earlier runs left: `{ files, ignoreRules }`; `grows` says that this run adds the rest of the
- * files that the research stage began.
+ * is what earlier runs left: `{ files, layouts, ignoreRules }`; `grows` says that this run adds the rest of the
+ * files that the research stage began. `earlier` is the text that was offered last, when an older version of the skill
+ * is at hand: then `join` holds the three texts of a file that both sides changed, for `decideAll`.
  */
-export function decide(target, item, record, { grows = false } = {}) {
+function decide(target, item, record, { grows, earlier }) {
   if (item.notHere) return { status: 'left out', why: item.notHere };
   const place = path.join(target, item.to);
   const hash = hashOf(item.content);
@@ -78,8 +87,12 @@ export function decide(target, item, record, { grows = false } = {}) {
   if (!lstatSync(place, { throwIfNoEntry: false })) return { status: 'created', hash, write: item.to };
   const current = readFileSync(place);
   const currentHash = hashOf(current);
-  if (currentHash === hash) return { status: 'unchanged', hash };
+  if (currentHash === hash || isSameButLayout(item.to, current, item.content)) return { status: 'unchanged', hash };
   if (currentHash === recorded) return { status: 'updated', hash, write: item.to, replaces: true };
+  // The project's formatter ran over it, and nobody changed a word.
+  const layout = earlier ? layoutHashOf(item.to, earlier) : record.layouts?.[item.to];
+  if (layout && layout === layoutHashOf(item.to, current))
+    return { status: 'updated', hash, write: item.to, replaces: true, isFormatted: true };
   if (item.to === GITIGNORE && !isBinary(current)) return mergeIgnore(current, item, hash, record.ignoreRules);
   const whole = grows && item.growsAt ? grown(current, item) : null;
   if (whole) return { status: 'grown', hash, write: item.to, replaces: true, content: whole };
@@ -93,9 +106,29 @@ export function decide(target, item, record, { grows = false } = {}) {
     // This version was not offered, so the record keeps the older one: the next run offers it.
     return { status: 'waiting', hash: recorded };
   }
-  // A new name or tagline is no reason to offer an empty page beside one that is filled in.
-  if (item.isOnlyAnswers) return { status: 'kept', hash };
-  return recorded === hash ? { status: 'kept', hash } : { status: 'beside', hash, write: besidePath };
+  // A new name or tagline is no reason to offer an empty page beside one that is filled in, nor is a new layout.
+  if (item.isOnlyAnswers || recorded === hash || (layout && layout === layoutHashOf(item.to, item.content)))
+    return { status: 'kept', hash };
+  // What the project filled in is its own: an empty form is nothing to merge with it.
+  if (recorded && isSeed(item.to)) return { status: 'kept', hash, hasNews: true };
+  const join = earlier ? { file: item.to, mine: current, earlier, offered: item.content } : null;
+  return { status: 'beside', hash, write: besidePath, ...(join ? { join } : {}) };
+}
+
+/** What happens to each file of a run. Those that both sides changed are joined at the end, all at once; `only` names
+ *  the one that matters, and then the others count as not joined. */
+export function decideAll(target, items, record, { grows = false, earlier = new Map(), only } = {}) {
+  const files = items.map((item) => ({ item, ...decide(target, item, record, { grows, earlier: earlier.get(item.to) }) }));
+  const open = files.filter(({ item, join }) => join && (!only || only === item.to));
+  const results = joinAll(open.map(({ join }) => join));
+  return files.map((file) => {
+    const { join, ...plain } = file;
+    const joined = join && results[open.indexOf(file)];
+    if (!joined) return plain;
+    const { collisions, content, isRelaid } = joined;
+    if (collisions.length > 0) return { ...plain, collides: collisions.length };
+    return { ...plain, status: 'joined', write: plain.item.to, replaces: true, content, ...(isRelaid ? { isFormatted: true } : {}) };
+  });
 }
 
 export function writeFile(target, { item, write, replaces, content = item.content }) {

@@ -12,9 +12,26 @@ export function writeSetIn(brief) {
   return [...allows.matchAll(/`([^`\s]+)`/g)].map((m) => m[1])
 }
 
+/**
+ * Whether a report speaks of a path: by its name, or in backticks by a folder (`docs/guide/`) or a pattern
+ * (`web/{en,de}.json`). A bare word is no folder, and a pattern without a name at its start would mean everything.
+ */
+function namedIn(report) {
+  const wide = [...report.matchAll(/`([^`\s]+)`/g)].map((m) => m[1]).filter((text) => /^[^*{}/]+\/|^[^*{}/]+[*{]/.test(text) && /\/$|[*{]/.test(text))
+  const isWide = wide.flatMap((pattern) => {
+    try {
+      return [matcher([pattern])]
+    } catch {
+      return [] // no pattern after all, such as a piece of code
+    }
+  })
+  return (path) => report.includes(path) || isWide.some((matches) => matches(path))
+}
+
 /** Of the changed paths: which lie outside, and which of these the report does not name. */
 export function outsideWriteSet(changed, { writeSet, appendOnly = [], report = '' }) {
   const isCommon = matcher([...COMMON, ...appendOnly])
+  const isNamed = namedIn(report)
   const outside = changed.filter((path) => !isCommon(path) && !inWriteSet(writeSet, path))
-  return { outside, unexplained: outside.filter((path) => !report.includes(path)) }
+  return { outside, unexplained: outside.filter((path) => !isNamed(path)) }
 }

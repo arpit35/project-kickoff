@@ -28,7 +28,8 @@ function parseArgs(argv) {
   const options = {}
   for (let i = 0; i < argv.length; i += 2) {
     const name = /^--(milestone|systems|browsers)$/.exec(argv[i])?.[1]
-    if (!name || argv[i + 1] === undefined) throw new UsageError(`e2e-cells: ${argv[i]} is not known or has no value; see --help`)
+    if (!name || argv[i + 1] === undefined)
+      throw new UsageError(`e2e-cells: ${argv[i]} is not known or has no value; see --help`)
     options[name] = argv[i + 1]
   }
   if (!options.milestone) throw new UsageError('e2e-cells: --milestone is missing')
@@ -38,11 +39,18 @@ function parseArgs(argv) {
 /** "windows (Python 3.13)" begins with windows: the plan may say more about a system than its name. */
 const begins = (entry, name) => new RegExp(`^${name.replace(/[^\w ]/g, '\\$&')}(?!\\w)`, 'i').test(entry)
 
-const nameOf = (text) => text.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')
+const nameOf = (text) =>
+  text
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-|-$/g, '')
 
 /** The wanted items of a list, or all of them for an empty choice; a wrong one is an error, never a smaller run. */
 function choose(all, wanted, what) {
-  const names = (wanted ?? '').split(',').map((name) => name.trim()).filter(Boolean)
+  const names = (wanted ?? '')
+    .split(',')
+    .map((name) => name.trim())
+    .filter(Boolean)
   const wrong = names.find((name) => !all.some((entry) => begins(entry, name)))
   if (wrong) throw new UsageError(`e2e-cells: ${wrong} is not one of the ${what} of this milestone: ${all.join(', ')}`)
   return names.length ? all.filter((entry) => names.some((name) => begins(entry, name))) : all
@@ -52,17 +60,22 @@ function choose(all, wanted, what) {
 export function cellsOf({ milestone: id, systems, browsers }, plan, config, exists) {
   const { scenarios } = config
   if (!scenarios) throw new UsageError('e2e-cells: no file in research/delivery/steps/ has scenarios')
-  if (!scenarios.report) throw new UsageError('e2e-cells: scenarios.report is missing: the JUnit file that proves which tests ran')
+  if (!scenarios.report)
+    throw new UsageError('e2e-cells: scenarios.report is missing: the JUnit file that proves which tests ran')
   const milestone = plan.milestones?.find((each) => each.id === id)
   if (!milestone) throw new UsageError(`e2e-cells: ${id} is not a milestone of ${PLAN}`)
-  const { os = [], browsers: named = [] } = milestone.matrix ?? {}
+  const { os = [], browsers: named = [], leftOut = [] } = milestone.matrix ?? {}
+  // Whoever left it out had a reason, often its price, and a matrix that says both would pay for it all the same.
+  const both = leftOut.find(({ what }) => [...os, ...named].some((entry) => begins(entry, what)))
+  if (both) throw new UsageError(`e2e-cells: the matrix of ${id} names ${both.what} and leaves it out as well`)
   if (!os.length) throw new UsageError(`e2e-cells: the matrix of ${id} names no system`)
   if (!named.length && JSON.stringify([scenarios.install, scenarios.run]).includes('{browser}')) {
     throw new UsageError(`e2e-cells: the commands of the scenarios use {browser}, but the matrix of ${id} names none`)
   }
   const chosen = choose(named, browsers, 'browsers')
   return choose(os, systems, 'systems').flatMap((system) => {
-    const runner = scenarios.runners[system] ?? scenarios.runners[Object.keys(scenarios.runners).find((key) => begins(system, key))]
+    const runner =
+      scenarios.runners[system] ?? scenarios.runners[Object.keys(scenarios.runners).find((key) => begins(system, key))]
     if (!runner) throw new UsageError(`e2e-cells: scenarios.runners has no runner for ${system}`)
     return (chosen.length ? chosen : ['']).flatMap((browser) => {
       const name = browser ? `${system}, ${browser}` : system
@@ -82,7 +95,12 @@ export function main(argv, { env = process.env, root = ROOT, config = readConfig
   if (env.GITHUB_OUTPUT) appendFileSync(env.GITHUB_OUTPUT, `${line}\n`)
   else console.log(line)
   const rows = cells.map((cell) => `| ${cell.name} | ${cell.runner} | ${cell.timeoutMinutes} |`)
-  const head = [`### ${options.milestone}: ${cells.length} jobs`, '', '| Job | Runner | At most, in minutes |', '| --- | --- | --- |']
+  const head = [
+    `### ${options.milestone}: ${cells.length} jobs`,
+    '',
+    '| Job | Runner | At most, in minutes |',
+    '| --- | --- | --- |',
+  ]
   writeSummary([...head, ...rows, ''].join('\n'), env)
   return 0
 }

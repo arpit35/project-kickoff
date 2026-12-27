@@ -5,11 +5,12 @@ import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 import { onSignal, runAsProgram, short } from './lib/cli.mjs'
-import { inOrder, loadConfig } from './lib/config.mjs'
+import { inOrder, isWhole, loadConfig } from './lib/config.mjs'
 import { execute } from './lib/execute.mjs'
-import { answering, notesOf, readByNone, runByNone, unscanned, whyNotFinal } from './lib/final.mjs'
+import { notesOf, ownLeftOut, readersOf, runByNone, unscanned, whyNotFinal } from './lib/final.mjs'
 import { laneEnv, laneOf } from './lib/lanes.mjs'
-import { planFix, planStep } from './lib/plan.mjs'
+import { describeLoad } from './lib/load.mjs'
+import { notAgain, planFix, planStep } from './lib/plan.mjs'
 import { readJson } from './lib/processes.mjs'
 import { isHere, missingPrograms, waysOut } from './lib/programs.mjs'
 import {
@@ -28,31 +29,42 @@ const ME = 'node research/delivery/tools/verify.mjs'
 export const HELP = `usage: ${ME} --slice <S-001 | M0 | T1> <what> [options]
 
 what:
-  --own --tests <files>     the builder's own check: its new and changed tests, repeated, guards, static checks, build
-  --check [--specs <files>] the validator's check: the tests of what the slice changed, with coverage, and the scans
+  --own                     the builder's check: the test files the slice added or changed, the quick checks, the build
+  --check                   the validator's check: the same tests once more with the validator's own, and what else the
+                            slice has to answer for (verify.sliceTests "reached" adds the tests of what it changed)
+  --checkpoint              after every few slices: every test of every kind in the slices' browser, and every scan
   --full                    everything, for a milestone
   --after-fix [--specs …]   after a fix: what failed and what the fix reaches, merged into the newest run
   --resume                  finish a run that stopped, on the same tree
   --steps <a,b>             these steps alone; on the tree of the newest run, merged into it with the ones that waited
   --list-steps              with any of the above: print the plan, run nothing
+  --load-table              how long each step of the newest run took, and how busy the computer was
 options:
-  --tests, --specs <files>  test files to add, from the repository's root; "none" for none
+  --slice                   may be left out for --checkpoint, which belongs to the milestone in work
+  --tests, --specs <files>  older test files to add, from the repository's root; "none" for none
   --base <commit>           the commit before the slice's work (default: from the brief, the branch, or HEAD)
-With --own, --check or --full, --after-fix, --resume and --steps take that run instead of the newest one.
+With --own, --check, --checkpoint or --full, --after-fix, --resume and --steps take that run instead of the newest one.
 exit: 0 it counts (final; for --steps alone: green), 1 it does not, 2 wrong use, 4 stopped early
 The last line says what keeps it from being final and how to go on.`
+
+/** The milestone whose slices are being built: the first in the plan's order that is not done. */
+const milestoneInWork = () => {
+  const open = readJson(join(ROOT, 'research/plan/milestones.json'))?.milestones?.find((m) => m.status !== 'done')
+  if (!open) throw new UsageError('no milestone in research/plan/milestones.json is open: name one with --slice, such as --slice M1')
+  return open.id
+}
 
 export function parseArgs(argv) {
   const args = { tests: [], specs: [], steps: [] }
   const lists = { '--tests': 'tests', '--specs': 'specs', '--steps': 'steps' }
-  const flags = { '--own': 'own', '--check': 'check', '--full': 'full' }
+  const flags = { '--own': 'own', '--check': 'check', '--checkpoint': 'checkpoint', '--full': 'full' }
   for (let i = 0; i < argv.length; i++) {
     const word = argv[i]
     if (word === '--help' || word === '-h') args.help = true
     else if (flags[word]) {
       if (args.mode) throw new UsageError(`${word} and --${args.mode} do not go together`)
       args.mode = flags[word]
-    } else if (word === '--after-fix' || word === '--resume' || word === '--list-steps')
+    } else if (['--after-fix', '--resume', '--list-steps', '--load-table'].includes(word))
       args[word.slice(2).replace(/-(\w)/g, (_, c) => c.toUpperCase())] = true
     else if (word === '--slice' || word === '--base') {
       args[word.slice(2)] = argv[++i]
@@ -65,11 +77,13 @@ export function parseArgs(argv) {
   }
   if (args.help) return args
   args.steps = args.steps.flatMap((s) => s.split(',')).filter(Boolean)
+  if (args.mode === 'checkpoint') args.slice ??= milestoneInWork()
   if (!/^[A-Z][A-Za-z0-9]*(?:-[A-Za-z0-9]+)*$/.test(args.slice ?? '')) throw new UsageError('--slice needs an id such as S-001, M0 or T1')
   const kinds = [args.afterFix && '--after-fix', args.resume && '--resume', args.steps.length && '--steps'].filter(Boolean)
   if (kinds.length > 1) throw new UsageError(`${kinds.join(' and ')} do not go together`)
+  if (args.loadTable) return args
   if (!kinds.length && !args.mode) {
-    if (!args.listSteps) throw new UsageError('say what to run: --own, --check, --full, --after-fix, --resume or --steps')
+    if (!args.listSteps) throw new UsageError('say what to run: --own, --check, --checkpoint, --full, --after-fix, --resume or --steps')
     args.mode = 'check'
   }
   args.kind = args.afterFix ? 'after-fix' : args.resume ? 'resume' : args.steps.length ? 'steps' : 'run'
@@ -117,12 +131,12 @@ function startingPoint(args, config, treeId) {
   // Steps by themselves belong to the run of this very tree, or to none.
   const joined = args.kind === 'steps' && !(last?.run.treeId === treeId && last.run.status === 'ended') ? null : last
   if (!joined && (args.afterFix || args.resume))
-    throw new UsageError(`${args.slice} has no run to go on with: start one with --own, --check or --full`)
+    throw new UsageError(`${args.slice} has no run to go on with: start one with --own, --check, --checkpoint or --full`)
   if (joined && args.base && commitOf(args.base) !== joined.base)
     throw new UsageError(`that run began at ${joined.base.slice(0, 12)}; for another --base start a new one`)
   const mode = last?.mode ?? args.mode ?? 'check'
   if (last && !args.base) return { joined, mode, base: last.base, baseFrom: last.baseFrom }
-  const { base, from } = mode === 'full'
+  const { base, from } = isWhole(mode)
     ? { base: emptyTree(), from: 'the empty tree: everything counts as changed' }
     : findBase({ given: args.base, slice: args.slice, defaultBranch: config.defaultBranch })
   return { joined, mode, base, baseFrom: from }
@@ -165,7 +179,7 @@ function decide(args, config) {
     )
   // Each step is seen from the tree its own result holds for: one that had to wait still owes the fix before this one.
   const plans = steps.map((s) => planFix(s, ctx, joined.steps[s.id], fixedSince(joined.steps[s.id]?.treeId ?? treeId)))
-  return { ...about, fixed, plans }
+  return { ...about, fixed, plans, notAgain: notAgain(plans, steps, paths, mode) }
 }
 
 /** The plans for --steps. In a run of the same tree a red one runs only what failed, and what waits goes on too. */
@@ -188,10 +202,10 @@ function plansOfNamed(args, config, ctx, joined) {
 function openState(args, plan) {
   const { mode, folder, treeId, base, baseFrom, plans, joined, named, gone } = plan
   if (args.kind === 'resume') {
-    // Whoever resumes after red checks has decided to collect the other failures too, and the same for a missing program.
-    const { stop, pastChecks } = joined.run
-    const by = stop?.by === 'programs' ? { pastPrograms: true, pastChecks } : { pastChecks: true }
-    joined.run = { ...joined.run, ...newRun({ ...by, stop: undefined }) }
+    // Whoever resumes after red checks has decided to collect the other failures too, and the same for what the run was
+    // stopped by before its first step.
+    const past = { programs: 'pastPrograms', others: 'pastOthers', load: 'pastLoad' }[joined.run.stop?.by] ?? 'pastChecks'
+    joined.run = { ...joined.run, ...newRun({ [past]: true, stop: undefined }) }
     return joined
   }
   const state = joined ?? freshState({ slice: args.slice, name: folder, mode, base, baseFrom })
@@ -228,13 +242,20 @@ function list(plan, verify) {
     say({ step: id, ...rest, ...(kept ? { kept } : {}), ...(repeats > 1 ? { repeats } : {}), ...(reasons ? { tests: reasons } : {}), ...(commands ? { commands } : {}) })
   }
   const idsWhere = (isOne) => plan.plans.filter(isOne).map((p) => p.id)
-  const readers = answering(steps, plan.mode, { ran: (id) => byId.get(id)?.run || byId.get(id)?.kept, later: (id) => byId.get(id)?.later })
+  const planned = (s) => byId.get(s.id) ?? {}
+  const runs = (s) => Boolean(planned(s).run || planned(s).kept)
+  const ran = (s) => runs(s) || (plan.mode === 'own' && planned(s).later === 'validator')
+  const { none, later } = readersOf(plan.changed, verify, { ran, later: (s) => planned(s).later })
   say({
-    listed: true, mode: plan.mode, base: plan.base, baseFrom: plan.baseFrom, changed: plan.changed.length,
-    leftToValidator: idsWhere((p) => p.later === 'validator'), leftToMilestone: idsWhere((p) => p.later === 'milestone'),
+    listed: true, mode: plan.mode, sliceTests: verify.sliceTests, base: plan.base, baseFrom: plan.baseFrom, changed: plan.changed.length,
+    runs: steps.filter(runs).map((s) => s.id),
+    leftToValidator: idsWhere((p) => p.later === 'validator'), leftToCheckpoint: idsWhere((p) => p.later === 'checkpoint'),
+    leftToMilestone: idsWhere((p) => p.later === 'milestone'),
     notSetUp: idsWhere((p) => p.notSetUp), notInstalled: idsWhere((p) => p.notInstalled),
-    readByNoStep: readByNone(plan.changed, readers, verify),
+    ...(plan.notAgain ? { notRunAgain: plan.notAgain } : {}),
+    readByNoStep: none, readLater: later,
     testsOfNoStep: runByNone(plan.changed, verify),
+    ownTestsLeftOut: isWhole(plan.mode) ? [] : ownLeftOut(plan.changed, verify, (s) => ran(s) || planned(s).notSetUp || planned(s).notInstalled),
     readByNoScan: unscanned(Object.keys(plan.map), verify),
   })
 }
@@ -244,11 +265,16 @@ function nextOf(args, state, { config, red, brokenFlows }) {
   const ways = wayOn(args, state)
   const missing = missingPrograms(config.verify.steps.filter((s) => state.run.todo.includes(s.id)))
   const { status, stop } = state.run
-  if (status === 'stopped' && stop?.by === 'programs' && !Object.values(state.steps).some((r) => r.ok !== undefined))
-    return { first: waysOut(missing), thenAnew: ways.anew, goOnAnyway: ways.resume }
+  const before = {
+    programs: waysOut(missing),
+    others: 'end these when they are yours; ask when they are somebody else\'s',
+    load: `wait, or end what is not needed: ${describeLoad(stop ?? {})}. A milestone has the computer for itself`,
+  }[stop?.by]
+  if (status === 'stopped' && before && !Object.values(state.steps).some((r) => r.ok !== undefined))
+    return { first: before, thenAnew: ways.anew, goOnAnyway: ways.resume }
   if (status === 'stopped') return { ...(stop?.by === 'files' ? {} : { goOnAnyway: ways.resume }), afterAFix: ways.afterFix }
   if (state.mode === 'check' && brokenFlows.length >= config.verify.wideFailure)
-    return `${brokenFlows.length} main flows failed, so something they share is broken: fix that first, then run ${ME} --slice ${args.slice} --full once`
+    return `${brokenFlows.length} main flows failed, so something they share is broken: fix that first, then run ${ME} --slice ${args.slice} --checkpoint once`
   const install = `${waysOut(missing)}. After an installation: ${ways.anew} --steps ${missing.flatMap((m) => m.steps).join(',')}`
   return [
     ...(red.length ? [`read every failure, fix them together, then ${ways.afterFix}`] : []),
@@ -261,7 +287,8 @@ function finish(args, state, config) {
   const treeNow = fingerprint(treeMap({ records: config.verify.records }))
   const records = Object.values(state.steps)
   const red = records.filter((r) => r.ok === false)
-  const why = whyNotFinal(state, { config, treeNow, changed: changedSince(state.base) })
+  const changed = changedSince(state.base)
+  const why = whyNotFinal(state, { config, treeNow, changed })
   const flows = new Set(config.verify.mainFlows)
   const brokenFlows = red.flatMap((r) => r.failedTests ?? []).filter((t) => flows.has(t.file))
   const advisories = join(logsOf(args.slice), 'advisories.md')
@@ -276,13 +303,28 @@ function finish(args, state, config) {
     green: records.filter((r) => r.ok).length, red: red.map((r) => r.step),
     ...(why.length ? { notFinal: why } : {}),
     ...(state.run.stop ? { stopped: state.run.stop } : {}),
-    ...notesOf(state, { config }),
+    ...notesOf(state, { config, changed }),
     ...(existsSync(advisories) ? { advisories: `${relativeLogs(args.slice)}/advisories.md` } : {}),
     ...(next ? { next } : {}),
     logs: relativeLogs(args.slice),
   })
   if (state.run.status === 'stopped') return 4
   return (state.name === ALONE ? state.ok : state.final) ? 0 : 1
+}
+
+/** The steps of a run as lines for a person: minutes, the mean of the processor, the most of the memory. */
+function loadTable(args, steps) {
+  const state = args.mode ? loadState(args.slice, args.mode) : newestState(args.slice)
+  if (!state) throw new UsageError(`${args.slice} has no run yet`)
+  const line = (cells) => cells.map((c, i) => (i ? String(c).padStart(11) : String(c).padEnd(28))).join('')
+  console.log(`${args.slice} --${state.mode}, ${state.startedAt}`)
+  console.log(line(['step', 'minutes', 'processor', 'memory', 'result']))
+  for (const { id } of inOrder(steps)) {
+    const { ok, durationS, load } = state.steps[id] ?? {}
+    if (ok === undefined) continue
+    console.log(line([id, (durationS / 60).toFixed(1), load ? `${load.processor}%` : '–', load ? `${load.memory}%` : '–', ok ? 'green' : 'red']))
+  }
+  return 0
 }
 
 export async function main(argv) {
@@ -292,6 +334,7 @@ export async function main(argv) {
     return 0
   }
   const config = loadConfig()
+  if (args.loadTable) return loadTable(args, config.verify.steps)
   if (!config.verify.steps.length) throw new UsageError('there are no steps yet: they belong in research/delivery/steps/<part>.json')
   const plan = decide(args, config)
   if (args.listSteps) {
@@ -307,6 +350,7 @@ export async function main(argv) {
   say({
     run: args.kind === 'run' ? plan.mode : `${args.kind} (${plan.mode})`, slice: args.slice, base: plan.base.slice(0, 12),
     baseFrom: plan.baseFrom, changedFiles: plan.changed.length, ...(plan.fixed ? { fixedFiles: plan.fixed.length } : {}),
+    ...(plan.notAgain?.length ? { notRunAgain: plan.notAgain } : {}),
     ...(lane ? { lane: lane.id } : {}), steps: inOrder(config.verify.steps).map((s) => s.id).filter((id) => state.run.todo.includes(id)),
   })
   const kept = plan.plans.filter((p) => p.kept).map((p) => p.id)

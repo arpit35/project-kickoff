@@ -7,7 +7,10 @@
 # - `ci-gate` is the one check that branch protection requires. It is red when a job that had to run was skipped, and
 #   when a changed file is read by no check.
 # - Every job can read the code and nothing more, unless it says so. It has a time limit, and leaves no token on disk.
-#   Every action is pinned to a commit and every image to a digest. Renovate keeps the pins and their comments current.
+#   Every action is pinned to a commit and every image to a digest.
+<!-- only: update-bot -->
+#   Renovate keeps the pins and their comments current.
+<!-- /only -->
 name: CI
 
 on:
@@ -17,16 +20,17 @@ on:
   pull_request:
   workflow_dispatch:
 
-# A new push to a pull request replaces the run before it. A run on the default branch always finishes, because it is
-# the record of that push.
+# A new push stops the run before it, so that minutes are paid once. Nothing goes unchecked by that: a push is compared
+# with the last green one, and so has to check again what the stopped run did not finish. Once the owner lets CI publish
+# images, a run on the default branch finishes and the next one waits, because nothing may stop halfway through that.
 concurrency:
-  group: ci-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  group: ci-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' || vars.PUBLISH_IMAGES != 'true' }}
 
 permissions: {}
 
 env:
-  # Only for the two small jobs that run before or without the settings.
+  # Only for the two small jobs that run before or without the settings, and only until a .nvmrc in the root names it.
   NODE_VERSION: '{{NODE_VERSION}}'
 
 defaults:
@@ -36,8 +40,9 @@ defaults:
 jobs:
   changes:
     name: What runs
-    # The settings are not read yet. Without GitHub's runners, set the repository variable CI_RUNNER.
-    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
+    # The smallest runner, at a third of the price. The settings are not read yet: another one, for example where GitHub's
+    # are not for you, is the repository variable CI_RUNNER.
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-slim' }}
     timeout-minutes: 5
     permissions:
       contents: read
@@ -61,15 +66,18 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
-          node-version: ${{ env.NODE_VERSION }}
+          node-version-file: ${{ hashFiles('.nvmrc') && '.nvmrc' || '' }}
+          node-version: ${{ !hashFiles('.nvmrc') && env.NODE_VERSION || '' }}
       - name: Compare what changed with the settings
         id: plan
         env:
           EVENT_NAME: ${{ github.event_name }}
           BEFORE: ${{ github.event.before }}
           GITHUB_TOKEN: ${{ github.token }}
+<!-- only: releases -->
           # A repository variable. Images are published only after the owner has set it to true.
           PUBLISH_IMAGES: ${{ vars.PUBLISH_IMAGES }}
+<!-- /only -->
         run: node .github/scripts/ci-changes.mjs
 
   security:
@@ -112,14 +120,16 @@ jobs:
       - if: matrix.packageManager == 'pnpm'
         uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
         with:
-          package_json_file: ${{ matrix.folder }}/package.json
+          package_json_file: ${{ matrix.manifest }}
       - if: matrix.toolchain == 'node'
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: ${{ matrix.nodeVersion }}
           node-version-file: ${{ matrix.versionFile }}
-          cache: ${{ matrix.packageManager }}
+          # Only when something is installed: keeping a folder that was never made would fail the job.
+          cache: ${{ matrix.install[0] && matrix.packageManager || '' }}
           cache-dependency-path: ${{ matrix.lockfile }}
+<!-- only: python -->
       - if: matrix.toolchain == 'python'
         uses: astral-sh/setup-uv@1c37ad07a6a961277cf70c0d37d6f313000f5884 # v10.3.0
         with:
@@ -128,11 +138,14 @@ jobs:
           enable-cache: true
           # Whole, because this action looks for it from its working directory.
           cache-dependency-glob: ${{ github.workspace }}/${{ matrix.lockfile }}
+<!-- /only -->
+<!-- only: go -->
       - if: matrix.toolchain == 'go'
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: ${{ matrix.versionFile }}
           cache-dependency-path: ${{ matrix.lockfile }}
+<!-- /only -->
       - name: Cache the tools
         if: matrix.cache != ''
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -162,6 +175,7 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
+<!-- only: docker -->
   compose-smoke:
     name: Local stack
     needs: changes
@@ -172,7 +186,9 @@ jobs:
     with:
       settings: ${{ needs.changes.outputs.settings }}
 
-  # A pull request, a manual run, and every push until publishing is turned on: build, try and scan the images.
+<!-- /only -->
+<!-- only: api-image|web-image -->
+  # A pull request, a manual run, and every push until publishing is turned on: build and check the images.
   images:
     name: Images
     needs: changes
@@ -184,6 +200,8 @@ jobs:
       images: ${{ needs.changes.outputs.image_list }}
       settings: ${{ needs.changes.outputs.settings }}
 
+<!-- /only -->
+<!-- only: releases -->
   # A push once publishing is on: the same checks, then sign and tag. Only after everything else has passed.
   images-publish:
     name: Images (publish)
@@ -201,11 +219,24 @@ jobs:
       settings: ${{ needs.changes.outputs.settings }}
       publish: true
 
+<!-- /only -->
   ci-gate:
     name: ci-gate
-    needs: [changes, security, checks, compose-smoke, images, images-publish]
+    needs:
+      - changes
+      - security
+      - checks
+<!-- only: docker -->
+      - compose-smoke
+<!-- /only -->
+<!-- only: api-image|web-image -->
+      - images
+<!-- /only -->
+<!-- only: releases -->
+      - images-publish
+<!-- /only -->
     if: always()
-    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-slim' }}
     timeout-minutes: 5
     permissions:
       contents: read
@@ -215,7 +246,8 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
-          node-version: ${{ env.NODE_VERSION }}
+          node-version-file: ${{ hashFiles('.nvmrc') && '.nvmrc' || '' }}
+          node-version: ${{ !hashFiles('.nvmrc') && env.NODE_VERSION || '' }}
       - name: Every job that had to run passed
         env:
           NEEDS: ${{ toJSON(needs) }}

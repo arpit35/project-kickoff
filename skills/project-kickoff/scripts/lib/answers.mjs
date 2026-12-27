@@ -3,6 +3,8 @@ import { readFileSync } from 'node:fs';
 import { UsageError } from './cli.mjs';
 import { FORMS, PARTS } from './parts.mjs';
 
+export const ANSWERS_FILE = 'research/kickoff.json';
+
 const oneLine = (max) => (value) => {
   if (typeof value !== 'string' || value.trim() === '') return 'must be a text';
   if (value !== value.trim()) return 'has a space at the start or the end';
@@ -29,11 +31,24 @@ const modules = (value) =>
     ? null
     : 'must be a list of module names, or []';
 
-const paths = (value) =>
+const isPath = (value) => typeof value === 'string' && /^(?!\.{0,2}\/|.*\/\.\.?(\/|$))[^\\]+$/.test(value);
+const isObject = (value) => typeof value === 'object' && value !== null && !Array.isArray(value);
+
+const leftOut = (value) =>
   Array.isArray(value) &&
-  value.every((item) => typeof item === 'string' && /^(?!\.{0,2}\/|.*\/\.\.?(\/|$))[^\\]+$/.test(item))
+  value.every((item) => isPath(item) || (isObject(item) && isPath(item.path) && oneLine(200)(item.why) === null))
     ? null
-    : 'must be a list of paths from the project folder, a folder with "/" at its end';
+    : 'must be a list of paths from the project folder, a folder with "/" at its end, each alone or as { "path", "why" }';
+
+const later = (value) =>
+  isObject(value) && Object.entries(value).every(([file, until]) => isPath(file) && oneLine(60)(until) === null)
+    ? null
+    : 'must be an object such as { "docs/x.md": "S-004" }: a path from the project folder, and the slice or milestone it waits for';
+
+const pieces = (value) =>
+  Array.isArray(value) && value.every((item) => typeof item === 'string')
+    ? null
+    : 'must be a list of names from assets/pieces.json, or [] for none of them';
 
 const parts = (value) =>
   Array.isArray(value) && value.every((item) => PARTS.includes(item))
@@ -71,6 +86,8 @@ const FIELDS = {
       'something that runs and answers others, "remote" for a repository online with checks there; [] for a command ' +
       'line tool or a library without one',
   },
+  // The pieces of Docker and CI. Without this answer the project gets all of them (pieces.mjs).
+  pieces: { check: pieces },
   form: { check: (value) => (FORMS.includes(value) ? null : 'must be "whole" or "lean"') },
   nodeVersion: {
     check: version,
@@ -87,7 +104,8 @@ const FIELDS = {
     ),
     fallback: NO_OWNER,
   },
-  leftOut: { check: paths },
+  leftOut: { check: leftOut },
+  later: { check: later },
   date: { check: matching(/^\d{4}-\d{2}-\d{2}$/, 'a date as YYYY-MM-DD') },
 };
 

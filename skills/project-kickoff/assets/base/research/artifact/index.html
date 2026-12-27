@@ -1,9 +1,12 @@
 <!doctype html>
-<html lang="en" data-words="project">
+<html lang="en" data-words="project" data-keep="" data-forecast="">
   <head>
     <meta charset="utf-8" />
     <!-- The title is the page's name; build-data.mjs puts the project's name before it, a summary in claude:search,
-         puts the stylesheets, scripts and fonts of src/ into this page, and writes dist/. -->
+         puts the stylesheets, scripts and fonts of src/ into this page, and writes dist/.
+         On <html>: data-words="plain" takes the words of the trade out of the page's own texts, for an owner who builds
+         no software; data-keep names the ones this owner uses all the same, such as "slice milestone"; data-forecast
+         is how many measured slices a forecast needs, and without it there is none (UPDATE.md). -->
     <title>Blueprint</title>
     <meta name="claude:search" content="The plan and the progress of a project, for its owner to review." />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
@@ -36,6 +39,7 @@
       <p class="muted">Loading the plan…</p>
       <noscript><p>This page draws the plan with JavaScript. Turn it on to read it here, or read the Markdown files in <code>research/plan/</code>.</p></noscript>
     </main>
+    <dialog id="zoom" class="zoom" aria-label="A picture of a screen, large"></dialog>
     <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
 
     <!-- data.js is the plan; progress.js is what changes while the project is built. -->
@@ -47,9 +51,11 @@
     <script src="src/overview.js"></script>
     <script src="src/research.js"></script>
     <script src="src/matrix.js"></script>
+    <script src="src/screens.js"></script>
     <script src="src/product.js"></script>
     <script src="src/decisions.js"></script>
     <script src="src/roadmap.js"></script>
+    <script src="src/system.js"></script>
     <script src="src/process.js"></script>
     <script src="src/app.js"></script>
   </body>

@@ -1,7 +1,7 @@
-// Sheet 03: the product by area with every feature, the worked examples, and the recommended flow.
+// Sheet 03: the product by area with its screens and features, the worked examples, and the recommended flow.
 const FILTERS = [
   ['origin', 'Where it comes from', choicesOf(Object.fromEntries(Object.entries(ORIGIN).map(([k, v]) => [k, v[0]])), FEATURES.map((f) => f.origin)), (f) => f.origin],
-  ['release', 'Release', RELEASES.map((r) => [r.id, r.title || r.id]), (f) => f.release],
+  ['release', w('Release'), RELEASES.map((r) => [r.id, r.title || r.id]), (f) => f.release],
   ['priority', 'Priority', choicesOf(PRIORITY, FEATURES.map((f) => f.priority)), (f) => f.priority],
   ['built', 'Progress', Object.entries(BUILT), (f) => builtState(f.id)],
   [
@@ -13,6 +13,7 @@ const FILTERS = [
 ]
 const PV = {
   area: null,
+  screen: null,
   open: new Set(),
   more: false,
   q: '',
@@ -38,6 +39,7 @@ function clearFilters() {
 const productNav = (here) =>
   `<nav class="seg pagenav" aria-label="Product">${[
     ['product', 'Areas and features', FEATURES.length],
+    ['screens', 'Screens', SCREENS.length],
     ['examples', 'Examples', EXAMPLES.length],
     ['flow', 'Recommended flow', FLOW.length],
   ]
@@ -46,14 +48,17 @@ const productNav = (here) =>
 
 function viewProduct(r) {
   const feature = r.feature && FEAT.get(r.feature)
+  PV.screen = r.screen || null
   if (feature) {
+    SV.part.clear()
     if (!matches(feature)) {
       clearFilters()
       toast(`The filters were cleared to show ${feature.id}.`)
     }
     PV.open.add(feature.id)
     PV.area = feature.area
-  } else if (r.area) PV.area = r.area
+  } else if (r.screen) PV.area = SCR.get(r.screen).area
+  else if (r.area) PV.area = r.area
   if (PV.area !== 'all' && !AREA.has(PV.area)) PV.area = AREAS[0]?.id || 'all'
   const head = pageHead('product', 'The product, area by area', 'Every feature says what it is, why it matters and the same thing again in plain words. The tag shows whether it was your idea or a suggestion.')
   if (!FEATURES.length && !AREAS.length)
@@ -68,7 +73,7 @@ function viewProduct(r) {
           <button type="button" class="btn" data-act="more-filters" aria-expanded="${PV.more}" aria-controls="fgroups">Filters ${ICON.chev}</button>
           <button type="button" class="btn btn-ghost" data-act="clear-filters" id="fclear" hidden>Clear all</button></div>
         <div class="fgroups" id="fgroups"${PV.more ? '' : ' hidden'}></div></div>
-      <div id="area-body"></div></div></div>`
+      <div id="area-body"></div></div></div>${wordsSection()}`
 }
 // Redraws the parts that depend on the filters. The word field itself is never redrawn.
 function renderProduct() {
@@ -87,13 +92,16 @@ function renderProduct() {
   }).join('')
   const railRow = (id, name, list) => {
     const hit = list.filter(matches).length
-    return `<a href="#${id === 'all' ? 'product-all' : 'area-' + slug(id)}"${PV.area === id ? ' aria-current="page"' : ''}><span class="k">${id === 'all' ? 'ALL' : esc(id)}</span><span>${esc(name)}</span><span class="k${active && hit ? ' is-hit' : ''}">${active ? `${hit}/${list.length}` : list.length}</span></a>`
+    return `<a href="#${id === 'all' ? 'product-all' : 'area-' + slug(id)}"${PV.area === id && !PV.screen ? ' aria-current="page"' : ''}><span class="k">${id === 'all' ? 'ALL' : esc(id)}</span><span>${esc(name)}</span><span class="k${active && hit ? ' is-hit' : ''}">${active ? `${hit}/${list.length}` : list.length}</span></a>${PV.area === id ? railScreens(id) : ''}`
   }
   $('#rail').innerHTML =
     railRow('all', 'Every area', FEATURES) + AREAS.map((a) => railRow(a.id, a.name, arr(featuresOf.get(a.id)))).join('')
-  $('#area-body').innerHTML = PV.area === 'all' ? allAreas() : oneArea(AREA.get(PV.area))
+  $('#area-body').innerHTML = PV.screen ? oneScreen(SCR.get(PV.screen)) : PV.area === 'all' ? allAreas() : oneArea(AREA.get(PV.area))
   refreshReview()
 }
+/** The screens of the area that is open, under its line in the list. */
+const railScreens = (area) =>
+  arr(screensOfArea.get(area)).map((s) => `<a class="rail-sub" href="${screenHref(s)}"${PV.screen === s.id ? ' aria-current="page"' : ''}><span></span><span>${esc(s.name)}</span></a>`).join('')
 const noMatch = () =>
   `<div class="empty" style="margin-top: 16px"><b>No feature matches.</b><span>Try fewer words, or <button type="button" class="btn btn-ghost" data-act="clear-filters">clear the filters</button></span></div>`
 function allAreas() {
@@ -105,7 +113,7 @@ function allAreas() {
           `<div class="scr-group"><span class="fid">${esc(a.id)}</span><h2 class="h2"><a href="#area-${slug(a.id)}">${esc(a.name)}</a></h2><span class="muted">${plural(l.length, 'feature')}</span></div><div class="flist">${l.map(featureCard).join('')}</div>`,
       )
       .join('') || noMatch()
-  )
+  ) + parkedFold(arr(R.parked))
 }
 function oneArea(a) {
   const all = arr(featuresOf.get(a.id))
@@ -113,37 +121,37 @@ function oneArea(a) {
   const i = AREAS.indexOf(a)
   const link = (x, words) =>
     x ? `<a href="#area-${slug(x.id)}"><span class="label">${words}</span><span>${esc(x.name)}</span></a>` : ''
-  return `<div class="scr-head"><div class="stack">
+  const screens = arr(screensOfArea.get(a.id))
+  const placed = new Set(screens.flatMap(featuresOn))
+  const loose = ['On no screen', all.filter((f) => !placed.has(f.id)).map((f) => f.id)]
+  // An area with one screen is that screen; with several, each has a card, and the features stand under its name.
+  const cards = () =>
+    screens.length === 1 && !loose[1].length
+      ? screenFeatures(screens[0])
+      : screens.length
+        ? featureGroups([...screens.map((s) => [`<a href="${screenHref(s)}">${esc(s.name)}</a>`, featuresOn(s)]), loose], a.id)
+        : `<div class="flist">${shown.map(featureCard).join('')}</div>`
+  return `<div class="stack">
       <div class="row"><span class="tag tag-mono tag-inverse">${esc(a.id)}</span><h2 class="h1">${esc(a.name)}</h2></div>
       <p class="lede">${inl(a.purpose)}</p>
-      ${kv([['Who uses it', inl(a.whoUsesIt)], ['Address', a.route ? `<code>${esc(a.route)}</code>` : '']], 'kv-s')}</div>
-      ${wireframe(a)}</div>
+      ${kv([['Who uses it', inl(a.whoUsesIt)], ['Address', a.route ? `<code>${esc(a.route)}</code>` : '']], 'kv-s')}
+      ${screens.length === 1 ? screenBody(screens[0]) : screens.length ? screenCards(screens) : madeOf(a)}</div>
     <p class="muted small" style="margin-top: 18px">${plural(all.length, 'feature')}${shown.length !== all.length ? `, ${shown.length} shown` : ''}</p>
-    ${shown.length ? `<div class="flist">${shown.map(featureCard).join('')}</div>` : all.length ? noMatch() : empty('No features in this area yet.', 'They arrive with the plan.')}
+    ${shown.length ? cards() : all.length ? noMatch() : empty('No features in this area yet.', 'They arrive with the plan.')}
+    ${parkedFold(arr(R.parked).filter((x) => x.area === a.id))}
     <nav class="pager" aria-label="Area by area">${link(AREAS[i - 1], '← Previous area')}${link(AREAS[i + 1], 'Next area →')}</nav>`
 }
-// An area with an address is a page: its regions are drawn where their names say they are, the others
-// in the middle. Any other area (a command, a library, a screen of a game) is a list of its parts.
-function wireframe(a) {
-  const regions = arr(a.regions)
-  if (!regions.length) return ''
-  if (!a.route) return `<div class="sheetbox pad stack" style="--gap: 6px"><span class="label">What it is made of</span>${list(regions)}</div>`
-  const place = (r) =>
-    /\b(header|top|toolbar|title|navigation|tabs?)\b/i.test(r)
-      ? 'top'
-      : /\b(footer|bottom|status bar|log)\b/i.test(r)
-        ? 'bottom'
-        : /\b(left|side ?bar|menu|rail|filters?)\b/i.test(r)
-          ? 'left'
-          : /\b(right|detail|inspector|panel|drawer|summary)\b/i.test(r)
-            ? 'right'
-            : 'main'
-  const at = (p) => regions.filter((r) => place(r) === p)
-  const box = (p) => at(p).map((r) => `<div class="wr wr-${p}">${esc(r)}</div>`).join('')
-  const col = (p) => (at(p).length ? `<div class="stack wire-${p}">${box(p)}</div>` : '')
-  const cls = `${at('left').length ? '' : ' no-left'}${at('right').length ? '' : ' no-right'}`
-  return `<figure class="sheetbox wire"><div class="wire-frame"><div class="wire-bar"><i></i><i></i><i></i><span>${esc(a.route)}</span></div><div class="wire-body${cls}">${box('top')}${col('left')}${col('main')}${col('right')}${box('bottom')}</div></div><figcaption class="small muted">The regions of this area, as a rough sketch. It is not the design.</figcaption></figure>`
-}
+/** The parts of an area whose screens nobody described: a command, a library, or a plan from before there were screens. */
+const madeOf = (a) =>
+  arr(a.regions).length ? `<div class="sheetbox pad stack" style="--gap: 6px"><span class="label">What it is made of</span>${list(a.regions)}</div>` : ''
+/** What the plan names and does not build. It is in no count. */
+const parkedFold = (rows) =>
+  rows.length
+    ? `<div class="xps" style="margin-top: 22px">${xp('Not part of this build', rows.length, `<ul class="lines">${rows.map((x) => `<li><span><span class="k">${esc(x.id)}</span> <b>${esc(x.title)}</b></span>${x.simple ? `<span>${inl(x.simple)}</span>` : ''}<span class="muted">Why not: ${inl(x.why)}</span></li>`).join('')}</ul>`)}</div>`
+    : ''
+/** The words of this project, from the table in the vision brief. */
+const wordsSection = () =>
+  arr(R.words).length ? section('product-words', 'Words we use', '', `<div class="sheetbox pad">${`<dl class="kv kv-s">${R.words.map((x) => `<dt>${esc(x.word)}</dt><dd>${inl(x.meaning)}</dd>`).join('')}</dl>`}</div>`) : ''
 
 function featureCard(f) {
   const open = PV.open.has(f.id)
@@ -158,8 +166,8 @@ function featureBody(f) {
   const from = [...arr(f.visionRefs).map((x) => (VISION.has(x) ? cite(x) : `your brief ${x}`)), ...arr(f.researchRefs), ...arr(f.gapRefs)]
   return `${f.simple ? `<p class="plain">${inl(f.simple)}</p>` : ''}
     ${kv([['What it is', inl(f.what)], ['Why it matters', inl(f.why)], ['For example', inl(f.example)], ['Comes from', from.length > 1 ? list(from) : from.map(inl).join('')]])}
-    <div class="xps">${xpList('How it behaves', f.behaviour)}${xpList('States', f.states)}${xpList('Done when', f.acceptance)}${xpText('Observability', f.observability)}${xpText('Security', f.security)}${xpList('Risks', f.risks)}${xpList('Open questions', f.openQuestions)}</div>
-    ${kv([['Depends on', refs(f.dependsOn)], ['Needed by', refs(neededBy.get(f.id))], ['Decisions', refs(decisionsOf.get(f.id))], ['Built in', refs(arr(slicesOf.get(f.id)).map((s) => s.id), true)]])}`
+    <div class="xps">${xpList('How it behaves', f.behaviour)}${xpList('States', f.states)}${xpList('Done when', f.acceptance)}${xpText(w('Observability'), f.observability)}${xpText('Security', f.security)}${xpList('Risks', f.risks)}${xpList('Open questions', f.openQuestions)}</div>
+    ${kv([['Until then', inl(f.until)], ['On the screens', refs(screensWith.get(f.id))], ['Depends on', refs(f.dependsOn)], ['Needed by', refs(neededBy.get(f.id))], ['Decisions', refs(decisionsOf.get(f.id))], ['Built in', refs(arr(slicesOf.get(f.id)).map((s) => s.id), true)]])}`
 }
 
 // ------------------------------------------------------------------ examples and flow
@@ -176,7 +184,7 @@ function viewExamples() {
         `example-${slug(e.id)}`,
         `${esc(e.id)} · ${esc(e.title)}`,
         '',
-        `<div class="sheetbox pad">${kv([['Who', inl(e.persona?.who)], ['Wants', inl(e.persona?.goal)], ['Knows', inl(e.persona?.experience)]], 'kv-s')}</div>${steps(arr(e.steps), (s, i) => s.n ?? i + 1, (s) => esc(s.title), (s) => `<p>${inl(s.what)}</p>${refs(s.featureIds)}`)}`,
+        `<div class="sheetbox pad">${kv([['Who', inl(e.persona?.who)], ['Wants', inl(e.persona?.goal)], ['Knows', inl(e.persona?.experience)]], 'kv-s')}</div>${steps(arr(e.steps), (s, i) => s.n ?? i + 1, (s) => esc(s.title), (s) => `<p>${inl(s.what)}</p>${stepScreen(s)}${refs(s.featureIds)}`)}`,
       ),
     ).join('')
   )
@@ -187,5 +195,19 @@ function viewFlow() {
   const first = FIRST5.length
     ? section('flow-first', 'The first five minutes', '', `<div class="sheetbox pad">${kv(FIRST5.map((x) => [x.time, inl(x.what)]), 'kv-s')}</div>`)
     : ''
-  return `${head}${steps(FLOW, (x, i) => x.n ?? i + 1, (x) => esc(x.title), (x) => `<p>${inl(x.what)}</p>${x.why ? `<p class="small muted">${inl(x.why)}</p>` : ''}${refs([x.area, ...arr(x.featureIds)].filter(Boolean))}`)}${first}`
+  const body = (x) => `<p>${inl(x.what)}</p>${x.why ? `<p class="small muted">${inl(x.why)}</p>` : ''}${stepScreen(x)}${refs([x.area, ...arr(x.featureIds)].filter(Boolean))}`
+  const path = (rows) => steps(rows, (x, i) => x.n ?? i + 1, (x) => esc(x.title), body)
+  return `${head}${path(FLOW)}${first}${changedFlow(path)}`
+}
+/** The order the owner had in mind, beside the recommended one, with the reason for every change. */
+function changedFlow(path) {
+  const [own, changes] = [arr(R.ownerFlow), arr(R.changes)]
+  if (!own.length && !changes.length) return ''
+  const row = (x) => `<li><span><span class="muted">You had:</span> ${inl(x.from)}</span><span><span class="muted">Recommended:</span> <b>${inl(x.to)}</b></span><span>${inl(x.why)}</span>${x.source ? `<span class="small muted">${source(x.source)}</span>` : ''}</li>`
+  return section(
+    'flow-changes',
+    'Your order, and what changed',
+    changes.length ? plural(changes.length, 'change') : '',
+    `${changes.length ? `<div class="sheetbox pad"><ul class="lines">${changes.map(row).join('')}</ul></div>` : ''}${own.length ? `<div class="xps">${xp('The order you had in mind', own.length, path(own), !changes.length)}</div>` : ''}`,
+  )
 }

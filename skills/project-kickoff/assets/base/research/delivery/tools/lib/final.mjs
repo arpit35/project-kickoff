@@ -1,10 +1,11 @@
 // The one rule that says whether a run counts, and what else its last line has to tell. A run is final when everything
 // it owed has been checked on the files as they are: each step has a result or a stated reason, each named test ran,
-// a limit for coverage was judged, every changed file was read by a step that ran, and every changed test has a step
-// that runs it.
+// a limit for coverage was judged, every changed file was read by a step or is left to a later run, every changed test ran,
+// and each of them has a step that runs it at the milestone.
 import { posix } from 'node:path'
 
 import { short } from './cli.mjs'
+import { isWhole } from './config.mjs'
 import { globToRegExp, matcher } from './globs.mjs'
 import { isHere, missingPrograms, named, programOf, waysOut } from './programs.mjs'
 import { needsNoStep } from './select.mjs'
@@ -26,7 +27,8 @@ export function readByNone(changed, steps, verify) {
 }
 
 const TEST_FILE = /(?:^|\/)(?:test_[^/]*\.py|[^/]*(?:[._-](?:test|spec)\.[cm]?[jt]sx?|_test\.(?:py|go|dart|rb)|_spec\.rb|Tests?\.(?:java|kt|cs|swift)))$/
-const RUNS_TESTS = ['unit', 'custom', 'docker', 'parity']
+/** Kinds whose steps may run tests without naming any. Only a unit step surely does; the others can be any check. */
+const MAY_RUN_TESTS = ['unit', 'custom', 'docker', 'parity']
 /** A word of a command that is a pattern of files, and not a text with a star in it. */
 const isPattern = (word) => {
   try {
@@ -39,26 +41,62 @@ const isPattern = (word) => {
 /**
  * The tests a step can run: its "tests", the patterns and folders that a test command names, and for a step of tests
  * that names neither, all it reads. Its "inputs" alone say when it runs, not which tests: a type check reads a test too.
+ * A step that can be any check and has no "inputs" either stands for no test. One script of our own, such as a check of
+ * the records, would otherwise stand for the tests of everybody, and nobody would see that a new package has none run.
  */
 export function testsOf(step) {
   const at = step.cwd === '.' ? '' : `${step.cwd}/`
   const words = [step.command, step.scoped, step.rerun].flatMap((c) => c ?? []).map((w) => w.replace(/^\.\//, '').replace(/\/(?:\.\.\.)?$/, ''))
   const named = words.some((w) => /test|spec/i.test(w)) ? words.filter((w) => w && !w.startsWith('-') && !/^\.*$/.test(w)) : []
   const patterns = named.filter(isPattern)
-  const isOne = matcher([...(step.tests ?? []), ...patterns.map((w) => at + w), ...(!step.tests && RUNS_TESTS.includes(step.kind) ? (step.inputs ?? ['**']) : [])])
+  const says = [...(step.tests ?? []), ...patterns.map((w) => at + w)]
+  const reads = MAY_RUN_TESTS.includes(step.kind) ? (step.inputs ?? (step.kind === 'unit' ? [`${at}**`] : [])) : []
+  const isOne = matcher(says.length ? says : reads)
   return (path) => isOne(path) || named.some((w) => path === at + w || path.startsWith(`${at}${w}/`))
 }
 
-/** The changed test files that no step of the configuration runs. Nobody would see them red. */
-export function runByNone(changed, verify) {
-  const runners = verify.steps.map(testsOf)
+const testsAmong = (changed, verify) => {
   const isExcused = needsNoStep(verify)
-  return changed.filter((c) => !c.deleted && TEST_FILE.test(c.path) && !isExcused(c.path) && !runners.some((runs) => runs(c.path))).map((c) => c.path)
+  return changed.filter((c) => !c.deleted && !c.noFile && TEST_FILE.test(c.path) && !isExcused(c.path)).map((c) => c.path)
 }
 
-/** The steps that answer for a file: those that ran, and in the builder's own check those left to the validator. */
-export const answering = (steps, mode, { ran, later }) =>
-  steps.filter((s) => ran(s.id) || (mode === 'own' && later(s.id) === 'validator'))
+/**
+ * The changed test files that no milestone runs. Nobody would see them red once their slice is done. A step that the owner
+ * took out counts, because that was decided.
+ */
+export function runByNone(changed, verify) {
+  const runners = verify.steps.filter((s) => s.off || s.modes.includes('full')).map(testsOf)
+  return testsAmong(changed, verify).filter((path) => !runners.some((runs) => runs(path)))
+}
+
+/**
+ * The slice's own tests that this run leaves out: a step runs them later, and none did now. `seen(step)` says whether a
+ * step ran, is left to the validator, or could not run here, which the last line tells anyway.
+ */
+export function ownLeftOut(changed, verify, seen) {
+  const now = verify.steps.filter(seen).map(testsOf)
+  const lost = new Set(runByNone(changed, verify))
+  return testsAmong(changed, verify).filter((path) => !lost.has(path) && !now.some((runs) => runs(path)))
+}
+
+/**
+ * How the changed files stand to the steps. `none`: no step reads them. `later`: only one that is left to the checkpoint or
+ * to the milestone does. `ran(step)` says whether a step ran, or will at the validator's; `later(step)` who runs it.
+ */
+export function readersOf(changed, verify, { ran, later }) {
+  const now = verify.steps.filter(ran)
+  const waits = verify.steps.filter((s) => !now.includes(s) && later(s))
+  const open = new Set(readByNone(changed, now, verify))
+  const none = readByNone(changed, [...now, ...waits], verify)
+  return { none, later: [...open].filter((path) => !none.includes(path)) }
+}
+
+/** For readersOf and ownLeftOut: what the steps of a run have done, and what is left to whom. */
+export function standsIn({ mode, run, steps: records }) {
+  const laterOf = (s) => records[s.id]?.later
+  const hasRun = (s) => records[s.id]?.ok !== undefined && !run.todo.includes(s.id)
+  return { ran: (s) => hasRun(s) || (mode === 'own' && laterOf(s) === 'validator'), later: laterOf }
+}
 
 /** Why a run does not count yet: an empty list means that it is final. */
 export function whyNotFinal(state, { config, changed, treeNow }) {
@@ -82,7 +120,7 @@ export function whyNotFinal(state, { config, changed, treeNow }) {
   if (waiting.length) why.push(`not run yet: ${waiting.map(label).join(', ')}`)
   if (run.treeId !== treeNow) why.push('files changed since the run')
   const isRecord = matcher(verify.records)
-  if (state.mode !== 'full' && changed.every((c) => isRecord(c.path)))
+  if (!isWhole(state.mode) && changed.every((c) => isRecord(c.path)))
     why.push(`nothing has changed since ${state.base.slice(0, 12)} (${state.baseFrom}): name the commit before the slice's work with --base`)
   why.push(...nothing)
 
@@ -97,25 +135,40 @@ export function whyNotFinal(state, { config, changed, treeNow }) {
   if (unasked.length) why.push(`named, but no step ran it: ${some(unasked)}`)
 
   const unjudged = all.filter((r) => r.ok !== false && (r.gate === 'missing' || r.gate === 'part')).map((r) => r.step)
-  if (unjudged.length) why.push(`coverage was not judged for all that the slice wrote: ${unjudged.join(', ')} (name its tests with --specs, or see "files" and "sources" of the step)`)
+  if (unjudged.length && isWhole(state.mode)) why.push(`coverage was not measured, because tests were red in the whole run: ${unjudged.join(', ')}. Once the last fix is in: --steps ${unjudged.join(',')}`)
+  else if (unjudged.length) why.push(`coverage was not judged for all that the slice wrote: ${unjudged.join(', ')} (name its tests with --specs, or see "files" and "sources" of the step)`)
 
-  const unread = readByNone(changed, answering(verify.steps, state.mode, { ran, later: (id) => records[id]?.later }), verify)
-  if (unread.length) why.push(`no step that ran reads ${some(unread)}: add a step that does, or a reason under verify.notChecked`)
+  const stands = standsIn(state)
+  const { none } = readersOf(changed, verify, stands)
+  if (none.length) why.push(`no step reads ${some(none)}: add a step that does, or a reason under verify.notChecked`)
   const unrun = runByNone(changed, verify)
-  if (unrun.length) why.push(`no step runs the test ${some(unrun)}: give one a pattern for it in "tests", or a reason under verify.notChecked`)
+  if (unrun.length) why.push(`no step runs the test ${some(unrun)} at the milestone: give one a pattern for it in "tests", or a reason under verify.notChecked`)
+  const isTold = (s) => records[s.id]?.notInstalled || records[s.id]?.notSetUp || run.todo.includes(s.id)
+  const leftOut = isWhole(state.mode) ? [] : ownLeftOut(changed, verify, (s) => stands.ran(s) || isTold(s))
+  if (leftOut.length) why.push(`the slice changed the test ${some(leftOut)}, and no step of --${state.mode} runs it: its part needs a step of the kind own-tests or e2e-own with a pattern for it`)
   return why
 }
 
 /** What a reader of the last line has to know besides: what was not there, not counted, or not covered. */
-export function notesOf(state, { config }) {
+export function notesOf(state, { config, changed }) {
+  const { verify } = config
   const all = Object.values(state.steps)
   const idsWhere = (isOne) => all.filter(isOne).map((r) => r.step)
   const every = (key) => [...new Set(all.flatMap((r) => r[key] ?? []))]
   const skipped = all.reduce((sum, r) => sum + (r.tests?.skipped ?? 0), 0)
   const shared = every('shared')
-  const missing = missingPrograms(config.verify.steps.filter((s) => state.steps[s.id]?.notInstalled || state.run.todo.includes(s.id)))
+  const missing = missingPrograms(verify.steps.filter((s) => state.steps[s.id]?.notInstalled || state.run.todo.includes(s.id)))
   const hints = []
-  if (shared.length && !config.verify.mainFlows.length)
+  const { later } = readersOf(changed, verify, standsIn(state))
+  const isExcused = matcher(verify.notChecked.flatMap((n) => n.files))
+  const code = isWhole(state.mode) ? [] : changed.filter((c) => !c.deleted && CODE.test(posix.extname(c.path).slice(1)) && !matcher(verify.records)(c.path)).map((c) => c.path)
+  const unchecked = code.filter(isExcused)
+  if (unchecked.length && unchecked.length === code.length)
+    hints.push('verify.notChecked excuses all the code of this slice, so nothing here says that it works: give it a check of its own (types and its tests), run that by hand, and name it in the report')
+  const handedTests = all.some((r) => r.ok !== undefined && (r.handed === 'all' || r.handed?.length))
+  if (code.length > unchecked.length && !handedTests && !isWhole(state.mode))
+    hints.push('no test of its own ran for the code that this slice changed: write one, or say in the report why none is needed')
+  if (shared.length && !verify.mainFlows.length)
     hints.push(`${shared[0]}, and verify.mainFlows is empty: name the few tests that show that the product still works`)
   if (missing.length && state.mode !== 'full')
     hints.push(`${missing.map(named).join(', ')}: a milestone's run does not start without ${missing.length > 1 ? 'them' : 'it'}. ${waysOut(missing)}`)
@@ -128,6 +181,8 @@ export function notesOf(state, { config }) {
     skippedTests: skipped,
     removedTests: state.removed,
     noTestKnownFor: short(every('unmapped')),
+    readLater: short(later), // only by steps that are left to the checkpoint or the milestone
+    codeNotChecked: short(unchecked),
     hints,
   }
   return Object.fromEntries(Object.entries(notes).filter(([, value]) => (Array.isArray(value) ? value.length : value)))

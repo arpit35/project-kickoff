@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
 
 import { fake, names, sampleProject, TOGETHER } from './lib/testing-sample.mjs'
-import { fits, pinOf } from './lib/versions.mjs'
+import { fits, pinOf, wrongVersions } from './lib/versions.mjs'
 
 const SCANNER = 'no-such-scanner-here'
 const WAITS = `${SCANNER} (secrets)`
@@ -143,6 +143,18 @@ describe('the versions that the project pins', TOGETHER, () => {
     p.repo.commit('pinned')
     p.repo.write('web/src/features/team/team.ts', 'export const team = 2\n')
     assert.equal((await check(p)).last.final, true, 'only the web app changed')
+  })
+
+  it('are asked of a program that the project installs itself, and only once it is there', async (t) => {
+    const p = sampleWith(t)
+    p.repo.write('.nvmrc', '26.15.1\n')
+    const versions = [{ program: '.fake/bin/runtime', pinnedIn: '.nvmrc', file: 'x.json' }]
+    const wrong = () => wrongVersions({ versions, steps: [{ file: 'x.json' }] }, { root: p.repo.root })
+    assert.deepEqual(wrong(), [])
+    install(p, 'runtime', 'v26.14.0')
+    assert.deepEqual(wrong(), ['.fake/bin/runtime is 26.14.0, and .nvmrc wants 26.15.1'])
+    install(p, 'runtime', 'v26.15.1')
+    assert.deepEqual(wrong(), [])
   })
 
   it('are never taken for right when nobody can read them', async (t) => {

@@ -80,6 +80,27 @@ export function usageOf(allEvents, { from, to } = {}) {
   }
 }
 
+/** Does this tool call change the file of that name? Reading it again, days later, is no work on it. */
+function changes(name, input, file) {
+  if (['Read', 'Grep', 'Glob'].includes(name) || !JSON.stringify(input ?? {}).includes(file)) return false
+  return !['Bash', 'PowerShell'].includes(name) || kindOf(name, input) !== 'reading' || /(^|[^0-9&=])>>?\s*[^&\s]|\btee\b|\bsed -i/.test(input.command)
+}
+const isNotice = (event) => event.isCompactSummary || JSON.stringify(event.message?.content ?? '').includes('<task-notification>')
+const isMessage = (event) => event.type === 'user' && !parts(event).some((p) => p.type === 'tool_result') && !isNotice(event)
+
+/**
+ * When the work on a report ended: the end of the turn in which it was changed last, or null when nothing changed it. A
+ * question that somebody asks the agent afterwards is another turn, and the answer is no work on the step.
+ */
+export function endOfWork(allEvents, { report, from, to }) {
+  const events = within(allEvents, from, to)
+  const file = report.split('/').at(-1)
+  const last = events.findLastIndex((e) => e.type === 'assistant' && parts(e).some((p) => p.type === 'tool_use' && changes(p.name, p.input, file)))
+  if (last < 0) return null
+  const next = events.findIndex((e, i) => i > last && isMessage(e))
+  return new Date(events.at(next < 0 ? -1 : next - 1).at).toISOString()
+}
+
 const COMMANDS = [
   ['verify runs', /\b(verify|prove)\.mjs\b/],
   ['tests by hand', /\b(playwright|vitest|jest|pytest|mocha|node --test|(go|cargo|dotnet|gradle|mvn|rake) test|(pnpm|npm|yarn|bun)( run)? test)/],
@@ -92,7 +113,7 @@ const [TESTS, CONTAINERS, BUILDS] = ['tests by hand', 'containers', 'types, lint
 /** The same kinds for the steps of `verify.steps`, so that a project's own programs count as what they are. */
 const STEP_KINDS = {
   static: BUILDS, build: BUILDS, docker: CONTAINERS, parity: TESTS,
-  'own-tests': TESTS, 'e2e-own': TESTS, 'related-unit': TESTS, unit: TESTS, e2e: TESTS,
+  guards: TESTS, 'own-tests': TESTS, 'e2e-own': TESTS, 'related-unit': TESTS, unit: TESTS, e2e: TESTS,
 }
 const RUNNER = /^(npx|bunx|(pnpm|npm|yarn|bun) (exec|run|dlx)|(uv|poetry|pipenv) run) /
 /** The words by which a command is known: "flutter test", "phpunit", "python tools/check.py". */

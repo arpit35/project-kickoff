@@ -95,10 +95,14 @@ The app is in Svelte, the service in Go, the product is a Swift app or a Terrafo
 2. **Fill each from three sources**, in this order: the decisions and the research notes of this project; the official style guide and the current documentation of the language and the framework; what an existing code base already does.
 3. **Write only rules that change what an agent would do.** "Write clean code" changes nothing. "Return errors, never panic outside `main`" does. Give the reason in a clause.
 4. **Carry over what holds in any language**: strictest checks from the first commit, parsing at the boundary, one place that reads the configuration, designed error states, ports and adapters for outside services, tests against the real thing in a container
-   where there is one, generated contracts, no personal data in logs.
+   where there is one, generated contracts, no personal data in logs. **For a server** go through the headings API, Database, Jobs, Other services and Observability of the Python module's file (`assets/modules/backend-python/backend/CLAUDE.md.tmpl`), and take over every rule that names no Python tool: who may call each route, one form of error with an id that leads to the log line,
+   keys for requests that are sent twice, deadlines, how money and time are written, a closed list of the fields in a log.
 5. **Name the tools for each check** (types, lint, format, unit tests, coverage, end-to-end tests, build), and put their commands into `research/delivery/steps/<name>.json`, and for CI into `<name>.ci.json` beside it.
    The modules bring such files; this part has none until the agent writes them, and without them every check is green because it checks nothing. When a language has no tool for one of them, leave the step out and say so in ADR 0002, and for a language that no scanner reads in `notScanned` of `delivery.config.json`.
 6. Keep it within the budget of a nested file (150 lines), because every agent in that part reads it every time.
+
+**Code that several parts share** (`packages/`, `shared/`) gets a file of its own too, a short one: a changed export is changed in every place that uses it, in the same slice, and the types of all users are checked; a fault in it is mended there, with its test there, and not in the part that noticed it; nothing in it imports a part; what comes in has two users
+today, not one and an idea.
 
 The first slice proves the file: what its implementer and validator had to guess is added, what nobody needed is deleted.
 
@@ -152,7 +156,9 @@ Local stand-ins are in [docker.md](docker.md).
 One repository, and in it standalone projects: each has its own manifest, lockfile and checks in its own folder, and the root holds none. The image files are together in `infra/docker/`. The template of ADR 0001 describes it.
 
 - Why one repository: a slice changes the contract, both of its sides and the documents in one commit, and an agent sees all of it.
-- Why no workspace at the root: each project installs, builds and ships alone, CI runs only what changed, and write sets for slices are simply folders.
+- Why no workspace at the root by default: each project installs, builds and ships alone, CI runs only what changed, and write sets for slices are simply folders.
+- **One workspace is right when several parts in the same language share packages**, for example a contract that the app, the server and the site all import: one lockfile, one version of each package, and no copy to keep equal. The price: a change of the lockfile concerns every part. Then the installation is one step for all, each check names the root's `lockfile` and `manifest`
+  (examples in the delivery tools' README, "Other stacks"), `versionFile` is the root's `.nvmrc`, and the packages that the landing page may use stand under `mayImport` in `site/boundaries.json`. Write the choice into ADR 0001 before the first installation.
 - Name a folder after what it holds, for example `frontend/`, `backend/`, `shared/<package>/`, `infra/`, `site/`. Create it when its first slice comes.
 - A single library or tool can stay at the root, where its language's tools expect it.
 - Choose separate repositories when parts have different owners, visibility or release rhythms.

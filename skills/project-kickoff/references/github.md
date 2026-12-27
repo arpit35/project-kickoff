@@ -23,28 +23,34 @@ Everything lands in `.github/`. Do not add a `README.md` there: GitHub would sho
 |---|---|
 | `ci.config.json` | **The settings that fit any project**: runner, time limits, blocking severities, the owner's plan and GitHub's prices |
 | `workflows/ci.yml` | On each push and pull request: finds out what changed, runs the checks of those parts, and ends in one job, `ci-gate` |
-| `workflows/security.yml` | Called by `ci.yml`: secrets in the whole history, pins, permissions, the quick checks of each part, the delivery records, risky code, known holes in dependencies |
+| `workflows/security.yml` | Called by `ci.yml`, one job: secrets in the whole history, pins, permissions, the quick checks of each part, the delivery records, known holes in dependencies; risky code and the tests of the delivery tools when their files changed (`security.when`) |
 | `workflows/compose-smoke.yml` | Called by `ci.yml`: starts the local stack from nothing, asks each app whether it is ready, and runs the commands under `stack.after` |
 | `workflows/images.yml` | Called by `ci.yml`: builds and scans the images. Publishes and signs them only once the owner has turned that on |
 | `workflows/e2e-matrix.yml` | By hand only: a milestone's scenarios on the systems and browsers of its `matrix`. Each job keeps its JUnit report under its system's name, for `matrix-report.mjs` |
-| `scripts/` | What the workflows run, each with a test: `ci-changes`, `ci-gate`, `e2e-cells`, `actions-pinned`, `images-pinned`, `workflow-permissions`, `scanner-exceptions`, `minutes`, `run-commands`. No dependencies; each explains itself with `--help` |
+| `scripts/` | What the workflows run, each with a test: `ci-changes`, `ci-gate`, `e2e-cells`, `actions-pinned`, `images-pinned`, `workflow-permissions`, `scanner-exceptions`, `minutes`, `run-commands`. No dependencies; each explains itself with `--help`. `own-rules.test.mjs` holds the workflows to what the owner decided |
 | `scanners/` | The settings of the secret and dependency scanners, and the list of accepted risks (empty) |
 | `renovate.json`, `CODEOWNERS`, templates | Updates as pull requests; who must review the files that decide how all others are checked; forms for issues and pull requests |
 
 **The checks come from the modules**, one file for each part of the project: `research/delivery/steps/*.ci.json`, with its folders, languages, commands, browsers, shards and images. The workflows hold none of these.
 
+- One Node version for the scripts: `versions.node` in `ci.config.json`, or a `.nvmrc` in the root once there is one.
 - A check runs only when its project exists and its files changed. So the first push is green although there is no code, and a push of records alone runs the security checks and nothing else.
 - "Changed" means since the last push whose CI was green. What a red push broke stays due until it is green, also when the next push touches something else.
 - `ci-gate` fails when a job that had to run was skipped, **and when a changed file is read by no check**. Otherwise a new folder, or a renamed one, would be green for ever.
 
 ## Fitting it to this project
 
-Change the settings first; a workflow only for what no setting can say. `.github/scripts/ci-config.mjs` explains every one, and `node .github/scripts/ci-changes.mjs` shows on your machine what would run and which files no check reads.
+**First the pieces**, in the same list as Docker's ([docker.md](docker.md#fitting-it-to-this-project)): `dependency-scan` (Trivy, the accepted risks), `update-bot` (Renovate), `pull-requests` (`CODEOWNERS` and the form for a request), `python` and `go` (their set-up in the checks). The jobs for the stack and the images follow from the module `docker` and its
+pieces. Secrets, pins, permissions, risky code and records are always there.
+
+Then the settings, and a workflow only for what no setting can say. `.github/scripts/ci-config.mjs` explains every one, and `node .github/scripts/ci-changes.mjs` shows on your machine what would run and which files no check reads.
 
 | The project | What to change |
 |---|---|
 | **Has a part, or a stack, that no module brings** | Write `research/delivery/steps/<name>.ci.json` beside its `<name>.json` for `verify.mjs`, after the example below. A chosen module that does not fit is changed in its own file |
-| Has no frontend, no backend or no Docker | Nothing: without the module there is no file. A check whose project does not exist is skipped, and so are the jobs for the stack and the images; that costs nothing. Who wants such a workflow gone deletes its file and its job in `ci.yml`, takes the job out of `needs` of `ci-gate` and out of `JOBS` in `ci-gate.mjs` (a test compares them), and names the file in `leftOut`. The scanners run in containers on GitHub's machines, not on yours |
+| Has no frontend, no backend or no Docker | Nothing: without the module and its pieces there is no file and no job. A check whose project does not exist yet is skipped; that costs nothing. Who takes a job away later deletes its workflow and its job in `ci.yml` with its line under `needs` of `ci-gate`. The scanners run in containers on GitHub's machines, not on yours |
+| **Has one workspace in the root**, for several parts | `"lockfile"` and `"manifest"` of each check name the root's files, `"folder"` stays the part. An example is in the delivery tools' README, "Other stacks" |
+| Has decisions about CI that must not be passed over | `ownRules` in `ci.config.json`: what may start a run (no clock), on which systems a push may cost minutes, which secrets a workflow may read. `own-rules.test.mjs` holds the workflows to them; put your own beside them |
 | **Is an app for phones** | [Phone apps](#phone-apps) |
 | Other folder names | `folder`, `exists`, `changes`, `lockfile` in the module's file, and the folders under `stack` and `images` in `docker.ci.json` |
 | Is one package in the root | `"folder": "."`, and `changes` that name its source folders and manifests |
@@ -185,7 +191,8 @@ What matters more than the exact price:
 
 - Linux is the cheapest system, and a Mac costs about ten times as much. `prices` in `ci.config.json` has the numbers.
 - A runner whose name is not in `prices` is listed without a price, and then `minutes.mjs` never says that something fits. Add it to `prices.otherRunners`, with 0 for a machine of your own.
-- Each job is rounded up to a whole minute and repeats its set-up. Five checks of twenty seconds are cheaper as one job.
+- Each job is rounded up to a whole minute and repeats its set-up. Five checks of twenty seconds are cheaper as one job. The jobs that only decide something run on the smallest machine, `ubuntu-slim`, at a third of the price.
+- A new push stops the run before it. Nothing goes unchecked: the next one is compared with the last green push. Once images are published, a run on the default branch finishes first.
 - A job that hangs costs up to its time limit. So every job has one (`timeoutMinutes`).
 - A re-run is paid again: `gh run rerun <id> --failed` repeats only what failed.
 
@@ -212,7 +219,7 @@ release. What was left out waits and is named; by the release every cell has run
 | Scanner | Finds | Blocks |
 |---|---|---|
 | gitleaks | Secrets, in every commit | Always |
-| Semgrep | Risky patterns in our own code | From the severity in `security.blocks` on |
+| Semgrep | Risky patterns in our own code | The severities in `security.blocks`. `verify.mjs` asks for the same, except HIGH and CRITICAL, two newer names that Semgrep's own option does not know: such a finding shows first in CI |
 | Trivy | Known holes in dependencies and images, risky settings in container and infrastructure files | Serious ones that have a fix |
 | actionlint | Mistakes in the workflows: an output that nobody writes, a wrong expression, a fault in a shell line | Always |
 | The scripts here, and `compose-lint.mjs` of the docker module | Unpinned actions and images, permissions nobody uses, Compose files against the rules | Always |
@@ -228,6 +235,8 @@ leave the package out, write the test's made-up key so that it does not look lik
 
 Everything is pinned: actions to a commit, images to a digest, packages in lockfiles. A tag can be moved by whoever owns it, or by whoever stole their account. Pins grow old, so a bot has to move them. `renovate.json` groups updates by kind once a week,
 gives a major its own pull request, and waits a few days after each release, because a release with malicious code is usually found within days.
+
+**The pins that came with the set-up are as old as this skill's release.** So look each one up on the first day ([stack.md](stack.md#versions-come-from-live-sources)), the actions in `workflows/` and the images in their `env`, and the same images in the steps of `verify.mjs`. A bot does this only after somebody has switched it on.
 
 Installing the Renovate app gives a third party access to the repository, so it needs the owner's yes. Until then the file does nothing. Without it, look for updates by hand at each milestone. Afterwards check that the first pull request really arrives, and
 that GitHub's own security alerts are on: a guard that was never switched on looks the same as one that finds nothing. For the same reason try the scanners once, on a branch that is thrown away: an old package with a known hole, and a

@@ -16,7 +16,7 @@ function viewOverview() {
   const calls = [
     ...waiting.map((r) => `<p>${statusPill('gate')} ${inl(r.step)}</p>`),
     nowTodo.length && `<p><a href="#overview-todo"><b>${plural(nowTodo.length, 'thing')} only you can do${laterTodo.length ? ' now' : ''}</b></a></p>`,
-    needs.length && `<p><a href="#decisions"><b>${plural(needs.length, 'decision')} for you to make</b></a>, each with a recommendation</p>`,
+    needs.length && `<p><a href="#overview-choices"><b>${plural(needs.length, 'decision')} for you to make</b></a>, each with a recommendation</p>`,
   ].filter(Boolean)
   const simple = HEADLINE.simple || PROJECT.tagline
   return `
@@ -47,6 +47,9 @@ function viewOverview() {
     </div>
   </section>
   ${todoSection()}
+  ${choicesSection()}
+  ${releasesSection()}
+  ${screensSection()}
   ${numbersSection()}
   ${builtSection()}
   ${changesSection()}
@@ -66,10 +69,57 @@ function todoSection() {
   // What can wait is folded, under the headings of the project's own list.
   const groups = [...new Set(laterTodo.map((a) => a.when))].map((when) => [when, laterTodo.filter((a) => a.when === when)])
   const body = !openTodo.length
-    ? empty('Nothing waits for you.', 'Accounts, keys, payments and approvals that only you can give are listed here when they come up.')
-    : `${nowTodo.length ? items(nowTodo, ' sheetbox') : empty('Nothing to do now.', 'What will be needed later is below.')}${groups.length ? `<div class="xps">${groups.map(([when, actions]) => xp(esc(when), actions.length, items(actions))).join('')}</div>` : ''}`
+    ? empty('No account, key, payment or approval is waiting.', 'What only you can get or sign is listed here when it comes up.')
+    : `${nowTodo.length ? items(nowTodo, ' sheetbox') : empty('No account, key, payment or approval is needed today.', 'What will be needed later is below.')}${groups.length ? `<div class="xps">${groups.map(([when, actions]) => xp(esc(when), actions.length, items(actions))).join('')}</div>` : ''}`
   const title = `Your to-do${nowTodo.length ? ` <span class="count">${nowTodo.length}</span>` : ''}`
   return section('overview-todo', title, finished ? `${finished} done before` : '', body)
+}
+
+/** The decisions that wait for the owner, one line each: what the answer holds up, the first needed on top. */
+function choicesSection() {
+  const rows = DECISIONS.filter(needsYou).sort(byNeed)
+  if (!rows.length) return ''
+  return section(
+    'overview-choices',
+    `Decisions for you <span class="count">${rows.length}</span>`,
+    'The one that is needed first is on top. Each has a recommendation.',
+    `<ol class="todo sheetbox">${rows
+      .map((d) => `<li><a href="#decision-${slug(d.id)}"><b>${esc(d.title)}</b></a>${holdsWords(d) ? `<span class="small muted">${holdsWords(d)}</span>` : ''}</li>`)
+      .join('')}</ol>`,
+  )
+}
+
+/** The first release with its milestones, the later ones folded, and the way to what comes later. */
+function releasesSection() {
+  const first = RELEASES.find((r) => milestonesIn(r.id).length)
+  if (!first) return ''
+  const size = (r) => {
+    const n = FEATURES.filter((f) => f.release === r.id).length
+    const ms = milestonesIn(r.id).length
+    return [ms && `${plural(slicesIn(r.id).length, 'slice')} in ${plural(ms, 'milestone')}`, n && plural(n, 'feature')].filter(Boolean).join(' · ')
+  }
+  const row = (m) => `<li><span><a href="#milestone-${slug(m.id)}">${esc(m.title)}</a> <span class="k">${esc(m.id)} · ${plural(live(arr(slicesOfMs.get(m.id))).length, 'slice')}</span></span></li>`
+  const what = (r) => `<p class="prose">${inl(r.goal)}</p>${milestonesIn(r.id).length ? `<ul class="lines">${milestonesIn(r.id).map(row).join('')}</ul>` : ''}`
+  const terms = termWords('slice', 'milestone')
+  const later = laterFeatures().length
+  const rest = RELEASES.filter((r) => r !== first).map((r) => xp(`${esc(r.id)} · ${esc(r.title || r.id)}`, slicesIn(r.id).length ? plural(slicesIn(r.id).length, 'slice') : '', `<p class="small muted">${size(r)}</p>${what(r)}`))
+  return section(
+    'overview-releases',
+    'What comes first, and what comes later',
+    '',
+    `${terms ? `<p class="prose muted">${terms}</p>` : ''}
+    <div class="sheetbox pad stack"><div class="row">${tag(first.id, 'tag-mono')}<h3 class="h3">${esc(first.title || first.id)}</h3><span class="muted small">${size(first)}</span></div>${what(first)}</div>
+    ${rest.length ? `<div class="xps">${rest.join('')}</div>` : ''}
+    ${later ? `<div class="subnav"><a class="chip" href="#roadmap-later">What comes later, and what is done until then <span class="k">${later}</span></a></div>` : ''}`,
+  )
+}
+
+/** A look at the product: a few of its screens, the drawn ones first. */
+function screensSection() {
+  if (!SCREENS.length) return ''
+  const drawn = SCREENS.filter(isDrawn)
+  const some = [...drawn, ...SCREENS.filter((s) => !isDrawn(s))].slice(0, 4)
+  return section('overview-screens', 'How it will look', `<a href="#screens">Every screen (${SCREENS.length})</a>`, screenCards(some))
 }
 
 function numbersSection() {
@@ -77,17 +127,21 @@ function numbersSection() {
   const c = countOf(SLICES)
   const openD = DECISIONS.filter((d) => d.status === 'open').length
   const total = REC.actuals.overall?.totalMin || 0
+  const inSlices = FEATURES.filter((f) => builtState(f.id) !== 'unsliced').length
+  const cut = RELEASES.filter((r) => milestonesIn(r.id).length)
   const kpi = (label, value, text) =>
     `<div class="kpi"><span class="label">${w(label)}</span><span class="v">${value}</span><span class="s">${text}</span></div>`
   const tiles = [
-    kpi('Features', fmt(FEATURES.length), FEATURES.length ? `${by('owner')} your ideas · ${by('research')} from research · ${by('gap')} fill a gap` : 'Planning has not reached them yet.'),
-    kpi('Areas', fmt(AREAS.length), AREAS.length ? esc(few(AREAS.map((a) => a.name))) : 'The screens or parts of the product.'),
+    kpi('Features', fmt(FEATURES.length), FEATURES.length ? `${inSlices < FEATURES.length && SLICES.length ? `${inSlices} ${w('of them are in a slice')}. ` : ''}${by('owner')} your ideas · ${by('research')} from research · ${by('gap')} fill a gap` : 'Planning has not reached them yet.'),
+    SCREENS.length
+      ? kpi('Screens', fmt(SCREENS.length), `${KNOWS_DRAWINGS ? `${SCREENS.filter(isDrawn).length} drawn, ` : ''}in ${plural(AREAS.length, 'area')}. <a href="#screens">See them</a>`)
+      : kpi('Areas', fmt(AREAS.length), AREAS.length ? esc(few(AREAS.map((a) => a.name))) : 'The screens or parts of the product.'),
     kpi('Gaps found', fmt(GAPS.length), GAPS.length ? `${criticWords()}<a href="#research-gaps">Read them</a>` : 'Research has not reported yet.'),
     kpi('Decisions', fmt(DECISIONS.length), DECISIONS.length ? `${openD ? `${openD} still open` : 'All settled'}. <a href="#decisions">See them</a>` : 'None recorded yet.'),
     kpi('Competitors', fmt(COMPETITORS.length), COMPETITORS.length ? '<a href="#research-competitors">What each one does</a>' : 'None studied yet.'),
-    kpi('Milestones', fmt(MILESTONES.length), RELEASES.length ? `in ${plural(RELEASES.length, 'release')}: ${esc(few(RELEASES.map((r) => r.id)))}` : 'Being planned.'),
+    kpi('Milestones', fmt(MILESTONES.length), cut.length ? `in ${plural(cut.length, 'release')}: ${esc(few(cut.map((r) => r.id)))}` : 'Being planned.'),
     kpi('Slices built', c.total ? `${c.validated}<small>of ${c.total}</small>` : '—', c.total ? '<a href="#roadmap">The roadmap</a>' : 'Being planned.'),
-    kpi('Time so far, measured', dur(total), total ? `Agents at work, in ${plural(REC.actuals.overall.runs || 0, 'run')}.` : 'Nothing measured yet. An estimate is never shown.'),
+    kpi('Time so far, measured', dur(total), total ? `Agents at work, in ${plural(REC.actuals.overall.runs || 0, 'run')}.` : 'Nothing measured yet.'),
   ]
   return section(
     'overview-numbers',
@@ -110,7 +164,7 @@ function releaseBars() {
   const max = Math.max(...rows.map((x) => x.total), 0)
   if (!max) return ''
   const bar = (n) => (n ? `<i class="b-W" style="width:${((n / max) * 62).toFixed(1)}%"></i>` : '')
-  return `<div class="sheetbox pad stack"><div class="row spread"><h3 class="h3">Features in each release</h3>
+  return `<div class="sheetbox pad stack"><div class="row spread"><h3 class="h3">${w('Features in each release')}</h3>
     <div class="legend"><span><i class="b-idea"></i>Your ideas</span><span><i class="b-sugg"></i>Suggested by the research</span></div></div>
     <div class="bars">${rows
       .map(
@@ -161,11 +215,15 @@ function deferredSection() {
 
 function reviewSection() {
   if (!FEATURES.length && !DECISIONS.length) return ''
+  // For an owner who builds no software the research comes last: they judge the product, not the market.
+  const gaps = GAPS.length && 'Read the <a href="#research-gaps">gaps and recommendations</a>: what the market lacks, and what it means for this project.'
   const steps = [
-    GAPS.length && 'Read the <a href="#research-gaps">gaps and recommendations</a>: what the market lacks, and what it means for this project.',
+    !PLAIN && gaps,
     DECISIONS.length && 'Settle the <a href="#decisions">decisions</a>. Each has a recommendation; choose otherwise where you disagree.',
+    SCREENS.length && 'Look at <a href="#screens">every screen</a>. Does it show what you had in mind?',
     FEATURES.length && 'Walk the <a href="#product">product</a>, area by area. Mark a feature <b>Keep</b>, <b>Change</b> or <b>Cut</b>, and add a note when you want something different.',
     MILESTONES.length && 'Check the <a href="#roadmap">roadmap</a>: is the first thing you can use the right one, and is the order right?',
+    PLAIN && gaps,
     'What you do not mark stays as planned.',
   ].filter(Boolean)
   return section(

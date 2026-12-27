@@ -19,14 +19,20 @@ const shell = findShell()
 /** The values that the image has when nobody sets any. */
 const dockerfile = [join(HERE, '../web.Dockerfile'), join(HERE, '../web.Dockerfile.tmpl')].find(existsSync)
 const DEFAULTS = Object.fromEntries(
-  [...readFileSync(dockerfile, 'utf8').matchAll(/^\s+(WEB_\w+)=("?)(.*?)\2(?: \\)?$/gm)].map(([, name, , value]) => [name, value]),
+  [...readFileSync(dockerfile, 'utf8').matchAll(/^\s+(WEB_\w+)=("?)(.*?)\2(?: \\)?$/gm)].map(([, name, , value]) => [
+    name,
+    value,
+  ]),
 )
 
 /** Reads the file in as nginx's start script does, and says whether the script goes on. */
 function start(values) {
   const env = { ...process.env, ...DEFAULTS, ...values }
   if (process.platform === 'win32') env.PATH = `${dirname(shell)}${delimiter}${process.env.PATH}`
-  const { status, stdout, stderr } = spawnSync(shell, ['-c', 'set -e; . "$1"; echo goes on', 'sh', FILE], { env, encoding: 'utf8' })
+  const { status, stdout, stderr } = spawnSync(shell, ['-c', 'set -e; . "$1"; echo goes on', 'sh', FILE], {
+    env,
+    encoding: 'utf8',
+  })
   return { status, said: (stdout + stderr).trim() }
 }
 
@@ -37,19 +43,25 @@ describe('the settings of the web container', { skip: !shell && 'there is no POS
   })
 
   for (const [what, values] of [
-    ['of the local stack', {
-      WEB_ENVIRONMENT: 'local',
-      WEB_SIGN_IN_URL: 'http://localhost:8180/realms/app',
-      WEB_CSP_CONNECT_SRC: "'self' http://localhost:8180 http://localhost:8333 ",
-      WEB_HSTS: '',
-    }],
-    ['of a server', {
-      WEB_API_URL: 'https://api.example.com/v1',
-      WEB_SIGN_IN_URL: 'https://id.example.com:8443/realms/app',
-      WEB_TELEMETRY_URL: 'https://telemetry.example.com/collect/abc123',
-      WEB_CSP_CONNECT_SRC: "'self' https://api.example.com https://*.files.example.com wss://live.example.com/feed",
-      WEB_HSTS: 'max-age=63072000; includeSubDomains; preload',
-    }],
+    [
+      'of the local stack',
+      {
+        WEB_ENVIRONMENT: 'local',
+        WEB_SIGN_IN_URL: 'http://localhost:8180/realms/app',
+        WEB_CSP_CONNECT_SRC: "'self' http://localhost:8180 http://localhost:8333 ",
+        WEB_HSTS: '',
+      },
+    ],
+    [
+      'of a server',
+      {
+        WEB_API_URL: 'https://api.example.com/v1',
+        WEB_SIGN_IN_URL: 'https://id.example.com:8443/realms/app',
+        WEB_TELEMETRY_URL: 'https://telemetry.example.com/collect/abc123',
+        WEB_CSP_CONNECT_SRC: "'self' https://api.example.com https://*.files.example.com wss://live.example.com/feed",
+        WEB_HSTS: 'max-age=63072000; includeSubDomains; preload',
+      },
+    ],
   ]) {
     it(`${what} are good`, () => assert.deepEqual(start(values), { status: 0, said: 'goes on' }))
   }
@@ -66,7 +78,7 @@ describe('the settings of the web container', { skip: !shell && 'there is no POS
     ['a script instead of an address', 'WEB_TELEMETRY_URL', 'javascript:alert(1)'],
     ['a quote that ends the JSON', 'WEB_TELEMETRY_URL', 'https://t.example.com/","x":"'],
     ['a second directive in the policy', 'WEB_CSP_CONNECT_SRC', "'self'; script-src *"],
-    ['a second header', 'WEB_CSP_CONNECT_SRC', "'self'\" always; add_header X-Other \"1"],
+    ['a second header', 'WEB_CSP_CONNECT_SRC', '\'self\'" always; add_header X-Other "1'],
     ['every server at once', 'WEB_CSP_CONNECT_SRC', '*'],
     ['every server with https', 'WEB_CSP_CONNECT_SRC', "'self' https:"],
     ['a policy that is empty', 'WEB_CSP_CONNECT_SRC', ''],

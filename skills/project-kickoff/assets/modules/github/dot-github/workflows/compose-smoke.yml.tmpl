@@ -1,5 +1,6 @@
 # Starts the local stack from nothing, as a new developer would: prepare it (write .env), start the services, start each
-# app that exists, and ask it whether it is ready. Then come the commands that need a running stack. The rules for the files are among the quick checks in security.yml.
+# app that exists, and ask it whether it is ready. Then come the commands that need a running stack. The rules for the
+# files are among the quick checks in security.yml. `node infra/docker/stack-try.mjs` does the same on your machine.
 name: Local stack
 
 on:
@@ -19,8 +20,6 @@ defaults:
 env:
   # renovate: datasource=github-releases depName=docker/compose
   COMPOSE_VERSION: v5.6.0
-  # A container that cannot start gives up after three tries here, instead of starting for ever (compose.yaml).
-  STACK_RESTART: on-failure:3
 
 jobs:
   compose-smoke:
@@ -47,8 +46,12 @@ jobs:
         env:
           COMMANDS: ${{ toJSON(fromJSON(inputs.settings).stack.prepare) }}
         run: bash "$GITHUB_WORKSPACE/.github/scripts/run-commands.sh" each
+      # Without services of its own, for example when the apps are all there is, there is nothing to start yet.
       - name: Start the services
-        run: docker compose up --detach --wait --wait-timeout "$WAIT_SECONDS"
+        run: |
+          if [ -n "$(docker compose config --services)" ]; then
+            docker compose up --detach --wait --wait-timeout "$WAIT_SECONDS"
+          fi
       - name: Start each app and ask it whether it is ready
         run: |
           list="$(jq -r '.[] | [.service, .url] | @tsv' <<< "$APPS")"

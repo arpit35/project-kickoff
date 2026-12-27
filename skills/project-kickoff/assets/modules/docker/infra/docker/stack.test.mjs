@@ -6,18 +6,8 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { after, describe, it } from 'node:test'
 
-import {
-  addressLines,
-  failedIn,
-  holderOf,
-  isNewEnough,
-  listening,
-  main,
-  planPorts,
-  portTest,
-  portVariables,
-  SETTINGS,
-} from './stack.mjs'
+import { SETTINGS } from './common.mjs'
+import { addressLines, main } from './stack.mjs'
 
 const made = []
 after(() => made.forEach((dir) => rmSync(dir, { recursive: true, force: true })))
@@ -128,13 +118,6 @@ describe('what is in the way', () => {
       assert.equal((await ask(['check'], root, docker({ context }))).code, 0)
   })
 
-  it('compares versions as numbers', () => {
-    assert.ok(
-      isNewEnough('v5.6.0', [2, 24]) && isNewEnough('2.24.0-desktop.1', [2, 24]) && !isNewEnough('2.9.1', [2, 24]),
-    )
-    assert.ok(!isNewEnough('dev', [2, 24]))
-  })
-
   it('is old data without its .env, because new passwords would lock it', async () => {
     const root = repo()
     const it = docker({ volumes: [['shop_data', 'data']] })
@@ -160,93 +143,6 @@ describe('what is in the way', () => {
     const root = repo({ '.env': 'DB_PASSWORD=x\n' })
     const mine = docker({ rows: [{ Service: 'db', State: 'running', Publishers: [{ PublishedPort: 5432 }] }] })
     assert.equal((await ask(['check'], root, mine, { taken: [5432, 8080] })).code, 0)
-  })
-})
-
-describe('ports', () => {
-  const plan = (more) =>
-    planPorts({
-      ports: [
-        { service: 'db', port: 5432 },
-        { service: 'web', port: 5433 },
-      ],
-      own: new Set(),
-      starting: new Set(['db', 'web']),
-      variables: new Map([
-        [5432, 'DB_HOST_PORT'],
-        [5433, 'WEB_HOST_PORT'],
-      ]),
-      mayMove: true,
-      holder: () => 'somebody',
-      isFree: async (port) => ![5432, 5434].includes(port),
-      ...more,
-    })
-
-  it('move to the next one that is free and that no other service wants', async () => {
-    const { moved, problems } = await plan()
-    assert.deepEqual([[...moved], problems], [[['DB_HOST_PORT', 5435]], []])
-  })
-
-  it('stay a problem when nothing can move them', async () => {
-    const { moved, problems } = await plan({ variables: new Map() })
-    assert.equal(moved.size, 0)
-    assert.match(problems[0], /it has no \*_HOST_PORT variable/)
-  })
-
-  it('are found under the value that .env gives them now', () => {
-    assert.deepEqual(
-      [...portVariables([COMPOSE], { DB_HOST_PORT: '6000' })],
-      [
-        [6000, 'DB_HOST_PORT'],
-        [8080, 'WEB_HOST_PORT'],
-      ],
-    )
-  })
-
-  it('are read from the system’s own table on Windows, in any language, and on macOS', async () => {
-    const table = (out) => () => ({ ok: true, out })
-    const windows = table(
-      '  Proto  Lokale Adresse  Remoteadresse  Status  PID\r\n  TCP    127.0.0.1:5432   0.0.0.0:0   ABHÖREN   71\r\n  TCP    [::1]:6379   [::]:0   ABHÖREN   72\r\n  TCP    10.0.0.2:5555   1.2.3.4:443   HERGESTELLT   73\r\n',
-    )
-    assert.deepEqual(
-      [...listening('win32', windows)],
-      [
-        [5432, '71'],
-        [6379, '72'],
-      ],
-    )
-    // A second program may bind there, so the trial alone would say "free".
-    const isFree = portTest('win32', windows, async () => true)
-    assert.deepEqual([await isFree(5432), await isFree(5555)], [false, true])
-    const mac = table('tcp46  0  0  *.3000  *.*  LISTEN\ntcp4  0  0  127.0.0.1.5432  127.0.0.1.50001  ESTABLISHED\n')
-    assert.deepEqual([...listening('darwin', mac).keys()], [3000])
-    assert.equal(listening('linux', mac), null)
-  })
-
-  it('name the program that holds them on each system', () => {
-    const answers = (known) => (command, args) => ({ ok: true, out: known[command] ?? '', args })
-    assert.equal(
-      holderOf(
-        5432,
-        'win32',
-        answers({
-          netstat: '  TCP  0.0.0.0:5432  0.0.0.0:0  LISTENING  71\n',
-          tasklist: '"postgres.exe","71","Services","0","9 K"',
-        }),
-      ),
-      'postgres.exe',
-    )
-    assert.match(holderOf(5432, 'win32', answers({})), /Windows itself/)
-    assert.equal(holderOf(5432, 'darwin', answers({ lsof: 'p71\ncpostgres\n' })), 'postgres')
-    assert.equal(
-      holderOf(
-        5432,
-        'linux',
-        answers({ ss: 'LISTEN 0 244 127.0.0.1:5432 0.0.0.0:* users:(("postgres",pid=71,fd=5))' }),
-      ),
-      'postgres',
-    )
-    assert.equal(holderOf(5432, 'linux', answers({})), 'a program of another user')
   })
 })
 
@@ -293,15 +189,15 @@ describe('up', () => {
     )
   })
 
-  it('takes a job that ended well for no failure', () => {
-    const rows = [
-      { Service: 'done', State: 'exited', ExitCode: 0 },
-      { Service: 'broken', State: 'exited', ExitCode: 1 },
-      { Service: 'again', State: 'restarting' },
-      { Service: 'slow', State: 'running', Health: 'starting' },
-      { Service: 'plain', State: 'running', Health: '' },
-    ]
-    assert.deepEqual(failedIn(rows), ['broken', 'again', 'slow'])
+  it('starts our own apps alone when there is no service for them, and services that have no profile', async () => {
+    const { db, web } = MODEL.services
+    const alone = docker({ model: { ...MODEL, services: { web } } })
+    await ask(['up'], repo({ 'frontend/package.json': '{}' }), alone)
+    assert.deepEqual(alone.changed(), ['docker compose --profile * up --detach --wait --wait-timeout 9 --build web'])
+    const plain = docker({ model: { ...MODEL, services: { db: { ...db, profiles: undefined } } } })
+    const none = JSON.stringify({ stack: { waitSeconds: 9 } })
+    await ask(['up'], repo({ [SETTINGS]: none }), plain)
+    assert.deepEqual(plain.changed(), ['docker compose up --detach --wait --wait-timeout 9'])
   })
 
   it('gives a browser’s address only where a page answers', () => {

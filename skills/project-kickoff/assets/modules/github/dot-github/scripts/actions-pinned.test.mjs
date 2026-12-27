@@ -82,11 +82,14 @@ describe('the command', () => {
     })
     const { code, err, out } = await capture(() => main([], root))
     assert.equal(code, 1)
-    assert.deepEqual(err.split('\n').map((line) => line.split(': ').slice(0, 2).join(': ')), [
-      '.github/actions/unused/action.yml:2: a/unused@main',
-      'tools/setup/action.yaml:3: a/b@main',
-      'tools/inner/action.yml:3: docker://alpine:3',
-    ])
+    assert.deepEqual(
+      err.split('\n').map((line) => line.split(': ').slice(0, 2).join(': ')),
+      [
+        '.github/actions/unused/action.yml:2: a/unused@main',
+        'tools/setup/action.yaml:3: a/b@main',
+        'tools/inner/action.yml:3: docker://alpine:3',
+      ],
+    )
     assert.match(out, /in 5 files, 3 unpinned/)
   })
 

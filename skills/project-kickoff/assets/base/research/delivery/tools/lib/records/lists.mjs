@@ -10,16 +10,9 @@ import { UsageError } from '../repo.mjs'
 import { REPORTS } from '../slice-reports.mjs'
 import { insertValue, setValue } from './json-edit.mjs'
 import { MILESTONES, SLICES, addGate, addRow, changeRow, dayOf, findRow, planEntry, setNextStep, stepOf } from './ledger.mjs'
+import { FOLLOWUPS, LISTS, LOG, OWNER } from './small-lists.mjs'
 
-const FOLLOWUPS = 'research/delivery/followups.md'
-const LOG = 'research/delivery/decisions-log.md'
-const OWNER = 'research/delivery/owner-actions.md'
 const DECISIONS = 'research/plan/decisions.json'
-const COLUMNS = {
-  [FOLLOWUPS]: ['Item', 'Raised by', 'Lands in'],
-  [LOG]: ['Decision', 'Date', 'What and why'],
-  [OWNER]: ['Action', 'Unblocks', 'Raised', 'Done'],
-}
 
 const need = (value, what) => {
   if (!value?.trim()) throw new UsageError(`${what} is missing`)
@@ -27,13 +20,13 @@ const need = (value, what) => {
 }
 const today = (ctx) => dayOf(new Date(ctx.now))
 
-const rowsOf = (ctx, file) => tableRows(ctx.set.read(file), COLUMNS[file], file)
+const rowsOf = (ctx, file) => tableRows(ctx.set.read(file), LISTS[file], file)
 
 /** Adds a row at the end of the last table, or below the line `after`. */
 function append(ctx, file, values, after) {
   const isThere = rowsOf(ctx, file).some((r) => r.cells[0] === values[0].replace(/\s+/g, ' '))
   if (isThere) throw new UsageError(`${file} has this line already`)
-  ctx.set.edit(file, (text) => insertRow(text, COLUMNS[file], values, { file, after }))
+  ctx.set.edit(file, (text) => insertRow(text, LISTS[file], values, { file, after }))
 }
 
 /** The one row that begins with these words. */
@@ -87,17 +80,20 @@ export function decision(ctx, [title], o) {
       ctx.set.edit(DECISIONS, (text) => setValue(text, ['decisions', plan.index, key], value))
   } else if (o.answer !== undefined) throw new UsageError('--answer goes with --status approved or --status overridden')
   const name = title.trim() === id ? `${id}: ${plan.entry.title}` : title.trim()
-  ctx.set.edit(LOG, (text) => insertRow(text, COLUMNS[LOG], [name, today(ctx), said], { file: LOG }))
+  ctx.set.edit(LOG, (text) => insertRow(text, LISTS[LOG], [name, today(ctx), said], { file: LOG }))
 }
 
 /** The lists of the owner's actions: `{ heading, first, last }`, the heading above each and the lines of its table. */
 function ownerLists(ctx) {
   const lines = ctx.set.read(OWNER).split('\n')
-  return findTables(lines, COLUMNS[OWNER], OWNER).map(({ head, end }) => {
+  return findTables(lines, LISTS[OWNER], OWNER).map(({ head, end }) => {
     const heading = lines.slice(0, head).findLast((line) => /^##\s/.test(line)) ?? ''
     return { heading: heading.slice(2).trim(), first: head, last: end - 1 }
   })
 }
+
+/** Do the owner's actions stand under headings, so that a new one has to say which? */
+export const hasHeadings = (ctx) => ownerLists(ctx).length > 1
 
 /** The list under the heading that `--when` names, by its first words. A file with one list needs no `--when`. */
 function listFor(ctx, when) {

@@ -1,4 +1,4 @@
-// The little Markdown the project's own process file uses: paragraphs, lists, tables, headings and
+// The little Markdown the project's own files use, its process and its research notes: paragraphs, lists, tables, headings and
 // code. The words inside go through inl(), so everything is escaped.
 const MD_ITEM = /^(\s*)(?:[-*]|(\d+)\.)\s+(.*)$/
 const mdCells = (line) => line.trim().replace(/^\||\|$/g, '').split(/(?<!\\)\|/).map((c) => c.trim().replaceAll('\\|', '|'))
@@ -7,7 +7,7 @@ function md(text) {
   const lines = String(text || '').split('\n')
   const out = []
   let i = 0
-  const isStart = (line) => /^\s*(```|\||#{3,}\s)/.test(line) || MD_ITEM.test(line)
+  const isStart = (line) => /^\s*(```|\||#{1,6}\s)/.test(line) || MD_ITEM.test(line)
   while (i < lines.length) {
     const line = lines[i]
     if (!line.trim()) i++
@@ -20,7 +20,7 @@ function md(text) {
       while (/^\s*\|/.test(lines[i] || '')) rows.push(mdCells(lines[i++]))
       const [head, , ...body] = rows
       out.push(`<div class="tbl-wrap" role="region" aria-label="Table" tabindex="0"><table class="tbl"><thead><tr>${head.map((c) => `<th scope="col">${inl(c)}</th>`).join('')}</tr></thead><tbody>${body.map((r) => `<tr>${r.map((c) => `<td>${inl(c)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`)
-    } else if (/^\s*#{3,}\s/.test(line)) {
+    } else if (/^\s*#{1,6}\s/.test(line)) {
       out.push(`<h3 class="h3">${inl(line.replace(/^\s*#+\s+/, ''))}</h3>`)
       i++
     } else if (MD_ITEM.test(line)) {

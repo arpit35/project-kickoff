@@ -57,7 +57,7 @@ names the value to set.
 | Split when | How |
 |---|---|
 | It is over a limit | Move out the feature that shares the least with the others |
-| A single feature is too large | Along its use: first the simple case from end to end, then the special ones. The feature gets an entry in `featureSplits`, and each criterion has one owner |
+| A single feature is too large | Along its use: first the simple case from end to end, then the special ones ([below](#a-feature-cut-in-two)) |
 | One part waits for something (a key, a decision, another slice) and the rest does not | Cut there, so that nothing waits in vain |
 | Half of it is unproven | A spike first (below) |
 | It has a user interface in two of the parts in `plan.folders` | Always: each part has its own design rules. Two systems with one design, such as the native apps for two kinds of phone, are one part and one slice; if that is too large, cut along the use. One system before the other is the owner's decision |
@@ -68,6 +68,20 @@ names the value to set.
 | One cannot be proven without the other | One of them waits for the owner |
 
 A slice far below the limits is fine when it stands for itself. Each one that does not wastes a start and a validation.
+
+### A feature cut in two
+
+Whoever builds one half reads the brief of that half and nothing else. A rule that no half names is built by nobody, and
+no criterion misses it. So the entry in `featureSplits` shares out all three:
+
+- **each criterion** to exactly one slice, in that slice's `acceptance` (`"AAA-02 #1"`);
+- **each line of `behaviour` and of `states`** to at least one, in `rules`, by its number. A rule that both halves have to
+  keep ("no amount is ever rounded") stands in both. The first half gets what its simple case shows to a user, the states
+  "empty" and "error" among it; a state that only the later half can reach goes there;
+- when a line belongs half to each, write it as two lines in the feature, before you count.
+
+A later **release** takes over a part in another way: it is a feature of its own, with `restOf`
+([features.md](features.md#a-feature-in-two-releases)).
 
 ### Order
 
@@ -118,11 +132,14 @@ validator what was not asked for. `next-slices.mjs` works out from it which slic
 ### What a slice entry needs
 
 `scope.out` names what a builder would be tempted to add, with the slice that brings it. What no slice brings stands
-there without one, in words for the owner, who reads it in the outline of the plan. `tests` say on which level each
-criterion is proven. A risk in words protects nothing: each trap you name has a criterion, a test, or a fault built in
-on purpose that a test must notice. `acceptance` holds only what no feature says. `validationTier` is `light` for pure documents
-and configuration and `full` for everything else. No hours, no sizes in words: a builder who sees an estimate works to
-fill it.
+there without one, in words for the owner, who reads it in the outline of the plan. `drawings` names the screens of
+`areas.json` that the slice builds or changes, and its brief shows their pictures. A screen that has none is drawn by
+the first slice that names it, before it is built: in the look of the design of record, in every state, wide and on a
+phone. For that its `writeSet` holds the folder of the design, `docs/design/<name>/**`, as soon as there is one, and it
+is a reason to give the slice less of the rest. `tests` say on which level each criterion is proven. A risk in words
+protects nothing: each trap you name has a criterion, a test, or a fault built in on purpose that a test must notice.
+`acceptance` holds only what no feature says. `validationTier` is `light` for pure documents and configuration and
+`full` for everything else. No hours, no sizes in words: a builder who sees an estimate works to fill it.
 
 ## Milestones and releases
 

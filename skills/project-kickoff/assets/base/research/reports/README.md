@@ -28,7 +28,8 @@ or for our own work the path of a file in the repository. After every change run
     `summary`, `recommendation`, `keyFindings` (`finding`, `confidence`: `verified`, `reported` or `inferred`,
     `source`), `risks`, `openQuestions`. Only findings that decide something.
   - `competitors`: every product worth showing: `id`, `name`, `category`, `status` (`active`, `stale`, `acquired`,
-    `discontinued`), `whatItDoes`, `pricing`, `strengths`, `weaknesses`, `lesson`, `url`.
+    `discontinued`), `whatItDoes`, `pricing`, `strengths`, `weaknesses`, `lesson`, `url`, and `notesFile` when it has a
+    dossier: the page opens it from there.
 - `competitor-matrix.json`
   - `asOf` (the date), `method` (two sentences on how the ratings were made), `levels`, `groups`, `capabilities`
     (`id`, `name`, `group`, `definition`).

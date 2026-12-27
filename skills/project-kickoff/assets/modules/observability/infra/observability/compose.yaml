@@ -8,7 +8,7 @@
 
 x-service: &service
   profiles: [observability]
-  restart: ${STACK_RESTART:-unless-stopped}
+  restart: ${STACK_RESTART:-on-failure:3}
   init: true
   logging: { driver: local }
 

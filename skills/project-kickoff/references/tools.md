@@ -72,7 +72,7 @@ The commands of the modules expect these names. The first slice of each part cre
 Node, git and the project's own package managers are needed from the start. Three scanners and Docker are used when they are there: gitleaks (secrets), Semgrep (risky code) and Trivy (known holes). Without one, a slice's run
 says so and goes on; a milestone's run stops before its first step, because nobody else checks it before the push. `doctor.mjs` is not green until each one is installed, runs from its image, or has its step taken out by
 a decision of the owner (`"off": "D04"`). Ask once, in K6, for all of them: a program on their machine needs their yes. The other way, the images that CI uses, is in the README of the tools under
-[Scanners](../assets/base/research/delivery/tools/README.md#scanners).
+[Scanners](../assets/base/research/delivery/tools/README.md#scanners). **Install gitleaks as a program at least**: it is one file and runs in every slice, and in a container its start is added every time, which on a slow disk can take longer than the scan. Semgrep in a container is worth it on Windows; Trivy runs only at checkpoints and milestones, so its container does no harm.
 
 ## Does it work? On a repository that is still empty
 

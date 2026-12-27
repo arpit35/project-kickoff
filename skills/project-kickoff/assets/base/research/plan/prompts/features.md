@@ -4,12 +4,13 @@ Read [`_shared.md`](_shared.md) first; it holds for every brief here.
 
 **Goal.** Everything your areas have to do, as features that a stranger can build and another stranger can prove.
 
-**Yours.** `research/plan/features/<AREA>.json` for each area in your spawn message, and
-`research/reports/plan/<AREA>.md` (one note for all of them, named after the first). Your spawn message also lists the
-points of the vision, the gaps and the recommendations that were given to you. Each one ends in a feature, in a
-proposed decision, or under "left out" with its reason. None may simply disappear.
+**Yours.** `research/plan/features/<AREA>.json` for each area in your spawn message, the `screens` of these areas in
+`research/plan/areas.json`, and `research/reports/plan/<AREA>.md` (one note for all of them, named after the first). Your
+spawn message also lists the points of the vision, the gaps and the recommendations that were given to you. Each one ends in
+a feature, in a proposed decision, under `parked`, or under "left out" with its reason. None may simply disappear.
 
-**Not yours.** Areas, releases, slices and decisions. Propose changes to them in your note.
+**Not yours.** The areas themselves, releases, slices and decisions. Propose changes to them in your note. Others fill
+`areas.json` beside you: read it again right before each edit, and change only the lines of your areas.
 
 ## Steps
 
@@ -21,7 +22,8 @@ proposed decision, or under "left out" with its reason. None may simply disappea
    "Team management"; that is an area. Order them so that each comes after what it needs.
 3. **Write each feature completely**, every field, and save it before you begin the next one.
 4. **Set priority and release honestly** (below).
-5. **Read across.** Do two features contradict each other? Do they use the same word for the same thing?
+5. **Name the screens**, when people look at the product, and give every feature its place on them (below).
+6. **Read across.** Do two features contradict each other? Do they use the same word for the same thing?
 
 ## Say no in time
 
@@ -29,7 +31,8 @@ proposed decision, or under "left out" with its reason. None may simply disappea
 back. `should` hurts without it and does not kill. `could` is welcome when there is room. A plan in which everything
 is a `must` has not been thought through. Of each feature ask: which user in the brief misses it, and on which day?
 What do they do instead? "Others have it" is a reason only when users leave because of it. Otherwise give it a later
-release, or propose a decision that says why it is left out, so that nobody proposes it again next month.
+release, or propose a decision that says why it is left out, so that nobody proposes it again next month. What this
+project will not build, and somebody will ask for again, goes into `parked` of the file with its reason: it is in no count.
 
 ## What each field has to do
 
@@ -50,6 +53,8 @@ release, or propose a decision that says why it is left out, so that nobody prop
 - `security`: who may do this, what must be checked, which data is personal, how it could be abused.
 - `risks`: what could turn out differently than planned, and what we would do then. A risk in words protects nothing:
   for a trap you know (a character that ends a line, a number nobody may round) write the criterion that would show it.
+- `until`, for a feature of a later release: what the first users do in the meantime, in one sentence: "The shop writes the
+  list by hand." If there is no answer, ask whether it can really come later.
 - `openQuestions`: only what changes how it is built. Decide what you can decide, and note it as a rule in
   `behaviour`.
 - `origin` and its references: `owner` with `visionRefs`, `research` with `researchRefs`, `gap` with `gapRefs`.
@@ -61,6 +66,27 @@ release, or propose a decision that says why it is left out, so that nobody prop
 | `behaviour` | Handles conflicts | When two people take the last free time at once, the first one gets it and the other sees the next three free times |
 | `states` | Error state | Offline: the booking stays filled in, says that it was not sent, and offers to send it again |
 | `acceptance` | Cancelling works correctly | Given a booking for tomorrow, when Mira cancels it, then the time can be booked by somebody else within ten seconds |
+
+## The screens
+
+The owner judges the plan by its screens, a designer draws them, and each slice names those it builds. All of them read
+`screens` in `areas.json`; its form is in [`../README.md`](../README.md#shapes). So:
+
+- **One screen is what stands in the window at one time.** Go through the area as its user and write one down whenever the
+  address or the whole view changes. "The settings" with five pages are five screens. What opens above a screen for a moment
+  is a part of it, with `at: "drawer"` or `"modal"`.
+- **`regions` are the parts a user would point at**, a few for each screen, named in the user's words. `at` says where each
+  stands on a wide screen. A decision of the designer may move it later; without a place nothing can be drawn.
+- **Every feature stands in a region**, on each screen where people use it. If one fits nowhere, a screen is missing, or it
+  is no feature of this area. One that works unseen stands where people notice what it does, or in a region with
+  `at: "full"`.
+- `opens` leads on to the next screen. Follow it from the first screen: one that nothing opens and that has no address
+  cannot be reached.
+- `states` are those of the whole screen that look different: nothing there yet, waits for somebody, refused, run out. They
+  become pictures, so name them in a few words and the same way everywhere.
+- `route` starts with `/`. A screen without an address of its own has `null`, and so has every screen of a program that is
+  not opened in a browser.
+- An area that has no screen keeps `regions`, a list of its commands or parts, and `"route": null`.
 
 ## Acceptance criteria
 
@@ -89,6 +115,14 @@ and the check insists on it:
 - what waits, what is dropped and what the product already does stands in `visionDeferred` of `areas.json`, with the
   reason or with "there since …". Propose these in your note.
 
+## A feature in two releases
+
+When the first release needs the simple case and a later one the rest, write two features, not one with a promise. The first
+holds all rules, also those that come later; the second names in `restOf` which lines of `behaviour` and `states` it brings
+(the form is in [`../README.md`](../README.md#who-proves-which-criterion)), depends on the first, and has criteria of its
+own. Sentences such as "its rules hold here as they stand there" or "the rest comes with the next release" are lost: whoever
+builds a feature sees only the brief of their slice.
+
 ## Seams to other areas
 
 You write beside others and do not know their ids. If their file is there already, use the id. Otherwise write into
@@ -98,5 +132,6 @@ in. Do not write a feature for another area. If you think that nobody has it, sa
 ## Check
 
 `node research/plan/build-roadmap.mjs` reports the whole plan, also what is not finished yet. Look only at lines that
-name your files: no `error`, and no `todo` except references to things that do not exist yet. It writes nothing while
-there are errors. If files of others are half written at that moment, their lines are not your business.
+name your files or your areas in `areas.json`: no `error`, and no `todo` except references to things that do not exist
+yet. It writes nothing while there are errors. If files of others are half written at that moment, their lines are not
+your business.

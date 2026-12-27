@@ -29,12 +29,14 @@ The landing page may have its own direction, but it shares the logo, the name an
 
 One folder with one name, `docs/design/<name>/`:
 
-| File        | Holds                                                                                                                                                                                                                                                                                            |
-| ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `README.md` | The idea, the audience, the element people remember, layout and density, motion, words, what was rejected and why                                                                                                                                                                                |
-| `tokens.md` | Every token with its value, its role and its measured contrast. A test compares it with the app's stylesheet, so the two cannot drift apart. The web module brings its form, `docs/design/tokens-template.md`: move it into the folder and fill it in; the test reads its two tables             |
-| `screens/`  | The approved pictures                                                                                                                                                                                                                                                                            |
-| `surfaces/` | Optional, for a product with many screens: one picture for each surface and size of the real build, and where there is none, why, made before a gate. The owner looks at one page instead of clicking through the product. The slice that wants it writes the script; none comes with the set-up |
+| File           | Holds                                                                                                                                                                                                                                                                                            |
+| -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `README.md`    | The idea, the audience, the element people remember, layout and density, motion, words; what was turned down; how to build the next screen                                                                                                                                                       |
+| `tokens.md`    | Every token with its value, its role and its measured contrast. A test compares it with the app's stylesheet, so the two cannot drift apart. The web module brings its form, `docs/design/tokens-template.md`: move it into the folder and fill it in; the test reads its two tables             |
+| `screens.json` | Every screen of the plan, with its pictures or with the reason why it has none yet. The form is in `research/plan/README.md`, under "Drawing"                                                                                                                                                    |
+| `screens/`     | The pictures it names, and no other: wide and on a phone, one for each state                                                                                                                                                                                                                     |
+| `drafts/`      | What the pictures were taken from: for a web page plain HTML, one file for a screen, whose address opens each state (`price.html?state=waits`), all telling the same invented example                                                                                                            |
+| `surfaces/`    | Optional, for a product with many screens: one picture for each surface and size of the real build, and where there is none, why, made before a gate. The owner looks at one page instead of clicking through the product. The slice that wants it writes the script; none comes with the set-up |
 
 What it should settle, so that no agent has to guess:
 
@@ -44,8 +46,22 @@ What it should settle, so that no agent has to guess:
 - **Which typeface has which job**, and where numbers or code use a fixed width.
 - **Light, dark or both.** Each theme has its own tokens and tests; an automatic inversion breaks contrast and pictures.
 
+Two parts at the end of its `README.md` are for the agent who comes next:
+
+- **Turned down**: what was tried and why not, so that nobody proposes it again.
+- **Building the next screen**: which drawn screen to start from for a list, a form, a detail, a question; what is always the same; the mistakes that were made before.
+
+Which screens are drawn, what a builder may not lose of each, and which are still missing stands in `screens.json` alone, because a second list in words would be wrong after the next slice.
+
 An invented example, to show how precise a record should be and not what to choose: "A bright kitchen table. White cards with round corners on pale blue, parted by soft shadows, never by lines. One strong orange, for the main action and
 nothing else; other actions are plain text. Status is a filled pill with a word in it. One rounded typeface in two weights. Things land with a small bounce. Light only."
+
+## A screen that has no drawing
+
+The first slice that builds it draws it before it writes code: in the look of the record, with the parts and states that `research/plan/areas.json` names, at both widths. It puts draft, pictures and the entry in `screens.json` into the record, looks at them beside the criteria, and then builds. So the owner sees on the review page what is coming, the validator has
+something to compare with, and the next slice finds the screen. `node research/plan/build-roadmap.mjs --strict` says it when a screen, a picture or the slice for it is missing.
+
+What was built is photographed too, by the slice, into `research/delivery/reports/`. The review page shows it beside the drawing when its name says what it is: slice, screen, state if it is not the normal one, width of the window: `S-004-AAA-price-waits-1440.webp`.
 
 ## Changing it
 

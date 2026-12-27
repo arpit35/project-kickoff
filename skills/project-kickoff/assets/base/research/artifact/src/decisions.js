@@ -7,14 +7,22 @@ const DSTATE = {
   overridden: ['You chose otherwise', 't-idea'],
 }
 const needsYou = (d) => Boolean(d.needsOwner && d.status === 'open')
+// The milestone that waits for the answer, as the plan says it in `holdsUp`; without it nothing is claimed.
+const needAt = (d) => (MS.has(d.holdsUp?.milestone) ? MILESTONES.findIndex((m) => m.id === d.holdsUp.milestone) : MILESTONES.length)
+const byNeed = (a, b) => needsYou(b) - needsYou(a) || (needsYou(a) ? needAt(a) - needAt(b) : 0)
+function holdsWords(d) {
+  const m = MS.get(d.holdsUp?.milestone)
+  return [m && `${w('Needed for milestone')} <a href="#milestone-${slug(m.id)}">${esc(m.id)}, ${esc(m.title)}</a>.`, inl(d.holdsUp?.what)].filter(Boolean).join(' ')
+}
 const DFILTER = [
-  ['all', 'All', () => true],
   ['you', 'Needs your answer', needsYou],
+  ['all', 'All', () => true],
   ['open', 'Open', (d) => d.status === 'open'],
   ['default', 'Recommendation taken', (d) => d.status === 'default'],
   ['yours', 'Answered by you', (d) => ['approved', 'overridden'].includes(d.status)],
 ]
-const DV = { filter: 'all', q: '', logQ: '' }
+// What waits for the owner is what they came for; the rest is one press away.
+const DV = { filter: DECISIONS.some(needsYou) ? 'you' : 'all', q: '', logQ: '' }
 const decisionsNav = (here) =>
   `<nav class="seg pagenav" aria-label="Decisions"><a href="#decisions"${here === 'plan' ? ' aria-current="page"' : ''}>Choices in the plan <span class="k">${DECISIONS.length}</span></a><a href="#decisions-log"${here === 'log' ? ' aria-current="page"' : ''}>Log of decisions <span class="k">${REC.decisionsLog.length}</span></a></nav>`
 
@@ -28,7 +36,7 @@ function viewDecisions(r) {
       }`
   }
   // A link to one decision must find it, whatever filter was left on.
-  if (r.decision && DEC.has(r.decision)) [DV.filter, DV.q] = ['all', '']
+  if (r.decision && DEC.has(r.decision)) [DV.filter, DV.q] = [DV.filter === 'you' && needsYou(DEC.get(r.decision)) ? 'you' : 'all', '']
   return `${pageHead('decisions', 'Choices in the plan', 'Each has its options, a recommendation and the reason for it. Say so where you want something else.')}${decisionsNav('plan')}
     ${
       DECISIONS.length
@@ -56,7 +64,7 @@ function renderDecisions() {
   const test = DFILTER.find(([k]) => k === DV.filter)[2]
   const rows = DECISIONS.filter(
     (d) => test(d) && `${d.id} ${d.title} ${d.simple || ''} ${d.question} ${d.recommendation}`.toLowerCase().includes(q),
-  ).sort((a, b) => needsYou(b) - needsYou(a))
+  ).sort(byNeed)
   box.innerHTML = rows.length
     ? rows.map(decisionCard).join('')
     : empty('No decision matches.', 'Change the filter or the words above.')
@@ -69,6 +77,7 @@ function decisionCard(d) {
       <div class="row"><a class="fid" href="#decision-${slug(d.id)}">${esc(d.id)}</a>${tag(state, cls)}${needsYou(d) ? tag('Needs your answer', 'tag-inverse') : ''}</div>
       <h2 class="h3">${esc(d.title)}</h2>${d.simple ? `<p class="plain">${inl(d.simple)}</p>` : ''}<p class="prose">${inl(d.question)}</p>
       <div class="rec"><span class="label">Recommendation</span><p>${inl(d.recommendation)}</p>${d.why ? `<p class="why">${inl(d.why)}</p>` : ''}</div>
+      ${needsYou(d) && holdsWords(d) ? kv([['What waits for it', holdsWords(d)]], 'kv-s') : ''}
       ${d.ownerAnswer ? `<div class="note-box answer"><b>Your answer${d.date ? `, ${day(d.date)}` : ''}:</b> ${inl(d.ownerAnswer)}</div>` : ''}
       <div class="xps">${xp(
         'Options',
@@ -76,6 +85,7 @@ function decisionCard(d) {
         options
           .map((o) => `<div class="opt"><b>${esc(o.name)}</b><div><span class="label">For</span>${proCon(o.pros)}</div><div><span class="label">Against</span>${proCon(o.cons)}</div></div>`)
           .join(''),
+        needsYou(d),
       )}${xpText('Background', d.context)}${xp('Sources', arr(d.sources).length, arr(d.sources).length ? list(d.sources.map(cite)) : '')}</div>
       ${arr(d.impact).length ? kv([['Affects', refs(d.impact)]], 'kv-s') : ''}</div>
     <div class="dbar">${reviewSlot('decision', d.id)}</div></article>`

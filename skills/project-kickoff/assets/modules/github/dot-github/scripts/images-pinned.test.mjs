@@ -51,10 +51,7 @@ describe('a Dockerfile', () => {
   })
 
   it('accepts a pinned syntax directive', () => {
-    assert.deepEqual(
-      scanDockerfile(`# syntax=docker/dockerfile:1.28.0@${DIGEST}\nFROM scratch\n`),
-      [],
-    )
+    assert.deepEqual(scanDockerfile(`# syntax=docker/dockerfile:1.28.0@${DIGEST}\nFROM scratch\n`), [])
   })
 
   it('lets FROM scratch and earlier stages through, but not a stage that names itself', () => {
@@ -236,10 +233,24 @@ describe('the command', () => {
   const found = (root) => defaultFiles(root).map((file) => slashes(relative(root, file)))
 
   it('knows a Dockerfile, a Compose file and a workflow by name', () => {
-    const dockerfiles = ['Dockerfile', 'Dockerfile.sandbox', 'api.Dockerfile', 'Dockerfile-worker', 'Containerfile', 'x.containerfile']
+    const dockerfiles = [
+      'Dockerfile',
+      'Dockerfile.sandbox',
+      'api.Dockerfile',
+      'Dockerfile-worker',
+      'Containerfile',
+      'x.containerfile',
+    ]
     for (const name of dockerfiles) assert.ok(isDockerfile(name), name)
-    for (const name of ['Dockerfile-notes.md', 'Dockerfile.dockerignore', '.dockerignore']) assert.ok(!isDockerfile(name), name)
-    const compose = ['compose.yaml', 'docker-compose.yml', 'compose.prod.yaml', 'docker-compose-dev.yml', 'compose_dev.yaml']
+    for (const name of ['Dockerfile-notes.md', 'Dockerfile.dockerignore', '.dockerignore'])
+      assert.ok(!isDockerfile(name), name)
+    const compose = [
+      'compose.yaml',
+      'docker-compose.yml',
+      'compose.prod.yaml',
+      'docker-compose-dev.yml',
+      'compose_dev.yaml',
+    ]
     for (const name of compose) assert.ok(isComposeFile(name), name)
     for (const name of ['composer.json', 'compose.md', 'composed.yaml']) assert.ok(!isComposeFile(name), name)
     assert.ok(isWorkflowFile('.github/workflows/ci.yml') && !isWorkflowFile('docs/workflows/ci.yml'))

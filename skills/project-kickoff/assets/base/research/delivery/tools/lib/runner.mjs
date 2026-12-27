@@ -1,10 +1,12 @@
 // Runs a planned step: its commands one after another, each with its whole output in a log, and says in short what came
 // of it. Everything it starts ends with it, also when the tool itself is told to stop.
 import { copyFileSync, createWriteStream, existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs'
+import { hostname } from 'node:os'
 import { dirname, join } from 'node:path'
 
 import { matcher } from './globs.mjs'
 import { readJunit, summarise } from './junit.mjs'
+import { watchLoad } from './load.mjs'
 import { endRest, noteRun } from './processes.mjs'
 import { ROOT, slashes } from './repo.mjs'
 import { endTree, shownCommand, start } from './spawn.mjs'
@@ -111,11 +113,22 @@ function copyChanged(files, folder) {
 const stepEnv = (step, report) =>
   Object.fromEntries(Object.entries(step.env).map(([k, v]) => [k, String(v).replaceAll('{report}', () => report)]))
 
+/**
+ * The browsers of the step that the failed tests ran in, or nothing when the report does not say it for each of them. A
+ * runner that has no browsers writes the computer's name there.
+ */
+function browsersOfFailures(step, failed) {
+  const isOne = matcher([...(step.browsers?.slice ?? []), ...(step.browsers?.full ?? [])])
+  const known = step.browsers && failed.length && failed.every((f) => f.host && f.host !== hostname() && isOne(f.host))
+  return known ? { failedIn: [...new Set(failed.map((f) => f.host))].sort() } : {}
+}
+
 /** What a red step says about its failures. */
 function failureRecord(step, plan, { code, tail, timedOut, failed, unnamed, round, count, hasReport }) {
   const lines = failed.map((f) => `${f.file ?? '?'} › ${f.title}: ${f.message}`.slice(0, 300))
   const files = [...new Set(failed.map((f) => f.file))]
-  const stopped = step.stopAfter > 0 && failed.length >= step.stopAfter
+  const limit = plan.stopAfter ?? step.stopAfter
+  const stopped = limit > 0 && failed.length >= limit
   const beside = tail.filter((l) => BESIDE.test(l)).map((l) => l.trim().slice(0, 300))
   const all = [...lines, ...beside]
   if (!all.length && code !== 0) {
@@ -131,7 +144,8 @@ function failureRecord(step, plan, { code, tail, timedOut, failed, unnamed, roun
     failures: all.slice(0, MAX_LINES),
     ...(all.length > MAX_LINES ? { moreFailures: all.length - MAX_LINES } : {}),
     failedFiles: files.filter(Boolean),
-    failedTests: failed.map(({ file, title }) => ({ file, title })).slice(0, 200),
+    failedTests: failed.map(({ file, title, host }) => ({ file, title, ...(step.browsers && host ? { browser: host } : {}) })).slice(0, 200),
+    ...browsersOfFailures(step, failed),
     // Without a file for every failure, or when the runner stopped early, only the whole step tells the truth.
     unnamed: unnamed || !files.length || files.includes(null) || stopped,
   }
@@ -149,6 +163,7 @@ export async function runStep(plan, step, { folder, slice, env, paths, attempt }
   const copies = join(folder, `${step.id}-files`)
   const log = createWriteStream(logFile)
   const began = Date.now()
+  const endWatch = watchLoad()
   const where = { paths, cwd: step.cwd, isTest: matcher(step.tests ?? ['**']) }
   const count = { ran: 0, skipped: 0 }
   const failed = []
@@ -204,6 +219,7 @@ export async function runStep(plan, step, { folder, slice, env, paths, attempt }
     ...(plan.repeats > 1 ? { repeats: round } : {}),
     ...(leftBehind ? { leftBehind } : {}),
     ...(ok ? {} : failureRecord(step, plan, { ...bad, failed, round, count, hasReport })),
+    load: endWatch(), // of the whole computer while it ran: a red step at 100% is read differently
     log: slashes(logFile),
   }
 }

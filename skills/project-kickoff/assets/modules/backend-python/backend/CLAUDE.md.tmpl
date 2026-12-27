@@ -7,16 +7,16 @@ the commit rules. Paths are relative to `backend/` unless they start at the repo
 
 Changing a piece needs an ADR and the owner's yes. The exact versions are in `uv.lock`; why each was chosen is in the stack's ADR.
 
-| Job | Choice |
-|---|---|
-| Language and packages | Python {{PYTHON_VERSION}}, one uv workspace, `uv.lock` committed, installed with `uv sync --frozen` |
-| API | FastAPI, Pydantic, Uvicorn |
-| Database | Postgres, SQLAlchemy (async), Alembic |
-| Queue, cache, limits | Valkey, through the Redis protocol; Taskiq for jobs |
-| Files | S3-compatible storage behind an `ObjectStore` port |
-| Sign-in | OpenID Connect (Keycloak on the local stack); PyJWT checks the tokens |
-| Telemetry | OpenTelemetry SDK, sent over OTLP |
-| Checks | Ruff (lint and format), pyright in strict mode, pytest with coverage. Each has its own settings file here, not a table in `pyproject.toml` |
+| Job                   | Choice                                                                                                                                     |
+| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| Language and packages | Python {{PYTHON_VERSION}}, one uv workspace, `uv.lock` committed, installed with `uv sync --frozen`                                                      |
+| API                   | FastAPI, Pydantic, Uvicorn                                                                                                                 |
+| Database              | Postgres, SQLAlchemy (async), Alembic                                                                                                      |
+| Queue, cache, limits  | Valkey, through the Redis protocol; Taskiq for jobs                                                                                        |
+| Files                 | S3-compatible storage behind an `ObjectStore` port                                                                                         |
+| Sign-in               | OpenID Connect (Keycloak on the local stack); PyJWT checks the tokens                                                                      |
+| Telemetry             | OpenTelemetry SDK, sent over OTLP                                                                                                          |
+| Checks                | Ruff (lint and format), pyright in strict mode, pytest with coverage. Each has its own settings file here, not a table in `pyproject.toml` |
 
 [[FILL: pieces this project adds or leaves out, one line each with the reason; delete this line when there is none]]
 
@@ -88,11 +88,11 @@ Changing a piece needs an ADR and the owner's yes. The exact versions are in `uv
 
 ## Testing
 
-| What changed | Where |
-|---|---|
-| Logic without I/O | `tests/unit/` |
-| Code that talks to Postgres, Valkey or storage | `tests/integration/`, against the real thing in a container, never a mock |
-| The shape of an answer, a problem type, the OpenAPI document | `tests/contract/` |
+| What changed                                                 | Where                                                                     |
+| ------------------------------------------------------------ | ------------------------------------------------------------------------- |
+| Logic without I/O                                            | `tests/unit/`                                                             |
+| Code that talks to Postgres, Valkey or storage               | `tests/integration/`, against the real thing in a container, never a mock |
+| The shape of an answer, a problem type, the OpenAPI document | `tests/contract/`                                                         |
 
 - A test for each role on every route, also for the one who must be refused.
 - The HTTP client that the tests share holds every error answer it meets to the contract: problem+json, a code from the catalogue, a status that the document declares for this route.
@@ -101,7 +101,7 @@ Changing a piece needs an ADR and the owner's yes. The exact versions are in `uv
   they run when a slice changes what they cover, and at the milestone.
 - Containers start once a run, with a memory limit; each parallel worker has its own database; an address in the environment wins (CI). A server under test asks for port 0 and prints what it
   got, because a free port that was looked for earlier may be gone.
-- Coverage has the limit set in `delivery.config.json` (90% by default), over what the slice wrote in a slice and over everything at the milestone. Name tests after the behaviour and assert what the caller gets.
+- Coverage has the limit set in `delivery.config.json` (90% by default), over everything, at the checkpoint and the milestone. Name tests after the behaviour and assert what the caller gets.
 
 ## Commands
 

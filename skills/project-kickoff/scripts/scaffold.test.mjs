@@ -74,7 +74,7 @@ test('the record says which version of the skill set the project up, and a newer
   const { root, target, run } = setUp(t);
   const versionIs = (version) => writeFiles(root, { 'SKILL.md': `---\nname: x\nmetadata:\n  version: "${version}"\n---\n` });
   const recorded = () => JSON.parse(read(target, 'research/.kickoff-files.json')).skillVersion;
-  const hint = (report) => report.warnings.filter((line) => /Taking over a newer version/.test(line));
+  const hint = (report) => report.warnings.filter((line) => /upgrading\.md/.test(line));
   assert.deepEqual([hint(run()), recorded()], [[], undefined]);
   versionIs('1.3.0');
   assert.match(hint(run())[0], /set up with an older version of this skill, this is 1\.3\.0/);
@@ -90,8 +90,8 @@ test('the record marks its hashes, or a secret scan takes the one of a tokens.cs
   run();
   const file = 'research/.kickoff-files.json';
   const record = JSON.parse(read(target, file));
-  assert.ok(Object.values(record.files).every((hash) => /^sha256:[0-9a-f]{16}$/.test(hash)));
-  const old = Object.fromEntries(Object.entries(record.files).map(([path, hash]) => [path, hash.slice('sha256:'.length)]));
+  assert.ok(Object.values(record.files).every((hash) => /^sha256:[0-9a-f]{16}(:[0-9a-f]{16})?$/.test(hash)));
+  const old = Object.fromEntries(Object.entries(record.files).map(([path, hash]) => [path, hash.split(':')[1]]));
   writeFiles(target, { [file]: { ...record, files: old }, 'README.md': '# Mine\n' });
   const again = run();
   assert.equal(statusOf(again, 'README.md'), 'kept');
@@ -231,7 +231,7 @@ test('leaves out what the answers leave out, and needs no answer for it', (t) =>
   assert.equal(statusOf(report, '.github/workflows/nightly.yml'), 'left out');
   assert.equal(statusOf(report, 'bin/picture.bin'), 'left out');
   assert.equal(existsSync(path.join(target, 'bin')), false);
-  assert.match(report.warnings.join('\n'), /leftOut names docs\/old\.md, which no template writes/);
+  assert.match(report.warnings.join('\n'), /leftOut or later names docs\/old\.md, which no template writes/);
   writeFiles(target, { 'README.md': '# Mine\n' });
   assert.equal(scaffold({ target, assetsDir }).counts.created, 0, 'the saved answers keep the list');
   assert.match(refusal(setUp(t, { answers: { leftOut: ['../x'] } }).run), /answer "leftOut" must be a list of paths/);
@@ -440,7 +440,7 @@ test('the command prints a table or JSON, and ends with 2 when it refuses', (t) 
   const base = ['--target', target, '--assets', assetsDir];
   const help = runScript(SCRIPT, ['--help']).out;
   assert.match(help, /--dry-run/);
-  const example = JSON.parse(help.slice(help.indexOf('{'), help.lastIndexOf('}') + 1));
+  const example = JSON.parse(help.match(/^ {2}\{\n[^]*?\n {2}\}$/m)[0]);
   assert.deepEqual(checkAnswers({ ...example, modules: ['github'] }).problems, []);
   assert.deepEqual(checkAnswers(example).missing.size, 0, 'the example names every answer');
   const noAnswers = runScript(SCRIPT, base);

@@ -16,7 +16,7 @@ const PAGES = ['plan/build-roadmap.mjs', '--quiet']
 const SCRIPTS = [['plan/context-budget.mjs', '--write'], [...PAGES, '--strict'], ['delivery/tools/check-records.mjs']]
 const RECORDS = 'research/'
 /** Lines of a green script that somebody has to act on; the rest of what it says is only for looking things up. */
-const ADVICE = /^Sizes:/
+const ADVICE = /^(Sizes|to do):/
 
 /** Runs a command to its end: `{ ok, lines }`. */
 function run(argv, root) {

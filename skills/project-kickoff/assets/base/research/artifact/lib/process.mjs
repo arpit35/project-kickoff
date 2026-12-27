@@ -25,16 +25,22 @@ export function splitSections(markdown) {
   return { intro: text(intro), sections: sections.map((s) => ({ title: s.title, text: text(s.lines) })) }
 }
 
-/** `{ file, intro, sections, settings: [[name, value]] }`; what is missing is empty. */
+/** The first sentence that says what a term is, from the list of the intro: "- A **slice** is a …". */
+export const termsOf = (intro) =>
+  Object.fromEntries([...intro.matchAll(/^[-*] (An? \*\*([\w-]+)\*\* is [^]*?\.)(?=\s|$)/gm)].map(([, text, term]) => [term, text.replace(/\*\*/g, '').replace(/\s+/g, ' ')]))
+
+/** `{ file, intro, terms, sections, settings: [[name, value]] }`; what is missing is empty. */
 export function readProcess(root, problems) {
   const markdown = readText(join(root, PROCESS_FILE))
   const settings = []
   try {
     const config = JSON.parse(readText(join(root, CONFIG_FILE)) ?? '{}')
     for (const key of ['maxAgents', 'lanes']) if (isPlain(config[key])) settings.push([key, config[key]])
-    for (const [key, value] of Object.entries(config.verify ?? {})) if (isPlain(value)) settings.push([key, value])
+    // proofRuns is one number, or one for a slice and one for a milestone.
+    for (const [key, value] of Object.entries(config.verify ?? {})) if (isPlain(value) || (key === 'proofRuns' && value)) settings.push([key, value])
   } catch (error) {
     problems.push(`${CONFIG_FILE}: is not valid JSON (${error.message})`)
   }
-  return { file: PROCESS_FILE, config: CONFIG_FILE, ...splitSections(markdown ?? ''), settings }
+  const parts = splitSections(markdown ?? '')
+  return { file: PROCESS_FILE, config: CONFIG_FILE, ...parts, terms: termsOf(parts.intro), settings }
 }

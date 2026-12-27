@@ -150,6 +150,27 @@ describe('a run that is disturbed', TOGETHER, () => {
     await until(() => !alive(grandchild), 'the end of the left process')
   })
 
+  it('keeps what every part of it has found when it is cut off twice', async (t) => {
+    const p = sampleProject(t)
+    p.repo.write('web/src/features/team/team.ts', 'export const team = 2\n')
+    p.repo.write('api/app.py', 'x = 2\n')
+    p.repo.fake('unit', { fail: ['tests/team.test.ts'], always: true })
+    const cutAt = async (step, args) => {
+      p.repo.fake(step, { hold: true })
+      const { child, done } = p.repo.startTool('verify', ['--slice', p.slice, ...args])
+      await until(() => p.repo.has('.fake/calls') && names(p.repo.calls()).includes(step), step)
+      child.kill('SIGKILL')
+      await done
+      p.repo.fake(step, {})
+    }
+    await cutAt('api', ['--check'])
+    await cutAt('e2e', ['--resume'])
+    const r = await p.verify('--resume')
+    assert.deepEqual(names(p.repo.calls()), ['e2e'], 'what had ended does not run again')
+    assert.deepEqual([r.last.red, r.last.final, r.last.green], [['unit'], false, 6], r.out)
+    assert.deepEqual(p.summary('check').steps.unit.failedFiles, ['web/tests/team.test.ts'])
+  })
+
   it('refuses a second run of the same check while one is going', async (t) => {
     const p = sampleProject(t)
     p.repo.write('web/src/features/team/team.ts', 'export const team = 2\n')

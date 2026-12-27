@@ -36,6 +36,9 @@ export function buildPage(dir, { name, summary }) {
   return `${page}\n`
 }
 
-/** The page with its data inside: one file that opens anywhere. */
-export const standalone = (page, scripts) =>
-  page.replace(/<script src="(data|progress)\.js"><\/script>/g, (_, name) => `<script>\n${scripts[name]}</script>`)
+/** The page with its data inside, and with `pictures`, when there are any: one file that opens anywhere. */
+export const standalone = (page, { pictures = {}, ...scripts }) =>
+  page.replace(/<script src="(data|progress)\.js"><\/script>/g, (_, name) => {
+    const own = name === 'data' && Object.keys(pictures).length ? `<script>\nwindow.PICTURES = ${scriptJson(pictures)};\n</script>\n` : ''
+    return `${own}<script>\n${scripts[name]}</script>`
+  })

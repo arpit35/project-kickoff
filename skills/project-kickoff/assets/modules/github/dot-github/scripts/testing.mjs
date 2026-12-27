@@ -7,7 +7,7 @@ import { dirname, join } from 'node:path'
 import { after } from 'node:test'
 import { pathToFileURL } from 'node:url'
 
-import { joinParts, partsIn, stepsIn } from './ci-config.mjs'
+import { joinParts } from './ci-config.mjs'
 import { ROOT } from './shared.mjs'
 
 /** A made-up digest and commit SHA, in the right form. */
@@ -58,7 +58,8 @@ export async function capture(fn) {
  */
 const FOLDER = join(ROOT, existsSync(join(ROOT, '.github')) ? '.github' : 'dot-github')
 /** A template's text with something in its placeholders, and without the marks around what only some projects get. */
-const filled = (text, by) => text.replace(/(?<!\$)\{\{[A-Z][A-Z0-9_]*\}\}/g, by).replace(/^\s*<!-- (only: .*|\/only) -->\r?\n/gm, '')
+const filled = (text, by) =>
+  text.replace(/(?<!\$)\{\{[A-Z][A-Z0-9_]*\}\}/g, by).replace(/^\s*<!-- (only: .*|\/only) -->\r?\n/gm, '')
 const readOwn = (path) => filled(readFileSync(path, 'utf8'), 'filled-in')
 
 /** The workflows: `{ 'ci.yml': text }`. */
@@ -78,11 +79,30 @@ export function ownConfig() {
 const BASE = existsSync(join(ROOT, 'research', 'delivery', 'tools')) ? ROOT : join(ROOT, '..', '..', 'base')
 const roots = BASE === ROOT ? [ROOT] : readdirSync(join(ROOT, '..')).map((name) => join(ROOT, '..', name))
 
+/** The files of every `research/delivery/steps/` whose name matches: `{ path: its JSON }`, without `.tmpl`, in name order. */
+function stepFiles(isOne) {
+  const found = roots.flatMap((root) => {
+    const dir = join(root, 'research', 'delivery', 'steps')
+    const names = existsSync(dir) ? readdirSync(dir) : []
+    return names.map((name) => [name.replace(/\.tmpl$/, ''), join(dir, name)]).filter(([name]) => isOne(name))
+  })
+  return Object.fromEntries(
+    found
+      .sort(([a], [b]) => (a < b ? -1 : 1))
+      .map(([name, file]) => {
+        return [`research/delivery/steps/${name}`, JSON.parse(filled(readFileSync(file, 'utf8'), 'filled-in'))]
+      }),
+  )
+}
+
 /** The settings that CI shares with verify.mjs: `{ delivery, steps }`, steps being `{ file: its JSON }`. */
 export function ownDelivery() {
   const file = join(BASE, 'research', 'delivery', 'delivery.config.json')
   const text = readFileSync(existsSync(file) ? file : `${file}.tmpl`, 'utf8')
-  return { delivery: JSON.parse(filled(text, '1')), steps: Object.assign({}, ...roots.map(stepsIn)) }
+  return {
+    delivery: JSON.parse(filled(text, '1')),
+    steps: stepFiles((name) => name.endsWith('.json') && !name.endsWith('.ci.json')),
+  }
 }
 
 /** A module of the delivery tools, for comparing what CI reads with what they read. */
@@ -91,5 +111,10 @@ export const deliveryTool = (name) => import(pathToFileURL(join(BASE, 'research'
 /** All settings of this repository, joined. */
 export function ownSettings() {
   const { delivery, steps } = ownDelivery()
-  return joinParts(JSON.parse(ownConfig()), Object.assign({}, ...roots.map(partsIn)), delivery, steps)
+  return joinParts(
+    JSON.parse(ownConfig()),
+    stepFiles((name) => name.endsWith('.ci.json')),
+    delivery,
+    steps,
+  )
 }

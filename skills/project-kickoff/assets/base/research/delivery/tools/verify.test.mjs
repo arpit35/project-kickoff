@@ -57,7 +57,7 @@ describe('the validator’s check', TOGETHER, () => {
     const r = await p.verify('--check')
     assert.equal(r.code, 1)
     assert.deepEqual(argsOf(p.repo.calls(), 'e2e')[0][0], 'e2e/main.spec.ts')
-    assert.match(r.last.next, /2 main flows failed.*--full once/)
+    assert.match(r.last.next, /2 main flows failed.*--checkpoint once/)
   })
 
   it('runs every unit test when the dependencies changed', async (t) => {
@@ -158,7 +158,7 @@ describe('a project of another kind', TOGETHER, () => {
           steps: [
             { id: 'vet', kind: 'static', command: fake('vet', './...'), inputs: ['**/*.go'] },
             { id: 'fmt', kind: 'static', command: fake('fmt', '-l', '.'), scoped: fake('fmt', '-l', '{file}'), files: ['**/*.go'], inputs: ['**/*.go'] },
-            { id: 'own', kind: 'own-tests', scoped: fake('test', '-count={repeats}', '{testDir}'), tests: ['**/*_test.go'] },
+            { id: 'own', kind: 'own-tests', repeats: true, scoped: fake('test', '-count={repeats}', '{testDir}'), tests: ['**/*_test.go'] },
             { id: 'tests', kind: 'related-unit', command: fake('test', './...'), scoped: fake('test', '{testDir}'), tests: ['**/*_test.go'], inputs: ['**/*.go', 'go.mod'], wholeWhen: ['go.mod'] },
           ],
         },
@@ -175,7 +175,7 @@ describe('a project of another kind', TOGETHER, () => {
       ])
       const check = await other.run('verify', ['--slice', 'S-001', '--check'])
       assert.equal(check.last.final, true, check.out + check.err)
-      assert.deepEqual(argsOf(other.calls(), 'test'), [['./internal/store']])
+      assert.deepEqual(argsOf(other.calls(), 'test'), [['-count=1', './internal/store']], 'its own tests, once')
       const full = await other.run('verify', ['--slice', 'M0', '--full'])
       assert.equal(full.last.final, true, full.out)
       assert.deepEqual(argsOf(other.calls(), 'test'), [['./...']])

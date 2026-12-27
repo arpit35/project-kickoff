@@ -92,6 +92,8 @@ builds side by side because each person has a computer, a clone and a slice of t
 - **The milestone's pass** is the lead's. When the requests of all its slices are merged, it runs on a branch `milestone/m0` from `main`. The tester's
   repairs, the evidence and the records are one request. The next milestone starts when that is merged. A deferred defect becomes a fix slice that
   anybody may take.
+- **So is the checkpoint run.** When `next-slices.mjs` says that one is due, the lead runs it on `main` with every merged slice in it, and tells
+  the others: nobody takes a new slice before it is green. What it finds is repaired on one branch, with one request.
 - **The plan changes in one place**: whoever wants another order, another cut or a new decision tells the lead, who changes it in a request of its
   own. A follow-up or a fix slice that your own slice raised goes with your request.
 - **The owner's gate is not an approval, and an approval is not a gate.** The approver says that a change is right, the owner that the product goes on.

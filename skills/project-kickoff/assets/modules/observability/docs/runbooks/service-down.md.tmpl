@@ -8,16 +8,29 @@ People get errors, wait, or see nothing at all. Begin here when you do not know 
 
 The commands are for the local stack. For a server of your own choose its Docker in this one terminal (`export DOCKER_CONTEXT=<host>`; `docker context use` would stay for your next command at home) and add the Compose file of the release (`-f <file>`).
 
+<!-- only: releases -->
 **Before you look for the cause:** did it begin with a release? Then go back first: `docs/runbooks/release.md`, "Going back". Working again matters more than knowing why, and the logs stay.
+<!-- /only -->
+<!-- only: !releases -->
+**Before you look for the cause:** did it begin with a release? Then go back to the version before first. Working again matters more than knowing why, and the logs stay.
+<!-- /only -->
 
-| Part | What people notice when it is gone | Its own state |
-|---|---|---|
-| `web` | The page does not open | `docker compose logs --tail 50 web` |
-| `api` | The page opens, and everything in it fails | `docker compose logs --tail 50 api` |
-| `postgres` | The same, and nobody can sign in | [database.md](database.md) |
-| `valkey` | Later things do not happen: emails, imports, other jobs. Limits do not count | [database.md](database.md#cachememoryhigh) |
-| `storage` | Files cannot be opened or sent | `docker compose logs --tail 50 storage`; elsewhere the provider's status page |
-| `keycloak` | Whoever is signed in goes on for some minutes; nobody else gets in | `docs/runbooks/sign-in-failures.md` |
+| Part       | What people notice when it is gone                                           | Its own state                                                                 |
+| ---------- | ---------------------------------------------------------------------------- | ----------------------------------------------------------------------------- |
+<!-- only: web-image -->
+| `web`      | The page does not open                                                       | `docker compose logs --tail 50 web`                                           |
+<!-- /only -->
+<!-- only: api-image -->
+| `api`      | The page opens, and everything in it fails                                   | `docker compose logs --tail 50 api`                                           |
+<!-- /only -->
+| `postgres` | Everything fails, sign-in too                                                | [database.md](database.md)                                                    |
+| `valkey`   | Later things do not happen: emails, imports, other jobs. Limits do not count | [database.md](database.md#cachememoryhigh)                                    |
+<!-- only: storage -->
+| `storage`  | Files cannot be opened or sent                                               | `docker compose logs --tail 50 storage`; elsewhere the provider's status page |
+<!-- /only -->
+<!-- only: sign-in -->
+| `keycloak` | Whoever is signed in goes on for some minutes; nobody else gets in           | `docs/runbooks/sign-in-failures.md`                                           |
+<!-- /only -->
 
 ## ServiceDown
 
@@ -27,7 +40,7 @@ The commands are for the local stack. For a server of your own choose its Docker
 
 ### First checks
 
-1. `docker compose --profile '*' ps --all`. *Restarting* or *Exited*: it dies at the start, look at its last lines (`docker compose logs --tail 50 <service>`). *Up (unhealthy)*: it runs and waits for something it needs. *Up (healthy)*: it works, and only the way from
+1. `docker compose --profile '*' ps --all`. _Restarting_ or _Exited_: it dies at the start, look at its last lines (`docker compose logs --tail 50 <service>`). _Up (unhealthy)_: it runs and waits for something it needs. _Up (healthy)_: it works, and only the way from
    the collector to it is broken.
 2. Exit code 137 there means that it reached its memory limit: `docker inspect --format '{{.State.OOMKilled}}' <container>` says `true`.
 3. More than one part? Then it is what they share: the disk (`df -h`), the machine's memory (`free -h`), the network, or Postgres.
@@ -37,11 +50,14 @@ The commands are for the local stack. For a server of your own choose its Docker
 - **A setting or a secret is missing or wrong:** the last lines name it. It came with a release or with a change in the secret store. Put the old value back.
 - **It reached its memory limit:** start it again (`docker compose up -d <service>`), and look at its curve before you raise the limit. A leak only takes longer then.
 - **It waits for another part:** that one is the fault. Start with it.
-- **The machine itself is gone:** a new one, `release.mjs` for the version that ran, and the newest backup when the data went with it. This needs the owner.
+- **The machine itself is gone:** a new one, the version that ran, and the newest backup when the data went with it. This needs the owner.
 
 ### When it is over
 
-The alert resolves within a minute, and `node infra/docker/check-live.mjs --url <address>` says that all is well. Write down why nothing caught it before.
+The alert resolves within a minute. Write down why nothing caught it before.
+<!-- only: releases -->
+`node infra/docker/check-live.mjs --url <address>` looks from outside, and says whether all is well.
+<!-- /only -->
 
 ## ServerErrorsHigh
 
@@ -87,12 +103,12 @@ The share is below the limit again. An error that people could cause themselves 
 
 **Alert:** the collector has said nothing for five minutes, or the store does not answer.
 
-**Impact:** nobody notices, and that is the danger: until this is mended, no other alert can fire. Look at the product yourself now: `node infra/docker/check-live.mjs --url <address>`.
+**Impact:** nobody notices, and that is the danger: until this is mended, no other alert can fire. Look at the product yourself now, from outside.
 
 ### First checks
 
 1. `docker compose --profile observability ps --all`: do `alloy` and `prometheus` run? In production: does the store's status page say something?
-2. `docker compose logs --tail 50 alloy`. *401* or *403*: the key of the store has ended. *429*: more data than the plan allows. *no such host*, *timeout*: the network. An error with a file and a line: somebody changed a file in `alloy/`.
+2. `docker compose logs --tail 50 alloy`. _401_ or _403_: the key of the store has ended. _429_: more data than the plan allows. _no such host_, _timeout_: the network. An error with a file and a line: somebody changed a file in `alloy/`.
 
 ### What to do
 

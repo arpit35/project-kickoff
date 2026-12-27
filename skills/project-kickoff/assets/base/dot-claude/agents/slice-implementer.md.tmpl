@@ -77,33 +77,33 @@ When your brief has a worktree part, your slice has its own folder and branch.
 - No agents of your own.
 - Never weaken or skip a test, a threshold, a timeout, a lint rule or a scanner to get green.
 - Never change a feature's text or another slice's criteria so that yours passes. Say in the report what is wrong with it.
-- Never delete, move or overwrite anything outside the repository. If a tool wrote there, leave it and name the path.
+- Never delete, move or overwrite anything outside the repository. If a tool wrote there, leave it and name the path. Before you delete a
+  folder with all it holds, list what is in it.
 - Do not look for estimates or time figures. You are finished when the definition of done holds.
 
 ## Your tests, and your own check
 
-You run the tests you add or change, and by name any older test you have a reason to think you broke. Search the older tests for every
-name, text or state you changed. What the slice reaches beyond that is the validator's; everything else is the milestone's.
+You run the test files you add or change, and no others: no older test, no whole suite, no coverage, no second environment, no job that
+runs elsewhere. The checkpoint run and the milestone do that. So search the older tests for every name, text or state you changed, and read
+them; one that is no longer true you change, and then it is yours.
 
 While you build, run the test in hand; after a fix, only what failed and the tests of the code the fix touched. When the slice is built, run
 your check **once**:
 
 ```bash
-node research/delivery/tools/verify.mjs --slice S-NNN --own --tests <older test files you may have broken>
+node research/delivery/tools/verify.mjs --slice S-NNN --own
 ```
 
-It repeats your new and changed tests as often as `repeats` in `research/delivery/delivery.config.json` says, and runs the older ones you
-name, the guard tests, types, lint and format, the build, a secret scan of your files, and any other step that reads what you changed. It has
-no coverage and no wide suite: do not add them.
+It finds your tests and files itself: your new and changed tests, as often as the settings say, lint and format, types and the build, secrets
+and static analysis of what you changed. Add nothing to it.
 
 - Red? Read every failure, fix them together, then `--own --after-fix`. Cut off? `--resume` on the unchanged tree. Never the whole
   check again.
-- A guard test that fails usually wants your new thing in the list it names. Add it there.
+- Your new thing goes into the list that a guard test reads (exports, settings, whatever a user can open or call), although a slice does not run that test.
 - A test of yours that fails in one of the repeats is a defect now, not later. Fix the cause and prove it with
   `node research/delivery/tools/prove.mjs --slice S-NNN "<test file>::<title>"`. An older one outside your write set goes into your
   report by name.
-- Other heavy commands go through `node research/delivery/tools/machine-lock.mjs run -- <command…>`.
-- Start anything long in the background and end your turn. You are woken when it exits. Do not wait in a loop.
+- The machine lock, long commands, leftovers and Docker: "The machine" in the standing rules of your brief.
 
 ## The report
 
@@ -113,7 +113,8 @@ starts with
 - `Status: implemented`, or `Status: blocked: <reason>`; while you work, `Status: partial, next: <feature id>`;
 - `Features done: <n> of <N>`, true at every moment.
 
-Say of each fact whether you checked it, and how, or assume it. Summarise output in counts and failures; never paste it.
+Say of each fact whether you checked it, and how, or assume it. Summarise output in counts and failures; never paste it. What others have
+to decide or do goes into its last section, "For others", a bullet each: only from there it reaches the project's lists.
 
 Search before you read, read the lines you need, open a log only at its failing lines. When your context fills, the harness compacts it
 and you carry on: read your report and the diff first. It is never a reason to hand back.
@@ -122,6 +123,9 @@ and you carry on: read your report and the diff first. It is never a reason to h
 
 A question that stops you is asked here and nowhere else: hand back with `blocked: <the question>`, and you are continued with the
 answer. A message sent while you work may reach somebody who does not know your task.
+
+Told to pause? Finish the edit you are at, or take it back. Start nothing more. End your own runs, write the exact next command into the
+report, and hand back.
 
 1. `node research/delivery/tools/machine-lock.mjs leftovers` finds nothing of yours. End the programs and test runs you started, and only
    those.

@@ -39,7 +39,8 @@ export function problemsOf(doc, now = new Date(), maxDays = 90) {
       }
       const until = Date.parse(entry?.expired_at ?? '')
       if (Number.isNaN(until)) problems.push(`${id}: needs expired_at, a date as YYYY-MM-DD`)
-      else if (until < now.getTime()) problems.push(`${id}: expired on ${entry.expired_at}: fix it, or ask the owner again`)
+      else if (until < now.getTime())
+        problems.push(`${id}: expired on ${entry.expired_at}: fix it, or ask the owner again`)
       else if (until - now.getTime() > maxDays * DAY) problems.push(`${id}: expires more than ${maxDays} days from now`)
     }
   }
@@ -60,7 +61,9 @@ export function main(_argv, { root = ROOT, now } = {}) {
     problems = [`cannot be read: ${error.message}`]
   }
   for (const problem of problems) console.error(`${FILE}: ${problem}`)
-  console.log(`scanner-exceptions: ${problems.length ? `${problems.length} problems` : 'every exception has a reason and an end'}`)
+  console.log(
+    `scanner-exceptions: ${problems.length ? `${problems.length} problems` : 'every exception has a reason and an end'}`,
+  )
   return problems.length ? 1 : 0
 }
 

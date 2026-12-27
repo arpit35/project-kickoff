@@ -1,10 +1,11 @@
 // Which slices are ready, and which of them may run at the same time? For the coordinator;
 // delivery-process.md sections 3 and 18.
 import { spawnSync } from 'node:child_process'
+import { join } from 'node:path'
 
-import { UsageError, isMain, readArgs, run } from './lib/cli.mjs'
+import { UsageError, count, isMain, readArgs, readText, run } from './lib/cli.mjs'
 import { buildingGates, gateText } from './lib/ledger.mjs'
-import { CLOSED_SLICE, byId, inPlanOrder, loadSoundPlan } from './lib/plan.mjs'
+import { CLOSED_SLICE, actualRuns, byId, inPlanOrder, loadSoundPlan } from './lib/plan.mjs'
 import { conflict } from './lib/write-sets.mjs'
 import { calibrate } from './context-budget.mjs'
 
@@ -12,10 +13,12 @@ const USAGE = `Usage: node research/plan/next-slices.mjs [--lanes N] [--json]
 
 Prints the slices of the current milestone that are ready (everything they depend on is validated),
 the ones that most others wait for first, and the largest group that may run at once:
-write sets that do not overlap, shared code alone, at most one database migration. A slice with a branch
-slice/s-... on a remote is held by somebody and not ready; it asks no network, so fetch first. Nothing may start
-while a gate of the kickoff is not open, or while a milestone's pass runs. Once slices were measured it
-also says when the figures of context-budget.mjs do not fit this project.
+write sets that do not overlap, shared code alone, at most one database migration. In "paired" lanes the next
+slice starts from the commit of the one being validated, so it may depend on that one and share its files. A slice
+with a branch slice/s-... on a remote is held by somebody and not ready; it asks no network, so fetch first. Nothing
+may start while a gate of the kickoff is not open, while a milestone's pass runs, or while the checkpoint is due
+that follows every few validated slices (verify.checkpointEvery). Once slices were measured it also says when the
+figures of context-budget.mjs do not fit this project.
 
   --lanes N      how many slices at once, those in work included; without it the "lanes" setting of
                  delivery.config.json decides: single 1; paired 1, and a second beside a validator;
@@ -52,6 +55,8 @@ export function nextSlices(plan, wanted, taken = []) {
   const inWork = plan.slices.filter((s) => IN_WORK.includes(s.status))
   const isOpen = (s) => !CLOSED_SLICE.includes(s.status)
   const held = plan.slices.filter((s) => isOpen(s) && !inWork.includes(s) && taken.some(({ id }) => id === s.id))
+  // In pairs the lane begins at the commit of the slice being validated, so nothing of that one is missing there.
+  const lead = paired ? (inWork.find((s) => s.status === 'implemented') ?? null) : null
   const waiters = waitersOf(plan)
   const leftOut = []
   const ready = []
@@ -66,7 +71,7 @@ export function nextSlices(plan, wanted, taken = []) {
       leftOut.push({ id: slice.id, reason: `is ${slice.status}` })
       continue
     }
-    const missing = (slice.dependsOn ?? []).filter((id) => slices.get(id)?.status !== 'validated')
+    const missing = (slice.dependsOn ?? []).filter((id) => id !== lead?.id && slices.get(id)?.status !== 'validated')
     if (missing.length)
       leftOut.push({ id: slice.id, reason: `waits for ${missing.map((id) => `${id} (${slices.get(id)?.status})`).join(', ')}` })
     else ready.push(slice)
@@ -74,13 +79,18 @@ export function nextSlices(plan, wanted, taken = []) {
   ready.sort((a, b) => waiters.get(b.id) - waiters.get(a.id)) // stable: plan order among equals
 
   const passRuns = milestone.status === 'testing' && !milestone.goNoGo?.verdict
-  const hold = gates.length ? 'waits for the owner' : passRuns ? `waits for the pass of ${milestone.id}` : null
+  const checkpoint = ready.length && !passRuns ? checkpointDue(plan, milestone) : null
+  const hold = gates.length
+    ? 'waits for the owner'
+    : passRuns
+      ? `waits for the pass of ${milestone.id}`
+      : checkpoint && `waits for the checkpoint of ${milestone.id}`
   const building = inWork.some((s) => s.status === 'in_progress')
   const most = !paired ? lanes : building ? 0 : inWork.length ? lanes : 1
   const free = hold ? 0 : Math.max(0, most - inWork.length)
   const fits = []
   for (const slice of ready) {
-    const other = [...inWork, ...held].find((s) => conflict(slice, s, settings))
+    const other = [...inWork, ...held].find((s) => s !== lead && conflict(slice, s, settings))
     if (other) leftOut.push({ id: slice.id, reason: `${conflict(slice, other, settings)}; ${other.id} is in work` })
     else fits.push(slice)
   }
@@ -101,8 +111,26 @@ export function nextSlices(plan, wanted, taken = []) {
     open: mine.filter(isOpen).length,
     advice: gates.length
       ? gateText(shut)
-      : advise({ milestone, passRuns, mine, inWork, held, group, ready, lanes, paired, setting: plan.config.lanes }),
+      : advise({ milestone, passRuns, checkpoint, mine, inWork, held, group, ready, lanes, paired, lead, setting: plan.config.lanes }),
   }
+}
+
+/**
+ * After every few validated slices everything is tested once, because a slice runs its own tests only. Why that is due
+ * now, or null. A checkpoint without its log here counts as none: the log is on the computer that ran it.
+ */
+function checkpointDue(plan, { id, sliceIds }) {
+  const every = plan.config.verify.checkpointEvery
+  if (!every) return null
+  const text = readText(join(plan.root, 'research', 'delivery', 'logs', id, 'summary-checkpoint.json'))
+  const last = text && JSON.parse(text)
+  const command = `node research/delivery/tools/verify.mjs --slice ${id} --checkpoint`
+  if (last && !last.final)
+    return `The last checkpoint of ${id} is not green. Mend what failed first, then: ${command} --after-fix`
+  const isIn = (slice) => slice.status === 'validated' && sliceIds?.includes(slice.id)
+  const since = new Set(actualRuns(plan.root).filter((r) => r.role === 'validate' && Date.parse(r.finishedAt) > Date.parse(last?.startedAt)).map((r) => r.slice))
+  const fresh = plan.slices.filter((s) => isIn(s) && (!last || since.has(s.id))).length
+  return fresh < every ? null : `The checkpoint of ${id} is due: ${count(fresh, 'slice')} validated without one. When no agent works, before the next one starts:\n  ${command}`
 }
 
 export const lanesOf = ({ lanes, maxAgents }) => ({ single: 1, paired: Math.min(2, maxAgents) })[lanes] ?? maxAgents
@@ -178,16 +206,18 @@ function adviseMilestone({ id, goNoGo }) {
   return `Every slice of ${id} is closed. Next is its milestone pass, alone: node research/plan/make-milestone-brief.mjs ${id}`
 }
 
-function advise({ milestone, passRuns, mine, inWork, held, group, ready, lanes, paired, setting }) {
+function advise({ milestone, passRuns, checkpoint, mine, inWork, held, group, ready, lanes, paired, lead, setting }) {
   if (passRuns) return `The pass of ${milestone.id} is running, and nothing starts beside it.`
   if (mine.length && mine.every((s) => CLOSED_SLICE.includes(s.status))) return adviseMilestone(milestone)
   const building = inWork.filter((s) => s.status === 'in_progress').map((s) => s.id)
   if (paired && building.length) return `${building.join(' and ')} is in work: the next slice starts when it goes to its validator.`
+  if (checkpoint && !building.length) return checkpoint
   if (building.length && group.length)
     return `${building.join(' and ')} still in work: open the next lanes when every agent of this round has handed back.`
   if (group.length && (group.length > 1 || (lanes > 1 && inWork.length)))
     return [
       setting === 'single' && 'Worktrees need "lanes": "paired" or "parallel" in research/delivery/delivery.config.json.',
+      lead && `${group[0].id} starts from the commit of ${lead.id}, whose validation is pending: commit ${lead.id} first.`,
       'Each of them gets its own worktree:',
       ...group.flatMap((s) => [
         `  node research/delivery/tools/worktree.mjs open ${s.id}`,

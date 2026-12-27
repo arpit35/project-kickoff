@@ -3,14 +3,16 @@
 //
 // The lock is a folder in git's common directory, which all worktrees share; making a folder is atomic, so
 // whoever makes it holds the lock. A holder that died is noticed and its lock taken over; nobody removes it by hand.
-// Waiting commands are served in the order they asked.
+// Waiting commands are served in the order they asked. Whoever measures time holds it quietly: then the light commands of
+// the other agents wait too, because a figure swings beside them.
 import { randomUUID } from 'node:crypto'
 import { mkdirSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { hostname } from 'node:os'
 import { join } from 'node:path'
 import { setTimeout as pause } from 'node:timers/promises'
 
-import { bootedAt, endOrphans, readJson, stateDir, writeJson } from './processes.mjs'
+import { bootedAt, endOrphans, readJson, runsOfOthers, stateDir, writeJson } from './processes.mjs'
+import { whatIsBusy } from './load.mjs'
 import { ROOT } from './repo.mjs'
 import { alive, shownCommand } from './spawn.mjs'
 
@@ -108,9 +110,9 @@ function clearDead(cwd, isDead) {
 /**
  * Waits for the lock and takes it. Returns `{ token, waitedS, ended, release }`; `ended` are runs of dead owners it
  * ended first. Inside a command that already runs under the lock it returns at once and releases nothing.
- * `timing` is `verify.lock` of the configuration.
+ * `timing` is `verify.lock` of the configuration; `quiet` says that nothing else is to run beside it.
  */
-export async function takeLock({ label, slice = null, cwd = ROOT, onWait = () => {}, timing }) {
+export async function takeLock({ label, slice = null, cwd = ROOT, onWait = () => {}, timing, quiet = false }) {
   const lookMs = timing.lookSeconds * 1000
   const { dir, lock, queue } = paths(cwd)
   const held = lockOwner(cwd)
@@ -127,7 +129,7 @@ export async function takeLock({ label, slice = null, cwd = ROOT, onWait = () =>
     writeJson(place, { id, pid: process.pid, host: hostname(), since: asked, beat: shown, label: shownCommand(label), slice, tree: ROOT })
   }
   const token = randomUUID()
-  const record = { token, pid: process.pid, host: hostname(), label: shownCommand(label), slice, tree: ROOT }
+  const record = { token, pid: process.pid, host: hostname(), label: shownCommand(label), slice, tree: ROOT, ...(quiet ? { quiet } : {}) }
   const leaveQueue = () => rmSync(place, { force: true })
   process.once('exit', leaveQueue)
   let told = 0
@@ -188,3 +190,39 @@ export async function takeLock({ label, slice = null, cwd = ROOT, onWait = () =>
 
 /** The environment of a command that runs under the lock. */
 export const lockEnv = (token, env = process.env) => ({ ...env, [TOKEN_ENV]: token })
+
+// ------------------------------------------------------------------ quiet
+
+/** Who measures now and wants nothing beside it, or null. A command under that very lock need not wait for it. */
+export function quietHolder(cwd = ROOT) {
+  const owner = lockOwner(cwd)
+  const counts = owner?.quiet && owner.token !== process.env[TOKEN_ENV] && !(owner.host === hostname() && !alive(owner.pid))
+  return counts ? owner : null
+}
+
+/** Waits while somebody measures: for every command that needs no lock of its own. */
+export async function waitWhileQuiet({ cwd = ROOT, timing, onWait = () => {} }) {
+  const isFrozen = watchBeat(timing)
+  for (let first = true; ; first = false) {
+    const owner = quietHolder(cwd)
+    if (!owner || isFrozen(owner.token, owner.beat)) return
+    if (first) onWait(owner)
+    await pause(timing.lookSeconds * 1000)
+  }
+}
+
+/**
+ * For the holder of a quiet lock: waits until no command of the other agents runs and the computer is quiet. It does not
+ * wait for ever, because somebody may be working on it: after `limits.waitMinutes` it gives back what is still busy, and
+ * the figure is worth what that says. `limits` is `verify.quiet`.
+ */
+export async function waitForQuiet({ cwd = ROOT, limits, timing, onWait = () => {} }) {
+  const end = Date.now() + limits.waitMinutes * 60_000
+  for (let first = true; ; first = false) {
+    const running = runsOfOthers(cwd).map((r) => `${r.command} (process ${r.pid}, in ${r.tree})`)
+    const busy = running.length ? { running } : await whatIsBusy(limits)
+    if (!busy || Date.now() > end) return busy
+    if (first) onWait(busy)
+    await pause(timing.lookSeconds * 1000)
+  }
+}

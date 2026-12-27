@@ -1,7 +1,7 @@
 // The small parts that verify.mjs and the others are made of: patterns, commands, imports, reports, processes, settings.
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
-import { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, it } from 'node:test'
@@ -18,7 +18,7 @@ import { bootedAt, clockSeconds, parsePs, readRuns, survivors, treeNamed } from 
 import { findBase } from './repo.mjs'
 import { failingLines } from './runner.mjs'
 import { makeSelector } from './select.mjs'
-import { descendants, findProgram, shownCommand, startPlan } from './spawn.mjs'
+import { descendants, findProgram, shownCommand, shownProcess, startPlan } from './spawn.mjs'
 import { makeRepo } from './testing.mjs'
 
 describe('patterns', () => {
@@ -126,6 +126,9 @@ describe('programs and processes', () => {
   })
   it('are shown without secrets', () => {
     assert.equal(shownCommand('deploy --token abc --password="d e" API_KEY=xyz ok'), 'deploy --token … --password=… API_KEY=… ok')
+    // The folder of a program can be longer than all that is shown.
+    assert.equal(shownProcess('"C:\\Program Files\\x y\\node.exe" C:\\p\\run.js --all', 30), 'node.exe C:\\p\\run.js --all')
+    assert.deepEqual(['/usr/bin/node /p/run.js', 'node a/b.js', 'System'].map((c) => shownProcess(c)), ['node /p/run.js', 'node a/b.js', 'System'])
   })
   it('are read from ps', () => {
     assert.deepEqual(parsePs('  42     7    40 Mon Jan  6 10:00:00 2031 01:02:03 node a.mjs --x'), {
@@ -190,8 +193,48 @@ describe('settings', () => {
     assert.match(said([], { proofRuns: 0 }), /verify\.proofRuns/)
     assert.match(said([step('a', { needs: ['gone'] })]), /"gone", which is no step/)
     assert.match(said([step('a', { needs: ['b'] }), step('b', { needs: ['a'] })]), /\(a\): needs "b", which does not run before it/)
-    assert.match(said([step('a', { command: undefined, scoped: ['x', '{file}'] })]), /--full needs a command/)
+    assert.match(said([step('a', { command: undefined, scoped: ['x', '{file}'] })]), /--checkpoint and --full need a command/)
     assert.match(said([], { notChecked: [{ files: ['x/**'] }] }), /notChecked\[0\] needs files \(patterns\) and why/)
+    assert.match(said([], { sliceTests: 'all' }), /sliceTests takes own or reached/)
+    assert.match(said([], { checkpointEvery: -1 }), /checkpointEvery must be a whole number from 0/)
+    assert.match(said([], { proofRuns: { slices: 5 } }), /proofRuns takes a whole number from 1 for slice and for milestone/)
+    assert.match(said([], { quiet: { cpu: 5 } }), /verify\.quiet\.cpu is no setting/)
+    assert.match(said([step('a', { repeats: 3 })]), /only own-tests and e2e-own steps have repeats/)
+    assert.match(said([{ id: 'a', kind: 'own-tests', scoped: ['x'], tests: ['x'], repeats: 0 }]), /repeats takes a whole number from 1, or true/)
+    for (const more of [{ cheap: true }, { lock: false }, { group: 'g' }]) assert.match(said([step('a', { quiet: true, ...more })]), /nothing beside it/)
+    assert.equal(said([step('a', { quiet: true })], { checkpointEvery: 0, proofRuns: 20 }), '')
+    assert.match(configProblems({ ...good, design: { pictureLimitMB: 0 } }).join(), /design takes record/)
+    assert.deepEqual(configProblems({ ...good, design: { record: null, pictureLimitMB: 10 } }), [])
+  })
+  it('put a step into the runs of its kind, and those of an older project into the checkpoint too', () => {
+    const modesOf = (step, verify = {}) => withDefaults({ ...good, verify: { ...verify, steps: [{ id: 'a', command: ['x'], tests: ['x'], ...step }] } }).verify.steps[0].modes.join()
+    assert.equal(modesOf({ kind: 'e2e' }), 'checkpoint,full')
+    assert.equal(modesOf({ kind: 'e2e' }, { sliceTests: 'reached' }), 'check,checkpoint,full')
+    assert.equal(modesOf({ kind: 'own-tests' }), 'own,check')
+    assert.equal(modesOf({ kind: 'own-tests' }, { sliceTests: 'reached' }), 'own')
+    assert.equal(modesOf({ kind: 'unit', modes: ['check', 'full'] }), 'check,checkpoint,full')
+    assert.equal(modesOf({ kind: 'custom', modes: ['full'] }), 'full', 'for the milestone alone')
+  })
+  it('count one number of proof runs for a slice and a milestone, and repeat a new test only where chance has a hand', () => {
+    const of = (verify) => withDefaults({ ...good, verify }).verify
+    assert.deepEqual(of({}).proofRuns, { slice: 5, milestone: 20 })
+    assert.deepEqual(of({ proofRuns: 8 }).proofRuns, { slice: 8, milestone: 8 })
+    assert.deepEqual(of({ proofRuns: { milestone: 30 } }).proofRuns, { slice: 5, milestone: 30 })
+    const repeats = (step) => of({ repeats: 4, steps: [{ id: 'a', scoped: ['x'], tests: ['x'], ...step }] }).steps[0].repeats
+    assert.deepEqual([repeats({ kind: 'e2e-own' }), repeats({ kind: 'own-tests' }), repeats({ kind: 'own-tests', repeats: true }), repeats({ kind: 'e2e-own', repeats: 2 })], [4, 1, 4, 2])
+  })
+  it('in the examples of README.md are sound', () => {
+    const readme = readFileSync(new URL('../README.md', import.meta.url), 'utf8')
+    const parts = [...readme.matchAll(/^```json\r?\n(\{\r?\n[\s\S]*?\n\})\r?\n```/gm)].map((m, i) => ({ file: `example-${i + 1}.json`, data: JSON.parse(m[1]) }))
+      .filter(({ data }) => data.steps) // the others are for CI
+    assert.ok(parts.length > 4, 'found the examples')
+    // Those of one kind of project may use the same step ids, so each is judged alone. A need may be met in the one before.
+    for (const [i, part] of parts.entries()) {
+      const alone = configProblems(good, [part])
+      if (alone.length) assert.deepEqual(configProblems(good, [parts[i - 1], part]), [], part.file)
+      const { steps } = withDefaults(good, [part]).verify
+      if (steps.some((s) => ['unit', 'related-unit'].includes(s.kind))) assert.ok(steps.some((s) => s.ownOnly), `${part.file}: no slice would run its own tests`)
+    }
   })
   it('of the parts join into one, and an id used twice names both files', () => {
     const part = (name, more) => ({ file: `research/delivery/steps/${name}.json`, data: { module: name, steps: [{ id: name, kind: 'static', command: ['x'] }], ...more } })
@@ -223,7 +266,25 @@ describe('the tests that a step runs', () => {
   })
   it('are all that it reads when it is a step of tests and names none', () => {
     assert.deepEqual(of([{ kind: 'unit', inputs: ['shared/**'], command: ['pnpm', 'test', '{"a*"}'] }], 'shared/x/a.test.ts', 'pay/pay_test.go'), ['pay/pay_test.go'])
-    assert.deepEqual(of([{ kind: 'unit', cwd: 'pay', command: ['go', 'test', './...'] }], 'pay/pay_test.go'), [])
+    assert.deepEqual(of([{ kind: 'unit', cwd: 'pay', command: ['go', 'test', './...'] }], 'pay/pay_test.go', 'web/a.test.ts'), ['web/a.test.ts'])
+  })
+  it('are none when it is a check of our own that names neither: one of these would hide every test that nobody runs', () => {
+    const [test] = ['shared/x/a.test.ts']
+    for (const kind of ['custom', 'docker', 'parity']) {
+      const own = { kind, command: ['node', 'tools/check-records.mjs'] }
+      assert.deepEqual(of([own], test), [test], kind)
+      assert.deepEqual(of([{ ...own, inputs: ['shared/**'] }], test), [], kind)
+    }
+  })
+  it('are those its command names, and not all it reads beside them', () => {
+    const step = { kind: 'custom', inputs: ['tools/**'], command: ['node', '--test', 'tools/*.test.mjs'] }
+    assert.deepEqual(of([step], 'tools/a.test.mjs', 'tools/page/b.test.js'), ['tools/page/b.test.js'])
+  })
+  it('do not count when no milestone runs them: a slice would be the last to see them', () => {
+    const own = { kind: 'own-tests', tests: ['web/**/*.test.ts'], scoped: ['x', '{test}'] }
+    assert.deepEqual(of([own], 'web/a.test.ts'), ['web/a.test.ts'])
+    assert.deepEqual(of([own, { id: 'all', kind: 'unit', tests: ['web/**/*.test.ts'], command: ['x'] }], 'web/a.test.ts'), [])
+    assert.deepEqual(of([{ kind: 'unit', tests: ['web/**'], command: ['x'], off: 'D04' }], 'web/a.test.ts'), [], 'the owner took it out')
   })
 })
 

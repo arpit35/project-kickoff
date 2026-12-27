@@ -18,7 +18,7 @@ test.describe('axe', { tag: '@a11y' }, () => {
   )
 })
 
-// The first screen of the list is enough for the frame that all of them share: the header, the menu, the skip link.
+// One screen is enough for a frame that several share: the header, the menu, the skip link. screens.ts names it.
 test.describe('the frame of the app', () => {
   eachScreen(
     (screen) => {
@@ -44,6 +44,6 @@ test.describe('the frame of the app', () => {
         expect(await movingOn(page)).toEqual([])
       })
     },
-    SCREENS.slice(0, 1),
+    SCREENS.filter(({ frame }) => frame !== undefined),
   )
 })

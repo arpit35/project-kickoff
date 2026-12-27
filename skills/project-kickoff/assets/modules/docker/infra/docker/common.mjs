@@ -1,11 +1,14 @@
 // What the scripts of the stack share: where a setting comes from, how a program is started, and what a message may
 // say. A secret is never an argument of a program, because every user of a machine can list those, and never printed.
-import { spawn } from 'node:child_process'
+import { spawn, spawnSync } from 'node:child_process'
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { parseArgs } from 'node:util'
 
 import { isMain, ROOT, valuesOf } from './init-env.mjs'
+
+/** What CI and the scripts here know about the stack besides its Compose files. */
+export const SETTINGS = 'research/delivery/steps/docker.ci.json'
 
 /** What a script says no to: one line for the person, and the exit code. */
 export class Refusal extends Error {
@@ -15,10 +18,13 @@ export class Refusal extends Error {
   }
 }
 
+/** A mistake in how a script was called: one line, and exit code 2. */
+export const wrongUse = (message) => new Refusal(message, 2)
+
 /**
- * The settings of the stack. A value comes from the environment, from the file that NAME_FILE names (how many hosts hand
- * over a secret), or from the root's .env, in this order. `secret` is `get` for a value that no message may hold;
- * `hide` takes those out of a text.
+ * The settings that differ from machine to machine. A value comes from the environment, from the file that NAME_FILE
+ * names (how many hosts hand over a secret), or from the root's .env, in this order. `secret` is `get` for a value that
+ * no message may hold; `hide` takes those out of a text.
  */
 export function settingsOf({ root = ROOT, env = process.env } = {}) {
   const path = join(root, '.env')
@@ -42,6 +48,42 @@ export function settingsOf({ root = ROOT, env = process.env } = {}) {
   }
   const hide = (text) => [...secrets].reduce((all, value) => all.replaceAll(value, '***'), String(text))
   return { get, secret, hide }
+}
+
+/** The settings of the stack in the repository, the same on every machine, or none where there is no such file. */
+export function readSettings(root) {
+  const file = join(root, SETTINGS)
+  if (!existsSync(file)) return {}
+  try {
+    return JSON.parse(readFileSync(file, 'utf8'))
+  } catch (error) {
+    throw wrongUse(`${SETTINGS} is not valid JSON: ${error.message}`)
+  }
+}
+
+/**
+ * Runs a program: `{ ok, missing, out, err }`, and never throws. With `show` its output goes to the terminal instead,
+ * and with `shell` the command is one line for the shell, as the settings write it. The tests hand in one of their
+ * own.
+ */
+export function runProgram(command, args, { cwd, input, show = false, shell = false, env, timeoutMs } = {}) {
+  const { status, stdout, stderr, error } = spawnSync(command, args, {
+    cwd,
+    input,
+    shell,
+    encoding: 'utf8',
+    windowsHide: true,
+    timeout: timeoutMs,
+    maxBuffer: 64 * 1024 * 1024,
+    env: { ...process.env, ...env },
+    stdio: show ? 'inherit' : 'pipe',
+  })
+  return {
+    ok: status === 0 && !error,
+    missing: error?.code === 'ENOENT',
+    out: stdout ?? '',
+    err: stderr || (error?.message ?? ''),
+  }
 }
 
 /**
@@ -72,6 +114,13 @@ export async function finish(running, input = '') {
   for await (const part of running.stdout) parts.push(Buffer.from(part))
   return { stdout: Buffer.concat(parts).toString('utf8').trim(), ...(await running.ended) }
 }
+
+/** Docker's builder compares paths by letter, and a terminal may hand us `c:` where Docker says `C:`. */
+export const upperDrive = (path) => path.replace(/^[a-z]:/, (drive) => drive.toUpperCase())
+
+export const linesOf = (text) => text.split(/\r?\n/).filter((line) => line.trim())
+export const lastLine = (text) => linesOf(text).at(-1)?.trim() ?? ''
+export const seconds = (ms) => `${(ms / 1000).toFixed(1)} s`
 
 /** The last lines of what a program complained about, short enough for a message. */
 export const complaint = ({ status, stderr }) => `${stderr.trim().slice(-500) || 'it said nothing'} (exit ${status})`

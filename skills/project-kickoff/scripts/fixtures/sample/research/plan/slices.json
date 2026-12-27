@@ -53,6 +53,7 @@
         "Secrets come from the environment only; the example file holds no real value"
       ],
       "uiTooling": "app",
+      "drawings": [],
       "decisionRefs": [],
       "writeSet": [
         "frontend/**",
@@ -128,6 +129,9 @@
         "The same answer for known and unknown addresses"
       ],
       "uiTooling": "app",
+      "drawings": [
+        "ACC/sign-in"
+      ],
       "decisionRefs": [
         "D03",
         "D04"
@@ -210,6 +214,9 @@
         "A member of another team gets 404"
       ],
       "uiTooling": "app",
+      "drawings": [
+        "HAB/board"
+      ],
       "decisionRefs": [
         "D02"
       ],
@@ -285,6 +292,10 @@
         "At most 20 invitations a day per team"
       ],
       "uiTooling": "app",
+      "drawings": [
+        "TEA/people",
+        "HAB/board"
+      ],
       "decisionRefs": [
         "D01",
         "D04"

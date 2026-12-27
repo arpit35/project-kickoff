@@ -5,7 +5,8 @@
 //   ports     each published port is bound to 127.0.0.1 (anything else is open to the whole network you are on), and
 //             comes from a *_HOST_PORT variable, so that a second stack can move it. No `network_mode: host`
 //   names     no fixed container, volume or network name: the project name keeps two stacks apart
-//   images    a pulled image has a digest, and so has everything that the Dockerfile of a built one pulls
+//   images    a pulled image has a digest, and so has everything that the Dockerfile of a built one pulls. One that is
+//             built on Node has the version of .nvmrc, or what is tested is not what is delivered
 //   memory    each service has a limit, with no swap on top (mem_limit = memswap_limit). Without one, a single service
 //             can fill Docker's virtual machine, and then every container on it slows down or dies
 //   health    each service that keeps running has a health check, or a `lint.no-healthcheck` label with the reason
@@ -102,12 +103,27 @@ export function unpinnedIn(text) {
   return found
 }
 
+/** The versions of the official Node image that a Dockerfile starts from. */
+export const nodesIn = (text) =>
+  [...text.matchAll(/^\s*(?:FROM\s.*?|ARG\s+\w+=["']?)\b(?:library\/)?node:(\d[\d.]*)/gim)].map(
+    ([, version]) => version,
+  )
+
+/** The Node that .nvmrc pins, in the root or in the folder that the Dockerfile builds (`ARG APP_DIR=`); null without one. */
+function pinnedNode(root, text) {
+  const folder = /^\s*ARG\s+APP_DIR=["']?([^"'\s]+)/im.exec(text)?.[1]
+  const file = ['.nvmrc', ...(folder ? [`${folder}/.nvmrc`] : [])]
+    .map((path) => join(root, path))
+    .find((path) => existsSync(path))
+  return (file && /^\s*v?(\d[\d.]*)\s*$/m.exec(readFileSync(file, 'utf8'))?.[1]) || null
+}
+
 /**
  * Every finding in a resolved model: `[{ rule, where, message }]`. `variables` and `documented` come from the two
- * functions above, `readDockerfile(path)` returns the text of a built service's Dockerfile. What is not given is not
- * checked.
+ * functions above, `readDockerfile(path)` returns the text of a built service's Dockerfile, `nodeFor(text)` the version of
+ * Node that the project pins for it. What is not given is not checked.
  */
-export function lintModel(model, { variables, documented, readDockerfile } = {}) {
+export function lintModel(model, { variables, documented, readDockerfile, nodeFor } = {}) {
   const findings = []
   const add = (rule, where, message) => findings.push({ rule, where, message })
 
@@ -144,6 +160,11 @@ export function lintModel(model, { variables, documented, readDockerfile } = {})
       const text = inline ?? readDockerfile?.(isAbsolute(dockerfile) ? dockerfile : join(context, dockerfile))
       for (const image of text ? unpinnedIn(text) : [])
         add('images', name, `is built from ${image}, which has no digest`)
+      const pinned = text && nodeFor?.(text)
+      // .nvmrc may name the major version alone.
+      for (const version of pinned ? nodesIn(text) : [])
+        if (!`${version}.`.startsWith(`${pinned}.`))
+          add('images', name, `is built on Node ${version}, but .nvmrc says ${pinned}`)
     } else if (!DIGEST.test(service.image ?? '')) add('images', name, `${service.image ?? 'no image'} has no digest`)
 
     const limit = service.mem_limit ?? service.deploy?.resources?.limits?.memory
@@ -235,6 +256,7 @@ function check(argv, root) {
     variables: variablesOf(stack.map((path) => read(join(root, path)))),
     documented: new Set(examplesOf(root).flatMap((file) => [...documentedIn(read(file))])),
     readDockerfile: (path) => (existsSync(path) ? read(path) : null),
+    nodeFor: (text) => pinnedNode(root, text),
   })
   for (const { rule, where, message } of findings) console.error(`compose-lint [${rule}] ${where}: ${message}`)
   const count = Object.keys(model.services ?? {}).length

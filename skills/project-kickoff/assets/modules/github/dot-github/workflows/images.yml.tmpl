@@ -1,11 +1,13 @@
-# Builds the images of {{PROJECT_NAME}}, checks each one, and publishes it only when it is asked to.
+# Builds the images of {{PROJECT_NAME}} and checks each one.
 #
-# - Without `publish` an image is built, checked and scanned on the runner and then thrown away. Nothing leaves it.
-# - With `publish` the image is pushed by its digest, pulled back, given the same checks, and only then signed and tagged.
-#   An image that failed a check never gets a name that somebody could deploy.
+# - An image is built and checked on the runner and then thrown away. Nothing leaves it.
+<!-- only: releases -->
+# - Only with `publish` is it kept: pushed by its digest, pulled back, given the same checks, and only then signed and
+#   tagged. An image that failed a check never gets a name that somebody could deploy.
 # - Publishing waits for the owner: set the repository variable PUBLISH_IMAGES to true. Signing without a key of our own
 #   (Sigstore "keyless") writes the repository's name and the image's digest into a public log, also for a private
 #   repository. The owner has to know that before the first time.
+<!-- /only -->
 # - This workflow declares no permissions: its job has what the calling job in ci.yml grants, so the run that only
 #   checks can never write a package.
 name: Images
@@ -21,19 +23,25 @@ on:
         description: The settings, as JSON (ci-changes.mjs writes it)
         type: string
         required: true
+<!-- only: releases -->
       publish:
         description: Push, sign and tag the images that pass
         type: boolean
         default: false
+<!-- /only -->
 
 defaults:
   run:
     shell: bash
+<!-- only: dependency-scan|releases -->
 
 env:
   TRIVY_IMAGE: aquasec/trivy:0.76.0@sha256:2416d1f74045b57274df1a340eee6b510cacd73c66a6ccb8da092b117eb7d222
+<!-- /only -->
+<!-- only: releases -->
   # renovate: datasource=github-releases depName=sigstore/cosign
   COSIGN_VERSION: v3.1.3
+<!-- /only -->
 
 jobs:
   image:
@@ -79,7 +87,9 @@ jobs:
 
       # The build context is the repository's root; .dockerignore lets in only what an image needs.
       - name: Build
+<!-- only: releases -->
         if: ${{ !inputs.publish }}
+<!-- /only -->
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
@@ -91,6 +101,7 @@ jobs:
           no-cache-filters: runtime
           cache-from: type=gha,scope=${{ matrix.image.name }}
           cache-to: type=gha,mode=max,scope=${{ matrix.image.name }}
+<!-- only: releases -->
 
       - name: Sign in to the registry
         if: inputs.publish
@@ -122,6 +133,7 @@ jobs:
           docker pull --quiet "$REF"
           docker tag "$REF" under-test:latest
 
+<!-- /only -->
       - name: It runs as an ordinary user and holds no settings file
         run: |
           user="$(docker image inspect under-test:latest --format '{{.Config.User}}')"
@@ -151,6 +163,7 @@ jobs:
             echo "::error::the page has no $HEADER header"
             exit 1
           fi
+<!-- only: dependency-scan|releases -->
 
       - name: Today
         id: day
@@ -162,13 +175,19 @@ jobs:
           key: trivy-${{ steps.day.outputs.day }}
           restore-keys: trivy-
       # The scanner gets the image as a file, not the Docker socket, which would give it the whole runner.
-      - name: Scan it
+      - name: Hand the image to the scanner
         run: |
           mkdir -p ~/.cache/trivy "$RUNNER_TEMP/image"
           docker save under-test:latest -o "$RUNNER_TEMP/image/image.tar"
+<!-- /only -->
+<!-- only: dependency-scan -->
+      - name: Scan it
+        run: |
           docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/repo:ro" -w /repo \
             -v "$RUNNER_TEMP/image:/scan" -v "$HOME/.cache/trivy:/cache" "$TRIVY_IMAGE" \
             image --cache-dir /cache --config .github/scanners/trivy.yaml --scanners vuln --input /scan/image.tar
+<!-- /only -->
+<!-- only: releases -->
 
       - name: List what is in it
         if: inputs.publish
@@ -203,3 +222,4 @@ jobs:
           while read -r tag; do [ -n "$tag" ] && args+=(--tag "$tag"); done <<< "$TAGS"
           docker buildx imagetools create "${args[@]}" "$REF"
           echo "- \`$REF\`" >> "$GITHUB_STEP_SUMMARY"
+<!-- /only -->

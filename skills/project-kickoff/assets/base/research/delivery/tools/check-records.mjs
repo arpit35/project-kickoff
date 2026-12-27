@@ -1,10 +1,14 @@
 #!/usr/bin/env node
 // Do the plan, the ledger and the reports say the same? They are written by different sessions at different
 // times, and everything after a crash is decided from them.
-import { UsageError, isMain, readArgs, readText, run } from '../../plan/lib/cli.mjs'
+import { join } from 'node:path'
+
+import { UsageError, isMain, readArgs, readText, run, writeText } from '../../plan/lib/cli.mjs'
 import { CLOSED_SLICE, loadPlan, pick } from '../../plan/lib/plan.mjs'
 import { endsRelease, goProblems, milestoneFile } from './lib/evidence.mjs'
+import { DIGEST, digestNotes, renewDigest } from './lib/records/digest.mjs'
 import { asOwnError, mustBeWhole, settingsOf } from './lib/records/settings.mjs'
+import { LISTS, endOf, landings, waysOut } from './lib/records/small-lists.mjs'
 import {
   REPORTS,
   checkImplementation,
@@ -23,9 +27,11 @@ const USAGE = `Checks that the plan, the ledger and the reports agree.
   node research/delivery/tools/check-records.mjs                          everything
   node research/delivery/tools/check-records.mjs --implementation S-001   one implementation report is complete
   node research/delivery/tools/check-records.mjs --validation S-001       one validation report and its record are complete
-  node research/delivery/tools/check-records.mjs --message <file>         a commit message is ready to use
+  node research/delivery/tools/check-records.mjs --message <file>         a commit message is ready to use, and the files it names are there
+  node research/delivery/tools/check-records.mjs --digest                 somebody has compared the short rules for agents with
+                                                                          the process: notes from which text they were made
 
-It only reads. With --implementation and --validation the log of the slice's run has to be on this machine too.
+It only reads, but for the stamp of --digest. With --implementation and --validation the log of the slice's run has to be on this machine too.
 Exit code 0 when everything holds, 1 with one line per problem, 2 for wrong use.`
 
 const LEDGER = 'research/PROGRESS.md'
@@ -34,11 +40,6 @@ const STATUSES = ['pending', 'in_progress', 'blocked', 'paused', 'implemented', 
 const ROW_ID = /^(?:K\d+|[RGPFAT]\d+[a-z]?|S-\d{3,} (?:implement|validate)|M\d+ e2e|GATE)$/
 const EMPTY = /^[-–—]*$/
 const DELIVERY = 'research/delivery'
-const TABLES = {
-  [`${DELIVERY}/followups.md`]: ['Item', 'Raised by', 'Lands in'],
-  [`${DELIVERY}/decisions-log.md`]: ['Decision', 'Date', 'What and why'],
-  [`${DELIVERY}/owner-actions.md`]: ['Action', 'Unblocks', 'Raised', 'Done'],
-}
 const ACTUALS = 'slice,role,agentId,startedAt,finishedAt,durationMin,totalTokens,toolUses,verdict,compactions'
 
 /** Slice and milestone ids named in a cell that the plan does not have. */
@@ -222,9 +223,16 @@ function actualsProblems(root, plan, rows) {
   })
 }
 
-/** The small tables: they parse, they have their columns, and the ids they name exist. */
-function listProblems(root, plan) {
-  return Object.entries(TABLES).flatMap(([file, head]) => {
+/** What a follow-up lands in, when all of it is finished: nobody opens it again there. */
+function overWith(cell, plan, rows) {
+  const now = { ...plan, rows: [...rows].map(([id, { status }]) => ({ id, status })) }
+  const ends = landings(cell).map((id) => [id, endOf(id, now)])
+  return ends.length && ends.every(([, end]) => end) ? ends.map(([id, end]) => `${id}, which is ${end}`).join(' and ') : null
+}
+
+/** The small tables: they parse, they have their columns, the ids they name exist, and no follow-up lies where nobody looks. */
+function listProblems(root, plan, rows) {
+  return Object.entries(LISTS).flatMap(([file, head]) => {
     const text = read(root, file)
     if (text === null) return [`${file}: is missing`]
     const { tables, problems } = readTables(text, file)
@@ -234,11 +242,26 @@ function listProblems(root, plan) {
     for (const { line, cells } of found.flatMap((table) => table.rows)) {
       if (file.endsWith('followups.md'))
         for (const id of unknownIds(cells[2], plan)) problems.push(`${file}:${line}: lands in ${id}, which is not in the plan`)
+      const over = file.endsWith('followups.md') && overWith(cells[2], plan, rows)
+      if (over) problems.push(`${file}:${line}: "${cells[0]}" lands in ${over}: ${waysOut(cells[0])}`)
       const decision = file.endsWith('decisions-log.md') && /^D\d{2,}\b/.exec(cells[0])?.[0]
       if (decision && !decisions.has(decision)) problems.push(`${file}:${line}: ${decision} is not in decisions.json`)
     }
     return problems
   })
+}
+
+const WORDS = 'docs/design/site-copy.md'
+/** The slices of the public pages use words that the owner has read. Without their yes a slice builds what may all change. */
+function wordsNotes(root, plan) {
+  const text = read(root, WORDS)
+  if (text === null || /\bapproved by the owner\b.*\b\d{4}-\d\d-\d\d\b/i.test(text)) return []
+  const isOpen = (id) => !CLOSED_SLICE.includes(plan.slices.find((s) => s.id === id)?.status)
+  const next = plan.slices.find(
+    (s) => s.uiTooling === 'site' && ['planned', 'in_progress', 'blocked'].includes(s.status) && !(s.dependsOn ?? []).some(isOpen),
+  )
+  if (!next) return []
+  return [`to do: ${WORDS} has no line "Approved by the owner: <date>", and ${next.id} builds with its words: ask the owner before it starts`]
 }
 
 /** Every problem in the project's records; `notes` gets what is only worth knowing. A plan that does not exist yet is no problem: the kickoff writes it. */
@@ -249,24 +272,24 @@ export function checkAll(root, notes = []) {
   if (unread.length) return unread.map((p) => `research/plan/${p.where}: ${p.message}`)
   const ledger = checkLedger(root, plan)
   const { rows, problems } = ledger
-  notes.push(...ledger.notes)
+  notes.push(...ledger.notes, ...digestNotes(root), ...wordsNotes(root, plan))
   const done = new Set(plan.milestones.filter((m) => m.status === 'done').map((m) => m.id))
   return [
     ...problems,
     ...plan.slices.flatMap((s) => sliceProblems(root, s, plan, { rows, folded: done.has(s.milestone), notes })),
     ...ownValidations(root, plan, rows),
     ...milestoneProblems(root, plan, { ...ledger, notes }),
-    ...listProblems(root, plan),
+    ...listProblems(root, plan, rows),
     ...actualsProblems(root, plan, rows),
   ]
 }
 
 export function main(argv, say = console.log) {
   const text = { type: 'string' }
-  const options = { implementation: text, validation: text, message: text }
-  const { root, implementation, validation, message } = readArgs(argv, { options })
-  if ([implementation, validation, message].filter((v) => v !== undefined).length > 1)
-    throw new UsageError('--implementation, --validation and --message are used one at a time')
+  const options = { implementation: text, validation: text, message: text, digest: { type: 'boolean' } }
+  const { root, implementation, validation, message, digest } = readArgs(argv, { options })
+  if ([implementation, validation, message, digest].filter((v) => v !== undefined).length > 1)
+    throw new UsageError('--implementation, --validation, --message and --digest are used one at a time')
   asOwnError(UsageError, () => mustBeWhole(root))
   const slice = (id) => {
     const plan = loadPlan(root)
@@ -274,16 +297,28 @@ export function main(argv, say = console.log) {
   }
   let problems
   const notes = []
-  if (message !== undefined) {
+  if (digest) {
+    const renewed = renewDigest(root)
+    problems = renewed.problems
+    if (renewed.text) writeText(join(root, ...DIGEST.split('/')), renewed.text)
+  } else if (message !== undefined) {
     const written = readText(message)
     if (written === null) throw new UsageError(`there is no file ${message}`)
-    problems = checkMessage(written, settingsOf(loadPlan(root).config).commit)
+    problems = checkMessage(written, settingsOf(loadPlan(root).config).commit, root)
   } else if (implementation !== undefined) problems = checkImplementation(...slice(implementation), { handOver: true })
   else if (validation !== undefined) problems = checkValidation(...slice(validation), { handOver: true })
   else problems = checkAll(root, notes)
-  notes.forEach((n) => say(`note: ${n}`))
+  notes.forEach((n) => say(n.startsWith('to do: ') ? n : `note: ${n}`))
   problems.forEach((p) => say(p))
-  const what = implementation ? `${implementation} implementation` : validation ? `${validation} validation` : message ? 'commit message' : 'records'
+  const what = implementation
+    ? `${implementation} implementation`
+    : validation
+      ? `${validation} validation`
+      : message
+        ? 'commit message'
+        : digest
+          ? 'the short rules for agents'
+          : 'records'
   say(`check-records: ${what}: ${problems.length ? `${problems.length} problem${problems.length > 1 ? 's' : ''}` : 'good'}`)
   return problems.length ? 1 : 0
 }

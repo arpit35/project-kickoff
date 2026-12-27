@@ -148,6 +148,9 @@ do not pass an agent's finding on as checked when nobody checked it.
 protocol at its top. It is what makes the run survive anything.
 
 - Write the row before the agent starts, the id as soon as you have it (until then the check gives a note, not an error), and the status when it changes.
+- During the kickoff change it with `node research/plan/ledger.mjs start` and `done`, from the first agent on: they also keep when each run
+  began and ended, when `start` gets the `--agent`. The first command of `record.mjs` in the building phase puts them into
+  `actuals.csv`. Nobody can make these times up later, and the owner may ask what the research took.
 - During the kickoff you are the ledger's only writer, because several agents editing one table overwrite each other. An
   agent reports its state in the first line of its output file and in its reply. For the building phase,
   `delivery-process.md` says who writes which row.
@@ -221,7 +224,7 @@ checks and repairs it once, a tester runs the milestone. There are three ways to
 | `lanes` | At the same time | Choose it when |
 |---|---|---|
 | `single` | One agent, on one slice | The start, a weak machine, slices that all touch the same code |
-| `paired` | The validator of the last slice in the shared tree, and the implementer of the next in a git worktree | The usual way, once a milestone has two slices ready |
+| `paired` | The validator of the last slice in the shared tree, and the implementer of the next in a git worktree | The usual way, once the foundations stand |
 | `parallel` | Several implementers, each in its own worktree, up to `maxAgents`; validating and merging still one at a time | Several ready slices whose files do not overlap, on a strong machine |
 
 More lanes speed up building, not testing: heavy test runs take turns through the machine lock. How to choose between
@@ -233,8 +236,9 @@ change your own folder into a worktree: it moves the session, and the running ag
 
 "I need the computer", "I'm on a call" or "pause everything" means now, not after this step.
 
-1. Tell every running agent to pause: end its own commands, bring its output file up to date with the steps that wait
-   and their exact commands, and hand back.
+1. Tell every running agent to pause: finish the edit it is at or take it back, start nothing more, end its own commands,
+   write the steps that wait with their exact commands into its output file, and hand back. Wait for each reply. An agent
+   ended by force leaves a half-made change behind, and nobody can tell it from finished work.
 2. Check that nothing of ours is still running (`machine-lock.mjs leftovers`), and set the rows to `paused`. Look again after a
    moment which agents still work: helpers that an agent had continued in the background go on when only that agent is stopped.
 3. Start nothing. You may edit records, and nothing else.

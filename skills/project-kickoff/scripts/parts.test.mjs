@@ -65,7 +65,7 @@ test('marks that are nested, open, unknown or not alone are refused, all of them
   assert.deepEqual(problems('a', end), ['2 ends a mark that nothing began']);
   assert.match(
     problems('<!-- only: screen -->', end).join(),
-    /^1 "screen" is no part and no form: there are screens, server, remote, whole, lean$/,
+    /^1 "screen" is no part and no form: there are screens, server, remote, whole, lean, the modules and assets\/pieces\.json$/,
   );
   for (const wrong of [
     `text ${start}`,

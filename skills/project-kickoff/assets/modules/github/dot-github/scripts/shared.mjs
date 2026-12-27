@@ -19,11 +19,19 @@ export const slashes = (path) => path.replaceAll('\\', '/')
  */
 export function walk(root, wanted) {
   const args = ['ls-files', '-z', '--cached', '--others', '--exclude-standard']
-  const { status, stdout } = spawnSync('git', args, { cwd: root, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, windowsHide: true })
+  const { status, stdout } = spawnSync('git', args, {
+    cwd: root,
+    encoding: 'utf8',
+    maxBuffer: 64 * 1024 * 1024,
+    windowsHide: true,
+  })
   if (status !== 0) throw new UsageError(`git cannot list the files of ${root}: is it a repository?`)
   const isFile = (path) => statSync(path, { throwIfNoEntry: false })?.isFile() === true
   const files = [...new Set(stdout.split('\0'))].filter((path) => path && wanted(basename(path), path))
-  return files.sort().map((path) => join(root, path)).filter(isFile)
+  return files
+    .sort()
+    .map((path) => join(root, path))
+    .filter(isFile)
 }
 
 /** Adds Markdown to the job's summary on GitHub, and prints it anywhere else. */

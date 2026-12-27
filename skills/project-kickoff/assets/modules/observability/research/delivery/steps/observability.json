@@ -23,7 +23,7 @@
       "command": ["node", "--test", "infra/observability/tests/*.test.mjs"]
     },
     {
-      "id": "observability-programs", "kind": "docker", "modes": ["own", "check", "full"], "program": "docker",
+      "id": "observability-programs", "kind": "docker", "program": "docker",
       "ifMissing": "note", "onlyIf": ["infra/observability/check.mjs"],
       "inputs": [
         "infra/observability/alloy/**", "infra/observability/{prometheus.yml,compose.yaml}",

@@ -21,7 +21,12 @@ While a release runs, people notice nothing, or for some seconds an error where 
    under `images.release` in `research/delivery/steps/docker.ci.json`. Not `docker context use <host>`: that stays after the release, and the next `docker compose down` meant for your own stack ends the product.
 2. **CI is green for this commit**, and the person who approves releases said yes to it.
 3. **Does its migration take something away** that the version now serving still uses (a column, a table, a value)? Then read [When there is no way back](#when-there-is-no-way-back) first.
+<!-- only: backups -->
 4. **There is a backup from today** (`node infra/docker/backup/backup.mjs --check`), and a way back was rehearsed since the host or the Compose file last changed.
+<!-- /only -->
+<!-- only: !backups -->
+4. **There is a copy of the data from today** that somebody has brought back once, and a way back was rehearsed since the host or the Compose file last changed.
+<!-- /only -->
 5. **Nobody else is releasing.** Two at once undo each other. The script notices it, but only after the switch.
 6. Ask what would change. It looks at every image and signature, and changes nothing:
 
@@ -79,7 +84,10 @@ After a migration that removed something, the version before meets a database it
 node infra/docker/release.mjs release --to <commit> --no-way-back
 ```
 
-Make a backup right before it (`node infra/docker/backup/backup.mjs`). The script then remembers this commit as the oldest one to go back to, and refuses what lies before it. When this release fails, the answer is a new release that mends it. Restoring the backup ([backup-and-restore.md](backup-and-restore.md)) loses everything written since; that is the owner's decision.
+Make a backup right before it. The script then remembers this commit as the oldest one to go back to, and refuses what lies before it. When this release fails, the answer is a new release that mends it. Restoring the backup loses everything written since; that is the owner's decision.
+<!-- only: backups -->
+The commands for both are in [backup-and-restore.md](backup-and-restore.md).
+<!-- /only -->
 
 ## Stuck
 

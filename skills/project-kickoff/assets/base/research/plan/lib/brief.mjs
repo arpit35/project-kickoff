@@ -1,10 +1,11 @@
 // What the three brief scripts share. A brief holds everything its agent needs from the plan, and no
 // figure of size or time: an agent that sees one works to fill it.
 import { spawnSync } from 'node:child_process'
-import { readdirSync } from 'node:fs'
+import { existsSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
 
 import { UsageError, readText } from './cli.mjs'
+import { drawingsFor, readDrawings } from './check-screens.mjs'
 import { bullets } from './markdown.mjs'
 import { appliedOf, byId } from './plan.mjs'
 
@@ -39,6 +40,19 @@ export function uncommitted(root) {
   const { status, stdout } = spawnSync('git', ['-C', root, 'status', '--porcelain', '--no-renames', '-uall', '-z'], { encoding: 'utf8' })
   const paths = status === 0 ? stdout.split('\0').filter(Boolean).map((line) => line.slice(3)) : []
   return paths.filter((path) => !path.startsWith('research/'))
+}
+
+/** The files of the set-up that wait for one of these steps: "later" in research/kickoff.json. `isHere`: one has come. */
+export function waitingFor(steps, root) {
+  let later = {}
+  try {
+    later = JSON.parse(readText(join(root, 'research', 'kickoff.json'))).later ?? {}
+  } catch {
+    // Without the answers nothing waits; the skill's doctor.mjs says when they cannot be read.
+  }
+  return Object.entries(later)
+    .filter(([, until]) => steps.includes(until))
+    .map(([path, until]) => ({ path, until, isHere: existsSync(join(root, path)) }))
 }
 
 /** The main flows that verify.mjs knows: `mainFlows` of delivery.config.json and of the files in steps/. */
@@ -126,6 +140,31 @@ export function decisionLines(slice, plan) {
           : ''
       const agreed = d.status === 'approved' && d.ownerAnswer ? ` The owner agreed: "${d.ownerAnswer}"` : ''
       return `**${id} ${d.title}.** ${d.question} Apply: ${appliedOf(d)}${agreed}${open}`
+    }),
+  )
+}
+
+/** Whoever changes a name or a text can break an older test that no run of a slice starts. */
+export const SEARCH_OLDER = 'search the older tests for each name, text and state you changed, and correct those that are no longer true'
+
+/**
+ * The screens of a slice, each with its drawing, for the one who builds them or the validator; null without any.
+ * A slice that builds a screen nobody has drawn draws it first, so that the next one finds a picture.
+ */
+export function screenLines(slice, plan) {
+  const drawings = readDrawings(plan)
+  const screens = drawingsFor(slice, plan, drawings)
+  if (!screens.length) return null
+  return bullets(
+    screens.map((s) => {
+      const about = [`**${s.screen}** ${s.name}${s.route ? `, \`${s.route}\`` : ''}.`, s.states.length && `States: ${s.states.join(', ')}.`]
+      const pictures = s.pictures.map((p) => `\`${p.file}\` (${p.width} wide${p.state ? `, "${p.state}"` : ''})`)
+      const drawn = [`Drawn: ${pictures.join(', ')}.`, s.sources.length && `Draft: ${s.sources.map((path) => `\`${path}\``).join(', ')}.`, s.keep.length && `Keep: ${s.keep.join(' ')}`]
+      const why = s.why ? ` (${s.why})` : ''
+      const missing = s.draws
+        ? `Not drawn yet${why}: draw it first, in the look of the other pictures and in every state, wide and on a phone, name the pictures in \`${drawings.file}\`, then build it.`
+        : `Not drawn yet${why}${s.by ? `; ${s.by} draws it` : ''}.`
+      return [...about, ...(s.drawn ? drawn : [missing])].filter(Boolean).join(' ')
     }),
   )
 }

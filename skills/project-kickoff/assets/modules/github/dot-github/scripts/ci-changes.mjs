@@ -16,7 +16,7 @@ import { spawnSync } from 'node:child_process'
 import { appendFileSync, existsSync } from 'node:fs'
 import { join, relative } from 'node:path'
 
-import { jobsOf, matcher, readConfig, touches } from './ci-config.mjs'
+import { jobsOf, matcher, readConfig, SLOW, touches } from './ci-config.mjs'
 import { ROOT, run, slashes, walk, writeSummary } from './shared.mjs'
 
 const HELP = `
@@ -27,17 +27,19 @@ branch was at) and GITHUB_TOKEN from the environment, and the settings that ci-c
 $GITHUB_OUTPUT and a table to the job's summary; without GitHub it prints both, which shows what a push would run.
 `
 
-/** What security.yml reads on every run: CI itself, and the plan with its records and tools. */
+/** What security.yml reads: CI itself, and the plan with its records and tools. */
 const ALWAYS_READ = ['.github/**', 'research/**']
 
 /**
- * What runs: the lists of jobs, images and apps, ready for a workflow's matrix. `files` is the list of changed paths,
+ * What runs: the lists of jobs, images and apps, ready for a workflow's matrix, and which of the slow checks of
+ * security.yml. `files` is the list of changed paths,
  * or null when the run is not a diff; `exists(path)` tells whether a file is in the repository.
  */
 export function plan(config, files, exists) {
   const all = files === null || touches(files, config.runsEverything)
   const wanted = (globs) => all || touches(files, globs)
   const { stack, images } = config
+  const { when = {} } = config.security ?? {}
   const checks = config.checks.map((check) => {
     const no = wanted([...check.changes, ...(check.alsoOn ?? [])]) ? '' : 'none of its files changed'
     return { check, no: exists(check.exists) ? no : `${check.exists} does not exist` }
@@ -46,8 +48,10 @@ export function plan(config, files, exists) {
   return {
     table: checks.map(({ check, no }) => [check.name, !no, no]),
     checks: checks.filter(({ no }) => !no).flatMap(({ check }) => jobsOf(check, config, exists)),
+    slow: Object.fromEntries(SLOW.map((name) => [name, !when[name] || wanted(when[name])])),
     quick: config.quick.filter((quick) => exists(quick.exists)).flatMap((quick) => quick.run),
-    stack: Boolean(stack) && exists(stack.exists) && wanted([...stack.changes, ...apps.flatMap((app) => app.changes ?? [])]),
+    stack:
+      Boolean(stack) && exists(stack.exists) && wanted([...stack.changes, ...apps.flatMap((app) => app.changes ?? [])]),
     apps,
     images: (images?.list ?? [])
       .filter((image) => exists(image.exists) && exists(image.dockerfile))
@@ -78,12 +82,17 @@ function sentenceOf(files) {
   if (!files.length) return ''
   const some = files.slice(0, 5).join(', ')
   const rest = files.length > 5 ? ` and ${files.length - 5} more` : ''
-  const how = 'Write a check for them in research/delivery/steps/, or name them with the reason under verify.notChecked in research/delivery/delivery.config.json'
+  const how =
+    'Write a check for them in research/delivery/steps/, or name them with the reason under verify.notChecked in research/delivery/delivery.config.json'
   return `No check reads ${some}${rest}. ${how}.`
 }
 
 const git = (args) => {
-  const { status, stdout } = spawnSync('git', args, { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, windowsHide: true })
+  const { status, stdout } = spawnSync('git', args, {
+    encoding: 'utf8',
+    maxBuffer: 64 * 1024 * 1024,
+    windowsHide: true,
+  })
   return status === 0 ? stdout : null
 }
 
@@ -109,7 +118,8 @@ export function changedFiles(event, green, runGit = git) {
   let range
   if (event === 'pull_request') range = ['HEAD^1', 'HEAD']
   // After a rewritten history the green commit is not part of this one.
-  else if (event === 'push' && green && runGit(['merge-base', '--is-ancestor', green, 'HEAD']) !== null) range = [green, 'HEAD']
+  else if (event === 'push' && green && runGit(['merge-base', '--is-ancestor', green, 'HEAD']) !== null)
+    range = [green, 'HEAD']
   else return null
   const out = runGit(['diff', '--name-only', '--no-renames', '-z', ...range])
   if (out === null) throw new Error(`git diff ${range.join('..')} failed: is the history fetched (fetch-depth: 0)?`)
@@ -130,13 +140,16 @@ export function baseOf(event, green, before, runGit = git) {
   return sha?.trim() ?? 'none'
 }
 
-export async function main(_argv, { env = process.env, root = ROOT, runGit = git, green = lastGreen, config = readConfig(root) } = {}) {
+export async function main(
+  _argv,
+  { env = process.env, root = ROOT, runGit = git, green = lastGreen, config = readConfig(root) } = {},
+) {
   const event = env.EVENT_NAME ?? ''
   const exists = (path) => existsSync(join(root, path))
   const last = event === 'push' ? await green(env) : null
   const files = changedFiles(event, last, runGit)
   const base = baseOf(event, last, env.BEFORE, runGit)
-  const { table, checks, quick, stack, apps, images } = plan(config, files, exists)
+  const { table, checks, slow, quick, stack, apps, images } = plan(config, files, exists)
   const nobody = unread(config, files ?? walk(root, () => true).map((file) => slashes(relative(root, file))), exists)
   const outputs = {
     base,
@@ -154,8 +167,23 @@ export async function main(_argv, { env = process.env, root = ROOT, runGit = git
       runner: config.runner,
       node: config.versions.node,
       quick,
-      security: { timeoutMinutes: config.timeoutMinutes, skip: [], blocks: ['ERROR'], ...config.security, rules: config.rules },
-      stack: { timeoutMinutes: config.timeoutMinutes, waitSeconds: 600, prepare: [], profiles: [], after: [], ...config.stack, apps },
+      security: {
+        timeoutMinutes: config.timeoutMinutes,
+        skip: [],
+        blocks: ['ERROR'],
+        ...config.security,
+        rules: config.rules,
+        when: slow,
+      },
+      stack: {
+        timeoutMinutes: config.timeoutMinutes,
+        waitSeconds: 600,
+        prepare: [],
+        profiles: [],
+        after: [],
+        ...config.stack,
+        apps,
+      },
       images: {
         timeoutMinutes: config.images?.timeoutMinutes ?? config.timeoutMinutes,
         registry: config.images?.registry ?? '',
@@ -165,12 +193,19 @@ export async function main(_argv, { env = process.env, root = ROOT, runGit = git
   const lines = Object.entries(outputs).map(([name, value]) => `${name}=${value}`)
   if (env.GITHUB_OUTPUT) appendFileSync(env.GITHUB_OUTPUT, `${lines.join('\n')}\n`)
   else console.log(lines.join('\n'))
-  const why = files === null ? 'Not compared with an earlier run: everything that exists.' : `${files.length} changed files since ${base.slice(0, 9)}.`
-  const rows = [...table, ['Local stack', stack], ['Images', images.length > 0]]
+  const why =
+    files === null
+      ? 'Not compared with an earlier run: everything that exists.'
+      : `${files.length} changed files since ${base.slice(0, 9)}.`
+  const tied = Object.keys(config.security?.when ?? {}).map((name) => [`Security: ${name}`, slow[name]])
+  const rows = [...table, ...tied, ['Local stack', stack], ['Images', images.length > 0]]
   const cells = rows.map(([name, on, no]) => `| ${name} | ${on ? 'yes' : `no${no ? `: ${no}` : ''}`} |`)
   // All of them only here, where there is room.
   const left = nobody.length ? ['', sentenceOf(nobody), '', ...nobody.slice(0, 200).map((file) => `- \`${file}\``)] : []
-  writeSummary(['### What runs', '', why, '', '| Check | Runs |', '| --- | --- |', ...cells, ...left, ''].join('\n'), env)
+  writeSummary(
+    ['### What runs', '', why, '', '| Check | Runs |', '| --- | --- |', ...cells, ...left, ''].join('\n'),
+    env,
+  )
   return 0
 }
 

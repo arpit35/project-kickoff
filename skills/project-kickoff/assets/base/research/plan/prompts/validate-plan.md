@@ -32,6 +32,20 @@ every area that you could say how good it is; if a sample shows the same mistake
   A text on a screen is held by what it tells people, and by its words only when the owner has approved them.
 - [ ] States, security and observability say something about this feature, and not what could stand under any other.
 - [ ] `must` is really a must. Open questions are answered or go to the owner.
+- [ ] No sentence sends the reader away for a rule ("as it stands there", "the rest comes later"). A feature cut in two
+  shares out every criterion and every line of `behaviour` and `states`, and each half makes sense by itself.
+
+**Screens** (only when people look at the product)
+
+- [ ] Each screen is one that stands in the window at one time, and each can be reached: follow `opens` and the addresses
+  from the first one. The steps of the examples walk through them without a jump.
+- [ ] The parts of a screen are those a user would point at, and they stand where they can stand. Count the features in a
+  part: one that holds most of its area is a screen nobody cut.
+- [ ] Name three screens of the first release, one on which somebody decides or pays among them. Lay the drawing of each
+  beside the criteria of its features, or its plan while there is no drawing: what does a criterion ask for that has no
+  place there, and what stands there that no criterion asks for?
+- [ ] Every screen of the first release has a drawing, or a slice that draws it before it builds it. The most important ones
+  do not wait for that: your report names those that a designer should draw first.
 
 **Slices** (the rules: [`slicing.md`](slicing.md))
 
@@ -42,8 +56,7 @@ every area that you could say how good it is; if a sample shows the same mistake
   spike where a belief is unproven.
 - [ ] Write sets are as narrow as the work and name every place the work needs, tests, migrations and `README.md` too.
   No slice has a user interface in two parts.
-- [ ] The first slices bring what the scaffold expects: start commands, ports, health addresses, test projects. Every line
-  of [`foundation-checklist.md`](foundation-checklist.md) is a criterion of an early slice, or has a reason why not.
+- [ ] The first slices bring what the scaffold expects: start commands, ports, health addresses, test projects.
 - [ ] `scope.out` names what a builder would be tempted to add.
 - [ ] Tests fit the criteria: nothing that needs a browser is planned as a unit test, nothing simple only through the
   browser.
@@ -58,6 +71,14 @@ every area that you could say how good it is; if a sample shows the same mistake
 - [ ] The briefs are enough. Print those of the first two slices (`node research/plan/make-brief.mjs S-001 --stdout`) and
   read them as the one who builds, with nothing else open: every question you would have to ask (which limits, which
   list, where the photos lie) is a fault of the plan. Repair it there, and look for the same fault in the other slices.
+
+**The foundation, as a step of its own.** When the rest is done, take [`foundation-checklist.md`](foundation-checklist.md)
+and go through it line by line with nothing else in mind, because the one who cut the slices had the features in mind:
+
+- [ ] For each line write down the criterion that asks for it, with its slice, or the reason why this product does not need
+  it. A line that only sounds familiar is missing: the point is what it says, not its topic.
+- [ ] What is missing you write as a finished sentence, "Given … when … then …", into the slice that builds its part. Then
+  look at the sizes again.
 
 **Milestones**
 

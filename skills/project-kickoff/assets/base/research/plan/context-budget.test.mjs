@@ -89,11 +89,11 @@ test('only whole runs are measurements: none that was cut off, repeated or compa
   assert.equal(calibrate(measured(t, {}, run(''))), null)
 })
 
-test('runs that were compacted say that the limit is too high for the context window', (t) => {
+test('runs that were compacted are counted, and nothing is cut smaller for it: that is the owner\'s choice', (t) => {
   const advice = calibrate(measured(t, {}, run(0.3, { compactions: 2 }), run(0.4, { compactions: 1 }), run(0.35)))
-  assert.match(advice, /limit is too high for the agents' context window \(compacted: 2 of 3 finished slices\)/)
-  assert.match(advice, /plan\.sizing\.limit .* to 280000 \(now 700000\)/)
-  assert.equal(calibrate(measured(t, { limit: 280_000 }, run(0.3, { compactions: 2 }))), null)
+  assert.match(advice, /^Sizes: 2 of 3 finished slices were compacted on the way\. That is allowed/)
+  assert.match(advice, /only the owner/)
+  assert.doesNotMatch(advice, /Set plan|split|--write/)
 })
 
 test('the command shows what was measured beside the figure, and the advice below', (t) => {

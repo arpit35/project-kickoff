@@ -2,6 +2,7 @@
 import path from 'node:path';
 import { checkAnswers } from './answers.mjs';
 import { checkConfig, checkGates, checkLedger } from './checks-delivery.mjs';
+import { checkLeftovers, checkLinter, checkMemory, checkServers } from './checks-setup.mjs';
 import { checkPrograms, checkScans, checkSteps, wrongNames } from './checks-steps.mjs';
 import { count } from './cli.mjs';
 import { countLines, lineAt } from './files.mjs';
@@ -11,7 +12,7 @@ import { checkOldAnswers } from './old-answers.mjs';
 import { hasMarks } from './parts.mjs';
 import { CORE, EXPECTED, EXPECTED_OF_RESEARCH, budgetOf } from './required.mjs';
 import { findSecrets } from './secrets.mjs';
-import { PLACEHOLDERS, findFillMarkers, isListed, placeholderPattern, unmetNeeds } from './templates.mjs';
+import { PLACEHOLDERS, findFillMarkers, placeholderPattern, unmetNeeds } from './templates.mjs';
 import { ok, skip, verdict } from './verdict.mjs';
 
 const isKickoffNew = (file) => /\.kickoff-new$/.test(file);
@@ -97,7 +98,7 @@ function checkRequired(project) {
   const expected = Object.entries(wanted).filter(([file]) => isBrought(file) && !holds(project, file));
   const gone = project.scaffolded.filter(
     (file) =>
-      !file.endsWith('.gitkeep') && project.judges(file) && !project.has(file) && !isListed(file, project.leftOut),
+      !file.endsWith('.gitkeep') && project.judges(file) && !project.has(file) && !project.doesWithout(file),
   );
   const items = [
     ...expected.map(([file, why]) => `${file}: ${why}`),
@@ -295,14 +296,18 @@ export const CHECKS = [
   { id: 'merge', title: 'Merged', run: checkMerged },
   { id: 'placeholders', title: 'Filled in', run: checkPlaceholders },
   { id: 'links', title: 'Links', run: checkLinks },
+  { id: 'leftovers', title: 'Left over', afterGate: true, run: checkLeftovers },
   { id: 'agents', title: 'Agents', run: checkAgents },
+  { id: 'servers', title: 'Servers', afterGate: true, run: checkServers },
   { id: 'json', title: 'JSON', run: checkJson },
   { id: 'config', title: 'Settings', afterGate: true, run: checkConfig },
   { id: 'steps', title: 'Steps', afterGate: true, run: checkSteps },
   { id: 'programs', title: 'Programs', afterGate: true, run: checkPrograms },
   { id: 'scans', title: 'Scans', afterGate: true, run: checkScans },
+  { id: 'linter', title: 'Linter', afterGate: true, run: checkLinter },
   { id: 'ledger', title: 'Ledger', run: checkLedger },
   { id: 'gates', title: 'Gates', run: checkGates },
+  { id: 'memory', title: 'Memory', afterGate: true, run: checkMemory },
   { id: 'gitignore', title: 'Git ignore', run: checkGitignore },
   { id: 'secrets', title: 'Secrets', run: checkSecrets },
   { id: 'sizes', title: 'Sizes', run: checkSizes },

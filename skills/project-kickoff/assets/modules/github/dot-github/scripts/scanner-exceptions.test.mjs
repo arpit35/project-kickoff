@@ -6,8 +6,17 @@ import { capture, ownConfig, tempRepo } from './testing.mjs'
 import { parseYaml } from './workflow-yaml.mjs'
 
 const now = new Date('2030-01-10T12:00:00Z')
-const entry = ({ id = 'CVE-2030-0001', statement = 'Not reachable: we never parse XML. Agreed with the owner.', until = '2030-02-01' } = {}) =>
-  ['vulnerabilities:', `  - id: ${id}`, statement && `    statement: '${statement}'`, until && `    expired_at: ${until}`]
+const entry = ({
+  id = 'CVE-2030-0001',
+  statement = 'Not reachable: we never parse XML. Agreed with the owner.',
+  until = '2030-02-01',
+} = {}) =>
+  [
+    'vulnerabilities:',
+    `  - id: ${id}`,
+    statement && `    statement: '${statement}'`,
+    until && `    expired_at: ${until}`,
+  ]
     .filter(Boolean)
     .join('\n')
 const problems = (text) => problemsOf(parseYaml(text), now)

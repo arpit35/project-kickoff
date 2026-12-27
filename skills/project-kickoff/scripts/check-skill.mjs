@@ -4,6 +4,7 @@
 import { statSync } from 'node:fs';
 import path from 'node:path';
 import { casesWith, inCases, markProblems, moduleOf, treeFor } from './lib/cases.mjs';
+import { changelogProblems } from './lib/changelog.mjs';
 import { UsageError, count, isMain, readArgs, runMain } from './lib/cli.mjs';
 import { countLines, lineAt, listTree, readText } from './lib/files.mjs';
 import { agentProblems, brokenLink, findLinks, namedPaths, readFrontmatter, skillVersion, stripCode } from './lib/markdown.mjs';
@@ -139,7 +140,7 @@ function checkLinks(skill) {
   const linksOf = (file) => findLinks(skill.text(file)).map((link) => ({ file, ...link }));
   // The briefs under assets/prompts are left out: their reader works in the project.
   for (const file of skill.files.filter((name) =>
-    /^(SKILL\.md|(references|landing-page|assets\/memory)\/.*\.md)$/.test(name),
+    /^((SKILL|CHANGELOG)\.md|(references|landing-page|assets\/memory)\/.*\.md)$/.test(name),
   )) {
     for (const link of linksOf(file)) items.push(brokenLink(link, file, (to) => isIn(own, to), skill.text));
   }
@@ -433,6 +434,7 @@ function noteFixedCounts(skill) {
 
 const CHECKS = [
   ['frontmatter', 'fail', checkFrontmatter],
+  ['changelog', 'fail', ({ text }) => changelogProblems(text('CHANGELOG.md'), skillVersion(text('SKILL.md')))],
   ['junk', 'fail', checkJunk],
   ['json', 'fail', checkJson],
   ['templates', 'fail', checkTemplates],

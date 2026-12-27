@@ -3,14 +3,30 @@
   "about": "What verify.mjs checks of the images and of the local stack. Every setting is explained in research/delivery/tools/README.md.",
   "scan": { "semgrepRules": ["p/dockerfile", "p/javascript"], "files": ["**/*Dockerfile*", "**/*.mjs"] },
   "ports": [
-    "WEB_HOST_PORT", "API_HOST_PORT", "POSTGRES_HOST_PORT", "VALKEY_HOST_PORT", "STORAGE_HOST_PORT",
-    "BACKUP_STORAGE_HOST_PORT", "MAIL_HOST_PORT", "KEYCLOAK_HOST_PORT"
-  ],
-  "notChecked": [
-    {
-      "files": ["infra/docker/{postgres,keycloak}/**", "!infra/docker/keycloak/*.mjs"],
-      "why": "read when the stack starts: by the tests that use it, and by the smoke test of CI"
-    }
+<!-- only: web-image -->
+    "WEB_HOST_PORT",
+<!-- /only -->
+<!-- only: api-image -->
+    "API_HOST_PORT",
+<!-- /only -->
+<!-- only: database -->
+    "POSTGRES_HOST_PORT",
+<!-- /only -->
+<!-- only: cache -->
+    "VALKEY_HOST_PORT",
+<!-- /only -->
+<!-- only: storage -->
+    "STORAGE_HOST_PORT",
+<!-- /only -->
+<!-- only: backups -->
+    "BACKUP_STORAGE_HOST_PORT",
+<!-- /only -->
+<!-- only: mail -->
+    "MAIL_HOST_PORT",
+<!-- /only -->
+<!-- only: sign-in -->
+    "KEYCLOAK_HOST_PORT"
+<!-- /only -->
   ],
   "steps": [
     {
@@ -21,21 +37,44 @@
     {
       "id": "stack-scripts", "kind": "static", "onlyIf": ["infra/docker"],
       "inputs": [
-        "infra/docker/**/*.mjs", "infra/**/env.example", "infra/docker/backup/policy.json", "infra/docker/web/*.envsh",
+        "infra/docker/**/*.mjs", "infra/docker/*/*.{json,envsh}", "infra/**/env.example",
         "compose.yaml", "research/delivery/steps/docker.ci.json"
       ],
       "command": ["node", "--test", "infra/docker/**/*.test.mjs"]
     },
+<!-- only: api-image -->
     {
-      "id": "image-api", "kind": "docker", "modes": ["own", "check", "full"], "ifMissing": "note",
+      "id": "image-api-imports", "kind": "static", "proves": false,
+      "note": "What the code imports is copied into the image. Read from the Dockerfile, so a slice needs no build to know",
+      "onlyIf": ["infra/docker/api.Dockerfile", "backend/pyproject.toml"],
+      "inputs": ["infra/docker/api.Dockerfile", ".dockerignore", "backend/**/*.py", "shared/**"],
+      "command": [
+        "node", "research/delivery/tools/image-imports.mjs", "--dockerfile", "infra/docker/api.Dockerfile", "--files",
+        "backend/{apps,libs}/*/src/**/*.py"
+      ]
+    },
+    {
+      "id": "image-api", "kind": "docker", "ifMissing": "note",
       "onlyIf": ["infra/docker/api.Dockerfile", "backend/pyproject.toml"],
       "inputs": ["infra/docker/api.Dockerfile", ".dockerignore", "backend/**/pyproject.toml", "backend/uv.lock"],
       "command": [
         "docker", "build", "--file", "infra/docker/api.Dockerfile", "--tag", "{{PROJECT_SLUG}}-api:check", "."
       ]
     },
+<!-- /only -->
+<!-- only: web-image -->
     {
-      "id": "image-web", "kind": "docker", "modes": ["own", "check", "full"], "ifMissing": "note",
+      "id": "image-web-imports", "kind": "static", "proves": false,
+      "note": "What the code imports is copied into the image. Read from the Dockerfile, so a slice needs no build to know",
+      "onlyIf": ["infra/docker/web.Dockerfile", "frontend/package.json", "frontend/src"],
+      "inputs": ["infra/docker/web.Dockerfile", ".dockerignore", "frontend/src/**", "frontend/*.ts", "shared/**"],
+      "command": [
+        "node", "research/delivery/tools/image-imports.mjs", "--dockerfile", "infra/docker/web.Dockerfile", "--files",
+        "frontend/src/**", "frontend/*.ts"
+      ]
+    },
+    {
+      "id": "image-web", "kind": "docker", "ifMissing": "note",
       "onlyIf": ["infra/docker/web.Dockerfile", "frontend/package.json"],
       "inputs": [
         "infra/docker/web.Dockerfile", "infra/docker/web/**", ".dockerignore",
@@ -45,6 +84,20 @@
         "docker", "build", "--file", "infra/docker/web.Dockerfile", "--tag", "{{PROJECT_SLUG}}-web:check", "."
       ]
     },
+<!-- /only -->
+    {
+      "id": "stack-starts", "kind": "docker", "program": "docker", "ifMissing": "note",
+      "note": "a stack of its own from nothing, beside the developer's: a slice runs it only when it changed the stack",
+      "onlyIf": ["compose.yaml", "infra/docker/stack-try.mjs"],
+      "inputs": [
+        "compose.yaml", "infra/**/compose*.yaml", "infra/**/env.example", ".env.example", ".dockerignore",
+        "infra/docker/**", "research/delivery/steps/docker.ci.json", "!infra/docker/**/*.{md,test.mjs}",
+        "!infra/docker/backup/**", "!infra/docker/{release,release-host,release-images,release-testing}.mjs",
+        "!infra/docker/{check-live,compose-lint,testing}.mjs"
+      ],
+      "command": ["node", "infra/docker/stack-try.mjs"]
+    },
+<!-- only: api-image+dependency-scan -->
     {
       "id": "image-api-audit", "kind": "scan", "program": "trivy", "ifMissing": "note",
       "onlyIf": ["infra/docker/api.Dockerfile", "backend/pyproject.toml"], "needs": ["image-api"],
@@ -56,6 +109,8 @@
         "trivy", "image", "{{PROJECT_SLUG}}-api:check", "--format", "json", "--quiet", "--scanners", "vuln"
       ]
     },
+<!-- /only -->
+<!-- only: web-image+dependency-scan -->
     {
       "id": "image-web-audit", "kind": "scan", "program": "trivy", "ifMissing": "note",
       "onlyIf": ["infra/docker/web.Dockerfile", "frontend/package.json"], "needs": ["image-web"],
@@ -71,5 +126,6 @@
         "--quiet", "--scanners", "vuln"
       ]
     }
+<!-- /only -->
   ]
 }

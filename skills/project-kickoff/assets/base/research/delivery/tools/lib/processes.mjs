@@ -7,7 +7,7 @@ import { hostname, uptime } from 'node:os'
 import { join } from 'node:path'
 
 import { ROOT, commonDir, listTrees, slashes, trueCase } from './repo.mjs'
-import { alive, descendants, endTree, shownCommand } from './spawn.mjs'
+import { alive, descendants, endTree, shownCommand, shownProcess } from './spawn.mjs'
 
 /** Reads a JSON file, or null when it is missing or half written. */
 export function readJson(file) {
@@ -47,6 +47,15 @@ export const stateDir = (cwd = ROOT) => process.env.DELIVERY_STATE_DIR || join(c
 
 const notesDir = (cwd) => join(stateDir(cwd), 'runs')
 
+/** The wrappers around this command, as the ids of their processes: a tool must not wait for the one that started it. */
+const WITHIN = 'DELIVERY_WITHIN'
+const wrappers = () => (process.env[WITHIN] ?? '').split(',').filter(Boolean).map(Number)
+export const withinEnv = () => ({ [WITHIN]: [...wrappers(), process.pid].join(',') })
+
+/** The noted commands of others that run now: neither ours, nor of a tool that this one was started by. */
+export const runsOfOthers = (cwd = ROOT) =>
+  readRuns(cwd).filter((r) => r.alive && r.ownerAlive && r.owner !== process.pid && !wrappers().includes(r.owner))
+
 /** Notes a started command until the function returned is called. A note that cannot be written stops nothing. */
 export function noteRun({ pid, command, slice = null, step = null, log = null, cwd = ROOT }) {
   const file = join(notesDir(cwd), `${pid}.json`)
@@ -83,7 +92,7 @@ const WINDOWS_LIST = [
   'Get-CimInstance Win32_Process | ForEach-Object {',
   '$born = if ($_.CreationDate) { ([DateTimeOffset]$_.CreationDate).ToUnixTimeMilliseconds() } else { 0 }',
   '$cpu = [math]::Round(($_.KernelModeTime + $_.UserModeTime) / 1e7, 1)',
-  '"$($_.ProcessId)`t$($_.ParentProcessId)`t$born`t$cpu`t$($_.CommandLine -replace \'\\s+\', \' \')" }',
+  '"$($_.ProcessId)`t$($_.ParentProcessId)`t$born`t$cpu`t$($(if ($_.CommandLine) { $_.CommandLine } else { $_.Name }) -replace \'\\s+\', \' \')" }',
 ].join('\n')
 
 /** The seconds in ps's `[[days-]hours:]minutes:seconds`. */
@@ -104,7 +113,9 @@ export function parsePs(line) {
 export function listProcesses(platform = process.platform) {
   if (platform === 'win32') {
     const args = ['-NoProfile', '-NonInteractive', '-Command', WINDOWS_LIST]
-    const r = spawnSync('powershell.exe', args, { encoding: 'utf8', windowsHide: true, maxBuffer: 64 << 20 })
+    const ask = () => spawnSync('powershell.exe', args, { encoding: 'utf8', windowsHide: true, maxBuffer: 64 << 20 })
+    let r = ask()
+    if (r.status !== 0 || !r.stdout) r = ask() // Windows refuses it now and then, when others ask at the same moment
     if (r.status !== 0 || !r.stdout) return null
     return r.stdout.split(/\r?\n/).flatMap((line) => {
       const [pid, ppid, born, cpuS, ...command] = line.split('\t')
@@ -196,7 +207,7 @@ export function findLeftovers({ patterns = [], cwd = ROOT, processes = listProce
     for (const { pid } of found.filter((f) => f.sure))
       left.push({ pid, slice, step, tree, started: new Date(r.at).toISOString(), command, end: howToEnd(pid) })
     for (const { pid } of found.filter((f) => !f.sure))
-      unsure.push({ pid, command: shownCommand(processes.find((p) => p.pid === pid).command), note: `began after "${command}" was cut off, under its number: look before you end it` })
+      unsure.push({ pid, command: shownProcess(processes.find((p) => p.pid === pid).command), note: `began after "${command}" was cut off, under its number: look before you end it` })
   }
   if (!processes) return { leftovers: left, others: null }
   const ours = new Set([...runs.flatMap((r) => [r.owner, r.pid]), ...left.map((l) => l.pid)].flatMap((id) => descendants(id, processes)))
@@ -204,7 +215,7 @@ export function findLeftovers({ patterns = [], cwd = ROOT, processes = listProce
   const others = processes
     .filter((p) => !ours.has(p.pid) && p.pid !== process.pid && p.pid !== process.ppid)
     .filter((p) => wanted.some((w) => w.test(p.command)) && !/language.?server|[\\/]extensions[\\/]|lsp/i.test(p.command))
-    .map((p) => ({ pid: p.pid, tree: treeNamed(p.command, trees), cpuS: p.cpuS, command: shownCommand(p.command) }))
+    .map((p) => ({ pid: p.pid, tree: treeNamed(p.command, trees), cpuS: p.cpuS, command: shownProcess(p.command) }))
     .filter((p) => p.tree)
   return { leftovers: left, others: [...others, ...unsure] }
 }

@@ -24,11 +24,13 @@
       "inputs": [".github/workflows/**"],
       "command": ["node", ".github/scripts/workflow-permissions.mjs"]
     },
+<!-- only: dependency-scan -->
     {
       "id": "accepted-risks", "kind": "static", "proves": false,
       "onlyIf": [".github/scripts/scanner-exceptions.mjs"],
       "inputs": [".github/scanners/**", ".github/ci.config.json"],
       "command": ["node", ".github/scripts/scanner-exceptions.mjs"]
     }
+<!-- /only -->
   ]
 }

@@ -16,7 +16,7 @@ Features done: 0 of [[FILL: number of features]]
 
 ### [[FILL: feature id and title, for example AAA-01 Delete an item]]
 
-Files: [[FILL: created and changed; mark each one outside the write set, with the reason]]
+Files: [[FILL: created and changed, in backticks; a folder that ends in "/" stands for all in it; each one outside the write set with the reason]]
 
 | Criterion | Evidence: the test, or what you ran or opened and saw |
 | --- | --- |
@@ -26,6 +26,7 @@ Tests added: [[FILL: count per tier]]
 
 <!-- only: screens -->
 UI tooling: [[FILL: the skill, the searches, what they changed; delete this line when the feature has no UI]]
+Screenshots: [[FILL: one for each screen, state and width, named as your brief says: S-NNN-AAA-screen-state-390.webp or .png in this folder; and what differs from the drawing; delete this line when the feature has no UI]]
 
 <!-- /only -->
 Notes: [[FILL: traps, choices, what the next slice should know; or "none"]]
@@ -52,13 +53,20 @@ From the JSON lines of `verify.mjs --slice S-NNN --own`. One row per step: count
 | [[FILL: step]] | [[FILL: counts and failures]] | [[FILL: what ran again and its result, or "-"]] |
 
 Last line of the run: [[FILL: ok and final; tools it names as not installed, and what stayed unchecked]]
-Older tests named, and why: [[FILL: files, or "none"]]
-Tests that failed only sometimes: [[FILL: test, cause, the proof line of prove.mjs or "outside the write set"; or "none"]]
+Older tests you had to change, and why: [[FILL: files, or "none"]]
+Left to the milestone: [[FILL: the environments, sizes and systems a criterion names and you did not run; or "nothing special"]]
+Tests that failed only sometimes: [[FILL: test, cause, the last line of `prove.mjs` with the path of its `proof.json`, or "outside the write set"; or "none"]]
 
 ## 6. Dependencies and decisions
 
 [[FILL: each new dependency with version, reason and approval; each decision of the brief and how it was applied; or "none"]]
 
-## 7. Blocked by owner, deviations, open questions
+## 7. For others
 
-[[FILL: one line each, or "none"]]
+<!-- Each thing a bullet of its own under its line, or "none" behind the colon. What stands here goes into the project's
+     lists: a report is not opened again. -->
+
+- Blocked by owner: [[FILL: criteria, by id, that wait only for a key, an account or an approval; or "none"]]
+- For the owner: [[FILL: each question, with the answers they can choose from and what you did meanwhile; or "none"]]
+- For another slice: [[FILL: what is wrong or missing outside your scope, with the file and the slice it belongs to; or "none"]]
+- Deviations from the brief: [[FILL: what and why; or "none"]]

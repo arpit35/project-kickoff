@@ -39,7 +39,7 @@ It is for something that runs as a service. A library, a command-line tool or a 
 | `README.md` | How to start it, **the conventions** (names, labels, personal data, one click is one trace), the tables of metrics and alerts |
 | `docs/runbooks/` | `service-down.md`, `database.md`, `secrets-and-keys.md`: written before the first night, and corrected after it |
 
-It needs the `docker` module: it runs in the same project, and its alerts go to that module's mail catcher.
+It needs the `docker` module and brings three of its pieces, `database`, `cache` and `mail`: it runs in the same project, asks the first two how full they are, and sends its alerts to the third. What it says of storage, sign-in, the images and releases comes only with those pieces ([docker.md](docker.md#fitting-it-to-this-project)).
 
 ## Fitting it to this project
 
@@ -47,12 +47,12 @@ It needs the `docker` module: it runs in the same project, and its alerts go to 
 2. Decide what the first release really needs. Often it is logs with a trace id and the alerts that are there; profiles, funnels and more dashboards come with the milestone that asks for them.
 3. CI reads the files on every push, and starts this profile only when one of them changed (`observability.ci.json`): a mistake in a file that only Grafana or Loki reads shows nowhere else.
 4. Check that the dashboard finds data as soon as the first service answers. Its queries use the current OpenTelemetry names of HTTP measurements, which some libraries send only after a switch (`OTEL_SEMCONV_STABILITY_OPT_IN=http`, set in `compose.yaml`).
-5. Delete what this project does not have: its block in `infrastructure.alloy`, its password in this folder's `compose.yaml` (without it nothing starts), its alert, its panel, its row in `service-down.md`. Add the secrets of other companies' services to `secrets-and-keys.md`.
+5. Delete what this project does not have and no piece decided: its block in `infrastructure.alloy`, its password in this folder's `compose.yaml` (without it nothing starts), its alert, its panel, its row in `service-down.md`. Add the secrets of other companies' services to `secrets-and-keys.md`.
 
 | The project | What to change |
 |---|---|
 | Has no frontend | Delete `alloy/browser.alloy`, its port and `BROWSER_ORIGINS`, `loki.write "browser"` in `exporters.alloy`, and the row "In the browser" of the dashboard |
-| Has no accounts, or signs in elsewhere | Delete the block `sign_in` and the target `keycloak` in `infrastructure.alloy`, and the alert SignInFailuresSpike, or let it ask the provider's own numbers |
+| Signs people in elsewhere than with Keycloak | Without the piece `sign-in` its block and its alert do not come. Write an alert of the same kind over the provider's own numbers |
 | Has a frontend and no backend | Keep only the collector and the browser part, or use a hosted service for browser errors. The rest has nothing to show |
 | Has no Docker | Leave the module out. Send OTLP to a hosted store, or to the console, and keep the conventions |
 | Uses another store (hosted or your own) | Replace `exporters.alloy`, the data sources, the dashboards and the alerts. The conventions and the cleaning stay |

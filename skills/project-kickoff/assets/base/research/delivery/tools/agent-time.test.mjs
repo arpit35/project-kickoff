@@ -5,7 +5,7 @@ import { dirname, join } from 'node:path'
 import { after, beforeEach, test } from 'node:test'
 
 import { main } from './agent-time.mjs'
-import { COMPACTING, IDLE, THINKING, findTranscript, kindOf, kindsOf, readTranscript, timeByKind, usageOf } from './lib/records/transcript.mjs'
+import { COMPACTING, IDLE, THINKING, endOfWork, findTranscript, kindOf, kindsOf, readTranscript, timeByKind, usageOf } from './lib/records/transcript.mjs'
 import { UsageError } from './lib/repo.mjs'
 import { main as record } from './record.mjs'
 
@@ -66,6 +66,48 @@ const RUN = [
 beforeEach(() => {
   process.env.DELIVERY_STATE_DIR = join(root, 'state')
   session('builder01', RUN, '\n{"timestamp": "2030-01-31T09:3') // the last line is still being written
+})
+
+test('the research agents, whose times the small ledger tool kept, get their lines with the first command after it', () => {
+  for (const [file, content] of [
+    ['research/PROGRESS.md', '| ID | Step | Status | Depends on | Agent ID | Output |\n| --- | --- | --- | --- | --- | --- |\n| R1 | Users | done | — | builder01 | — |\n| T1 | A tool | pending | — | — | — |\n'],
+    ['research/delivery/actuals.csv', 'slice,role,agentId,startedAt,finishedAt,durationMin,totalTokens,toolUses,verdict,compactions\n'],
+    ['research/delivery/logs/records/runs.jsonl', [
+      { at: time(0), id: 'R1', event: 'start', agent: 'builder01', by: 'ledger' },
+      { at: time(30), id: 'R1', event: 'finish', agent: 'builder01', by: 'ledger', verdict: 'done' },
+      { at: time(30), id: 'R2', event: 'start', agent: null, by: 'ledger' },
+      { at: time(31), id: 'R2', event: 'finish', agent: null, by: 'ledger', verdict: 'done' },
+      { at: time(31), id: 'R3', event: 'start', agent: 'gone0001', by: 'ledger' },
+      { at: time(35), id: 'R3', event: 'finish', agent: 'gone0001', by: 'ledger', verdict: 'partial' },
+    ].map((e) => `${JSON.stringify(e)}\n`).join('')],
+  ]) put(file, content)
+  const io = { root, claudeDir: claude, say: () => {} }
+  const lines = () => readFileSync(join(root, 'research/delivery/actuals.csv'), 'utf8').trim().split('\n').slice(1)
+  const warned = []
+  const warn = (line) => warned.push(line)
+  record(['start', 'T1', '--agent', 'toolsmith1'], { ...io, warn, now: time(100) })
+  const wanted = [
+    'R1,kickoff,builder01,2030-01-31T09:00:00Z,2030-01-31T09:30:00Z,30,2510,3,done,1',
+    'R3,kickoff,gone0001,2030-01-31T09:31:00Z,2030-01-31T09:35:00Z,4,,,partial,',
+  ]
+  assert.deepEqual(lines(), wanted)
+  assert.match(warned.join(), /2 runs of the research stand in .*actuals\.csv now; no session file here of gone0001/)
+  record(['pause', 'T1'], { ...io, warn, now: time(101) })
+  assert.deepEqual(lines(), wanted, 'once is enough')
+  rmSync(join(root, 'research'), { recursive: true })
+})
+
+test('a run ends with the turn in which its report was closed, whatever the agent is asked later', () => {
+  const report = 'research/delivery/reports/S-001-implementation.md'
+  const write = (minute, id, name = 'Edit') => call(minute, id, name, { file_path: `C:\\\\work\\\\${report.replaceAll('/', '\\\\')}` })
+  const asks = (minute, content) => ({ timestamp: time(minute), type: 'user', message: { content } })
+  const events = [write(10, 'a'), result(11, 'a'), notice(12, 'task9'), says(14, 'Handed back.'), asks(200, 'Which port was it?'), write(201, 'b', 'Read'), result(201, 'b'), says(202, 'Port 1.')]
+  session('builder02', events)
+  assert.equal(endOfWork(read('builder02'), { report }), time(14))
+  session('builder03', [...events, asks(300, 'One more criterion.'), call(301, 'c', 'Bash', { command: `cat >> ${report}` }), result(302, 'c'), says(303, 'Done.')])
+  assert.equal(endOfWork(read('builder03'), { report }), time(303), 'work that changed the report counts')
+  assert.equal(endOfWork(read('builder03'), { report, to: time(250) }), time(14))
+  assert.equal(endOfWork(read('builder01'), { report }), null, 'nobody knows, and nothing is guessed')
 })
 
 test('the time of a run is divided by what ran, and a background command counts while the agent waits for it', () => {

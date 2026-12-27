@@ -35,6 +35,7 @@ function goodSkill(t, changes = {}) {
     'references/one.md':
       '# One\n\n## Part two\n\nThe ledger is `research/PROGRESS.md`; `research/plan/roadmap.json` comes later.\n',
     'scripts/run.mjs': '',
+    'CHANGELOG.md': '# Changelog\n\n## Unreleased\n\n- One.\n\n## 1.3.0\n\n- Two.\n- By hand: nothing.\n\n## 1.2.0\n',
     'assets/modules/docker/compose.yaml': 'services: {}\n',
     'assets/modules/site/site/CLAUDE.md.tmpl': '# Site\n',
     'evals/new-product/prompt.md': PROMPT,
@@ -98,6 +99,14 @@ test('the version stands in the skill and is the same in the plugin and the mark
     findings(t, 'frontmatter', { 'SKILL.md': '---\nname: project-kickoff\ndescription: Two parts\n---\n' }).join(),
     /metadata\.version is missing/,
   );
+});
+
+test('the changelog comes with the skill, and says of its version what a project has to do by hand', (t) => {
+  const said = (text) => findings(t, 'changelog', { 'CHANGELOG.md': text }).join();
+  assert.match(said(null), /CHANGELOG\.md is missing/);
+  assert.match(said('# C\n\n## Unreleased\n\n- a\n\n## 1.2.0\n\nBy hand: nothing.\n'), /newest section is 1\.2\.0, SKILL\.md says 1\.3\.0/);
+  assert.match(said('# C\n\n## 1.3.0\n\n- a\n\n## 1.2.0\n\nBy hand: nothing.\n'), /1\.3\.0 does not say what a project has to do by hand/);
+  assert.match(findings(t, 'links', { 'CHANGELOG.md': '[a](references/none.md)\n' }).join(), /none\.md does not exist/);
 });
 
 test('finds a broken link and a heading that is not there', (t) => {

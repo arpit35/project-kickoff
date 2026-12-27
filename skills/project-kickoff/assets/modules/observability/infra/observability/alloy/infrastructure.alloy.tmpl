@@ -1,14 +1,16 @@
 // How the parts that the product stands on are: does each one answer, is the database or the cache nearly full, does
 // telemetry arrive. Alloy asks for it, because a service that is down cannot say so itself.
 //
-// The addresses are the names of the services in compose.yaml. Delete the block of a service that the project does not
-// have, together with its password in compose.yaml and its row in docs/runbooks/service-down.md: a part that never answered raises no alarm, but it stands
-// on the dashboard as missing. Nothing here leaves the network: production uses this file with its own names.
+// The addresses are the names of the services in compose.yaml. Add a block here for a part of your own, and a row in
+// docs/runbooks/service-down.md; delete the block of one that goes, with its password in compose.yaml. A part that never
+// answered raises no alarm, but it stands on the dashboard as missing. Nothing here leaves the network: production uses
+// this file with its own names.
 
 // Whether they answer. `service` is a name from this list and never an id, because each one is a series that is stored.
 prometheus.exporter.blackbox "parts" {
 	config = "{ modules: { http: { prober: http, timeout: 5s, http: { preferred_ip_protocol: ip4 } }, tcp: { prober: tcp, timeout: 5s, tcp: { preferred_ip_protocol: ip4 } } } }"
 
+<!-- only: web-image -->
 	target {
 		name    = "web"
 		address = "http://web:8080/healthz"
@@ -16,6 +18,8 @@ prometheus.exporter.blackbox "parts" {
 		labels  = {"service" = "web"}
 	}
 
+<!-- /only -->
+<!-- only: api-image -->
 	target {
 		name    = "api"
 		address = "http://api:8000/readyz"
@@ -23,6 +27,7 @@ prometheus.exporter.blackbox "parts" {
 		labels  = {"service" = "api"}
 	}
 
+<!-- /only -->
 	target {
 		name    = "postgres"
 		address = "postgres:5432"
@@ -37,6 +42,7 @@ prometheus.exporter.blackbox "parts" {
 		labels  = {"service" = "valkey"}
 	}
 
+<!-- only: storage -->
 	target {
 		name    = "storage"
 		address = "http://storage:8333/healthz"
@@ -44,12 +50,15 @@ prometheus.exporter.blackbox "parts" {
 		labels  = {"service" = "storage"}
 	}
 
+<!-- /only -->
+<!-- only: sign-in -->
 	target {
 		name    = "keycloak"
 		address = "http://keycloak:9000/health/ready"
 		module  = "http"
 		labels  = {"service" = "keycloak"}
 	}
+<!-- /only -->
 }
 
 prometheus.scrape "parts" {
@@ -88,6 +97,7 @@ prometheus.scrape "stores" {
 	forward_to      = [prometheus.remote_write.metrics.receiver]
 }
 
+<!-- only: sign-in -->
 // Sign-in: how many tried and how many failed, without a name. Of its other measurements none is kept, because it counts
 // each of its many addresses in dozens of steps.
 prometheus.scrape "sign_in" {
@@ -106,3 +116,4 @@ prometheus.relabel "sign_in" {
 
 	forward_to = [prometheus.remote_write.metrics.receiver]
 }
+<!-- /only -->

@@ -53,7 +53,8 @@ session, because an author does not see their own gaps.
 **Order.** Milestones in plan order, and M0 is `done` before any later slice starts, because its foundations are part
 of every definition of done. Inside a milestone, the ready slice that the most other slices wait for goes first;
 `node research/plan/next-slices.mjs` prints the order. A slice is ready when every slice in its `dependsOn` is
-`validated`. Spikes (small experiments that settle a doubt) run as early as they can.
+`validated`; with `paired` lanes one of them may still be with its validator (section 18). Spikes (small experiments
+that settle a doubt) run as early as they can.
 
 **One coordinator.** Only one main session at a time gives out work in a clone: two would take the same slice, or the
 same next id.
@@ -86,9 +87,11 @@ time), `paired` (a validator and the next implementer) or `parallel` (several im
 **One machine.** Two test suites on one computer make each other fail. So every heavy command goes through the machine
 lock (`verify.mjs` takes it by itself), and a milestone pass or a tooling step runs alone.
 
-**Pausing.** When the owner needs the machine, the coordinator tells every running agent to pause. Each ends its own
-runs, brings its report up to date with the exact next command, sets its row to `paused` and hands back. Nothing
-starts until the owner says go on. Then the same agents are resumed with their context.
+**Pausing.** When the owner needs the machine, the coordinator tells every running agent to pause and waits for each
+reply. The agent finishes the edit it is at or takes it back, starts nothing more, ends its own runs, writes the exact
+next command into its report and hands back; in the shared tree it also sets its row to `paused`. Nobody ends an agent
+by force: its half-made change would stay behind and look like finished work. Nothing starts until the owner says go
+on. Then the same agents are resumed with their context.
 
 ## 4. The life of a slice
 
@@ -112,11 +115,7 @@ starts until the owner says go on. Then the same agents are resumed with their c
 
 ## 5. Briefs
 
-```bash
-node research/plan/make-brief.mjs S-001 --write "<paths; separated>" --hot "<files>" --notes "<text>"
-node research/plan/make-validator-brief.mjs S-001 --base <commit> --notes "<text>"
-node research/plan/make-milestone-brief.mjs M0 --notes "<text>"
-```
+The coordinator renders them with `make-brief.mjs`, `make-validator-brief.mjs` and `make-milestone-brief.mjs`.
 
 - A brief is complete: goal, scope in and out, write set, each feature's text and criteria, tests, decisions that
   apply, risks, and the standing rules (`research/delivery/templates/standing-rules-digest.md`). Section 6 is the one
@@ -125,7 +124,6 @@ node research/plan/make-milestone-brief.mjs M0 --notes "<text>"
   has to guess builds the wrong thing well.
 - `--base` is the commit before the slice's work, so that the validator sees the slice and nothing else.
 - `--notes` carries what earlier slices taught: a trap, a helper to reuse, a file that moved.
-- No brief carries an estimate of any kind (section 17).
 
 ## 6. Definition of done
 
@@ -133,24 +131,25 @@ A slice is done when every box holds. The validator answers each one by its name
 this slice has nothing the box speaks about, or `deferred` with the defect's id. Commands and code rules are in the
 `CLAUDE.md` files. To add, drop or rename a box, edit this list: the checks read the names from here.
 
-- **Criteria.** Every acceptance criterion of the slice is met, and its evidence is in the report.
+- **Criteria.** Every acceptance criterion of the slice is met, and its evidence is in the report. What of it only the
+  milestone can show (section 15) is named there.
 - **Scope.** Everything in scope is complete, nothing out of scope is half built, and every changed file is in the
   write set or explained in the report.
-- **Production code.** Complete error handling, typed configuration, no TODO, stub, placeholder data, mock or dead
-  flag in a production path, no escape from the type checker or the linter.
+- **Production code.** Complete error handling, typed configuration, no TODO, stub, placeholder data or mock in a
+  production path, no escape from the type checker or the linter. A flag names who owns it and when it goes.
 - **States.** Whatever a user sees or calls has its empty, its waiting and its error case, in words that say what to
   do next.
 - **Tests.** They came with the change, at the tier the "Testing" table of `CLAUDE.md` gives. A bug fix started with a
   test that failed.
 - **Green run.** The validator's run ends with `ok: true` and `final: true`.
-- **Coverage.** What the slice wrote is at or above `coverage` in `delivery.config.json` (90% by default), in every
-  measure the tool gives.
+- **Coverage.** At or above `coverage` in `delivery.config.json` (90% by default), in every measure the tool gives,
+  where section 15 measures it; otherwise `n/a`.
 - **No flaky test.** One that failed only sometimes is fixed at the root with proof, or recorded as a defect.
 <!-- only: screens -->
 - **Accessibility.** New controls meet the standard that the root `CLAUDE.md` names, shown by the automated check
   without a finding and by using them without a mouse.
 - **Pictures.** Screenshots of the change are in the report. Every changed baseline picture was looked at and is
-  intended.
+  intended. The validator, who did not draw the screen, compared it with the design record on a phone and a desktop.
 <!-- /only -->
 - **Used.** The change was used the way its user would use it, and the report has the proof.
 - **Interface.** What others rely on (names, options, output, formats) changes only on purpose, and a breaking change
@@ -158,7 +157,7 @@ this slice has nothing the box speaks about, or `deferred` with the defect's id.
 <!-- only: server -->
   Generated API documents and clients are regenerated.
 - **Telemetry.** New endpoints, jobs and important user actions emit the traces, metrics and structured logs the brief
-  names, without secrets, personal data or user content.
+  names, without secrets, personal data or user content. One action of a user can be followed as one trace.
 - **Alerts.** New behaviour that can fail in production has a dashboard panel or an alert, kept as code, and each
   alert links to a runbook.
 <!-- /only -->
@@ -173,13 +172,15 @@ this slice has nothing the box speaks about, or `deferred` with the defect's id.
 - **Outside services.** Calls to them have a timeout, and a retry only where a repeat is safe. They sit behind a port
   with a local stand-in; tests use the stand-in by default and the real service by one switch.
 <!-- only: server -->
-- **Jobs and migrations.** Jobs and side effects can run twice without harm. A migration passes up, down and up again.
+- **Jobs and migrations.** Jobs and side effects can run twice without harm. A migration is tried on rows of the version
+  before, while the release before still reads and writes them, and back again where the database can.
 <!-- /only -->
 - **Stored data.** A changed format expands first and contracts later, and is tested with data of the version before.
   New personal data is in `docs/data-map.md` with its retention and how it is deleted.
-- **Docs.** README, `CHANGELOG.md`, `docs/whats-new.md`, ADRs and the users' guide are updated where the change needs it.
+- **Docs.** README, `CHANGELOG.md`, `docs/whats-new.md` and ADRs are updated where the change needs it, and so is the
+  users' guide, once the plan has a slice that makes one.
 <!-- only: server -->
-  So are `.env.example` and the runbooks.
+  The same holds for `.env.example` and the runbooks.
 <!-- /only -->
 - **Records.** The reports are complete: `check-records.mjs --implementation` and `--validation` pass.
 
@@ -194,19 +195,11 @@ The validator assumes the slice is not done until it has seen proof. Tiers, set 
   and Records; one line `the rest` is `n/a`. If the diff turns out to hold runtime code, validate at full depth and
   say so.
 
-No slice skips validation. The order of work:
-
-1. **Diff.** `git diff --stat <base>` and, for new files, `git status --porcelain -uall`: files the report does not
-   mention. The brief lists what lies outside the write set; judge whether each reason holds.
-2. **The implementer's run.** Read its result lines, not its claims. Search the older tests for every name, text or
-   state the slice changed: the implementer ran only its own.
-3. **Acceptance, feature by feature.** For each criterion open the test. Does it assert what the user gets? Is it at
-   the right tier? Does it mock away the thing it tests? Then the boxes of section 6.
-4. **Fix.** Each defect gets an id (`S-001-R1-1`). Fix it inside the write set, a behaviour defect with a failing test
-   first. Defer it only when it is too large for this session or needs the owner.
-5. **Run once.** When all fixes are in: `verify.mjs --slice S-001 --check --specs <older tests you suspect>`. Change
-   nothing while it runs. If it is red, read every failure, fix them together, then `--after-fix`.
-6. **Record.** The report, the JSON record, `check-records.mjs --validation S-001`, the verdict.
+No slice skips validation. The order: the diff, the implementer's run, each criterion with its test, the fixes, one run,
+the record. The steps are in `.claude/agents/slice-validator.md`, and on one page in
+[`validator-checklist.md`](../delivery/templates/validator-checklist.md). A defect gets an id (`S-001-R1-1`) and is fixed
+inside the write set, one of behaviour with a failing test first. It is deferred only when it is too large for this
+session or needs the owner.
 
 Judge against the criteria and the evidence, not against everything that could be true. A green automated step is
 proof and is not checked again by hand.
@@ -214,34 +207,33 @@ proof and is not checked again by hand.
 ## 8. The milestone pass and the gate
 
 When every slice of a milestone is closed (section 2), the coordinator sets it to `testing` and starts one
-`milestone-tester`. Nothing else that tests runs beside it. No slice ran the whole suite, so this is the first time
-everything runs together. The order:
+`milestone-tester`. The computer belongs to the pass: no other agent, project or heavy program beside it. The order:
 
 1. **Known problems first.** Open follow-ups and advisories for this milestone are settled, those in shared code
-   before all others, because a later fix there would repeat everything.
-2. **Everything, once.** `verify.mjs --slice M0 --full`. Read every failure before the first fix: one cause often
-   breaks several tests. Then fix them together.
+   before all others.
+2. **Everything, once.** `verify.mjs --slice M0 --full`; on a busy computer the tester says so instead of starting.
+   Every failure is read before the first fix, because one cause often breaks several tests.
 3. **Scenarios.** Each `e2eScenarios` entry becomes an automated test that does what the user does, with no state
-   planted inside the steps. Each checkpoint leaves its proof: what was entered and what came back.
-4. **Wide run, proofs, matrix.**
+   planted inside the steps. Each of its checks leaves a proof: what was entered and what came back.
+4. **Wide run and matrix.**
 <!-- only: screens -->
    Every browser test in the matrix's other browsers.
 <!-- /only -->
-   New and repaired tests many times (`prove.mjs`). Then the scenarios in every cell of the milestone's `matrix`,
-   which names all systems its users have. `matrix-report.mjs` holds the runners' own reports against it: a cell
-   without one stays open there, whatever anybody writes.
+   Then the scenarios in every cell of the milestone's `matrix`, which names all systems its users have.
+   `matrix-report.mjs` holds the runners' own reports against it: a cell without one stays open there, whatever anybody
+   writes.
 <!-- only: screens -->
    With screens that is each system, in every browser, at every screen size.
 <!-- /only -->
-5. **After-fix runs** (section 15).
+5. **After-fix runs** (section 15), never a second whole run, wide run or matrix. When the last repair is in, all
+   repaired tests are proven together, once.
 <!-- only: server -->
    Last of all the tests against the live local stack, because they change its data.
 <!-- /only -->
 6. **Gate.** Every `releaseGate` item gets `pass`, `fail` or `n/a` with evidence in `gonogo.json`. The verdict is `go`
    when every scenario passes in every cell, every item passes and nothing is deferred.
 
-**Where each cell runs.** A slice tests on the system you work on. The milestone tests on every one, because that is where
-a product breaks for some of its users and for nobody who built it.
+**Where each cell runs.** On every system, because that is where a product breaks for its users and not for its makers.
 
 - **The system you work on**: here.
 - **Linux**, from Windows or a Mac: here, in a Linux that this machine runs (WSL, a virtual machine, an image).
@@ -285,7 +277,8 @@ product to the place where its users get it, which the owner picks. Every test o
 has its own gate, which includes the way back to the version before.
 <!-- only: server -->
 For a hosted product the gate covers deployment, backups, alerts and the security register too, and the way back was
-tried on the local stack and on the host before anybody uses it. The runbook for a release has the commands.
+tried on the local stack and on the host before anybody uses it. The runbook for a release has the commands. Once
+people use it, each service has a goal for its failures (an error budget); while it is used up, repairs go first.
 <!-- /only -->
 
 ## 9. Follow-ups and changes to the plan
@@ -296,8 +289,9 @@ tried on the local stack and on the host before anybody uses it. The runbook for
 - A deferred defect, a split or new work becomes a slice with the next free id (`record.mjs slice`; the fields are in
   `README.md` beside this file), `kind: "fix"` where it is one. Its id goes into the defect's `followUp`. Ids are
   never reused or renumbered, because reports and commits name them.
-- Work on the delivery tools themselves is a **tooling step**: ledger id `T1`, a brief written by hand from
-  `templates/tooling-brief.md`, run alone. The coordinator starts one without asking and tells the owner.
+- A **tooling step** has the ledger id `T1` and a brief written by hand from `templates/tooling-brief.md`: work on the
+  delivery tools, a newer version of the kickoff skill, the repair of a red checkpoint. It runs alone, one at a time,
+  between two slices. The coordinator starts one without asking and tells the owner.
 - A feature's text is not changed to make a slice pass. If a criterion is wrong, the coordinator proposes the change
   to the owner and records it in the feature's `changeLog`.
 
@@ -309,11 +303,7 @@ file. The coordinator's steps, from the owner's new wishes to their yes, are at 
 Every decision in `decisions.json` applies at its recommendation unless the owner overrides it. The coordinator does
 not ask about something it can recommend: it takes the recommendation, writes one line in `decisions-log.md` and
 reports it. When the owner overrides one, the decision's `status` and `ownerAnswer` change, and follow-up slices undo
-what was built on it.
-
-Ask the owner only about: money, accounts and credentials, hardware, gates, a dependency outside the approved list, an
-exception in a security scanner, a change of the stack or the repository's layout, and deleting anything the agents
-did not make.
+what was built on it. What needs the owner's yes in any case is one list, in the root `CLAUDE.md`, "Ask first, then build".
 
 ## 11. Owner actions
 
@@ -330,10 +320,8 @@ approves a new pattern on an example before slices build on it.
 For the look of a screen, that example is a set of screenshots.
 
 A slice with `uiTooling` follows the part it names, one of the keys of `plan.folders` in `delivery.config.json`. The
-part's own `CLAUDE.md` names the skill and the references it uses, and two parts are never mixed in one slice.
-Precedence: `CLAUDE.md`, then the design documents in `docs/design/`, then the part's skill, then outside references,
-rebuilt on the project's own components. The report has one **UI tooling** line per UI feature: which skill, which
-searches, what changed because of them.
+part's own `CLAUDE.md` names its skill, its references and their precedence, and two parts are never mixed in one
+slice. The report has one **UI tooling** line per UI feature: which skill, which searches, what changed because of them.
 <!-- /only -->
 
 ## 13. Commits
@@ -343,7 +331,7 @@ searches, what changed because of them.
   a rule below names a branch. One commit per validated slice, message from `templates/commit-message.txt`; records
   follow as `chore(delivery): …`. Check a message with `check-records.mjs --message <file>`.
 - With lanes, a slice that is built and not yet validated is committed too, with "validation pending" in its subject,
-  because the next lane has to start from it.
+  because the next lane starts from it.
 - Look at `git status` first. Stage the slice's files by name. Never commit secrets, `.env` files, logs or large
   binaries.
 - Never skip hooks, and never rewrite a commit: briefs and reports name it.
@@ -362,8 +350,7 @@ searches, what changed because of them.
 
 ## 14. Ledger, checkpoints and resuming
 
-The ledger is how work survives a crash, a restart or a usage limit. `research/PROGRESS.md` has the protocol; in
-short:
+The ledger is how work survives a crash or a usage limit. `research/PROGRESS.md` has the protocol; in short:
 
 - Start every session by reading it. Resume what is `in_progress`, then start what is ready.
 - An interrupted agent is continued by its id (`SendMessage`), which keeps its context. If it cannot be reached, a new
@@ -378,56 +365,64 @@ short:
 
 ## 15. Which tests run where
 
-**A slice tests what it changed. The milestone tests everything.** Running the whole suite in every slice makes slices
-slow and finds little that the milestone does not find. This section is the home of these rules; `verify.mjs` carries
-them out. Every number and list is a setting under `verify` in `research/delivery/delivery.config.json`; the names in
-`code type` below are those settings. A small project sets less, a critical one more.
+**A slice runs its own tests and nothing else. The milestone runs everything.** Older suites in every slice take most
+of its time and find little that a complete run every few slices does not find. `verify.mjs` carries these rules out.
+Every name in `code type` below is a setting under `verify` in `research/delivery/delivery.config.json`; a small project
+sets less, a critical one more.
 
-| | Implementer: `--own --tests <files>` | Validator: `--check --specs <files>` | Milestone tester: `--slice M0 --full`, then the matrix |
-| --- | --- | --- | --- |
-| When | Once, when the slice is built | Once, after reviewing and fixing | One pass, when every slice is closed |
-| Tests | The ones it added or changed, each `repeats` times (5 by default); by name, older ones it may have broken; the guard tests | Those related to the changed files; a suite whose tool cannot tell which these are runs whole when the slice changed what it reads; the guard tests | Every test of every kind |
-| Coverage | No | `coverage` (90% by default) over what the slice wrote: a new file whole, an older one where it changed | The same limit over the repository |
-| Scenarios | No | No | Each one in every cell of the matrix, with its proof |
+| | Implementer: `--own` | Validator: `--check` | Coordinator: `--checkpoint` | Milestone tester: `--slice M0 --full`, then the matrix |
+| --- | --- | --- | --- | --- |
+| When | Once, when the slice is built | Once, after reviewing and fixing | After every `checkpointEvery` validated slices (5; 0 is never) | One pass, when every slice is closed |
+| Tests | The test files the slice added or changed: `repeats` times (5) when they work through other programs, once in one process | The same and the validator's own, each once | Every test of every kind | Every test of every kind |
+| Coverage | No | No | As at the milestone | `coverage` (90%) over the repository |
+| Scenarios | No | No | No | Each one in every cell of the matrix, with its proof |
 <!-- only: screens -->
-| Browser | Its own, in the slice `browsers` of the step (one is enough); the first-load size | Its own, the older ones it names, those of code that uses what changed; the same `browsers`, one screen size | Every test in the full `browsers`; pictures on every system |
+| Environment (browser, size) | The slice's `browsers` of the step (one is enough), one size, on this computer | The same | The same | Every test in the full `browsers`; pictures on every system |
 <!-- /only -->
-| Static | Types whole; lint and format on changed files; the build | The same | The whole repository |
-| Security | Secret scan on changed files | Also static analysis on changed files; any other scan when the slice changed what it reads | Every scanner, and every finding blocks |
-<!-- only: server -->
-| Containers, migrations | Only when the slice changed what they read | The same | Every one |
-<!-- /only -->
-| Speed, load, other systems | Only what the slice's own goal is about | The same | Every one the project has |
+| Lint, format | The changed files | The changed files | The whole repository | The whole repository |
+| Types, build | The parts that changed | The same | Every part | Every part |
+| Scans | Secrets and static analysis of the changed files | The same | Every scanner | Every scanner, and every finding blocks |
+| Images, the local stack, very large tests | No | Once, when the slice changed that thing itself | Built and started | Built and started |
+| Speed, load, other systems | Only what the slice's own goal is about | The same | No | Every one the project has |
 
-- **Guard tests** are the quick ones that hold the repository's lists to its code (exports, flags, settings). They
-  always run, because a slice breaks them without opening them.
-- **Shared code** (`sharedCode`) is what most of the product uses, for example the stored data format, the entry
-  point, the code every feature calls, dependencies, the build. A slice that changes it gets the same check plus the
-  **main flows** (`mainFlows`): the few tests that prove the product still opens, does its main job, saves and brings
-  it back. Choose them for this product, and add one when a break got past them. A change of dependencies, build or
-  test configuration also brings that part's quick suites whole. It is not a complete run. Only when several main
-  flows fail (`wideFailure`) does the tool ask for one, after the shared cause is fixed.
+- **Its own tests** are the test files that differ from the base commit; the tool finds them. Nobody adds an older test
+  "to be sure", a whole suite, a second environment, or a job that runs elsewhere. What a slice breaks in older code is
+  seen at the next checkpoint. So both agents search the older tests for each name, text and state they changed, and
+  read what they find. One that is no longer true is changed, and is then a test of this slice.
+- **`sliceTests`** is `"own"`, as above, or `"reached"` where a break in older code may not wait for the next
+  checkpoint. Then the validator's run adds the tests that use the changed files, the guard tests (the quick ones that
+  hold the repository's lists to its code), `coverage` of what the slice wrote, and for **shared code** (`sharedCode`,
+  what most of the product uses) the **main flows** (`mainFlows`): the few tests that prove the product still opens,
+  does its main job, saves and brings it back. When several of them fail (`wideFailure`), the tool asks for a
+  checkpoint run after the shared cause is fixed. `--specs` names older tests by hand.
+- **A criterion that names several environments** has its tests written for all of them. It is met when it holds in the
+  slice's own one on this computer; the report names what is left to the milestone.
+- **The checkpoint run** pays for this rule. `next-slices.mjs` says when it is due: between two slices, or two rounds of
+  lanes. When it is red, the cause lies in the last few slices: one agent mends all of it as a tooling step (section
+  9), and no slice starts before it is green.
 - **While building**, after a fix only the failed tests and those of the code the fix touched run again.
-- **After a red run**: read every failure first, fix them together, then `--after-fix`. It runs the failed tests, the
-  tests of the code the fix changed and the quick checks it can affect, and adds them to the run. One failed step may
-  be run again alone (`--steps`), at most `maxReruns` times on the same tree, because more tries only hope.
-- **A run counts when its last line says `final: true`.** It does not while an owed step has no result, a named test
-  did not run, coverage was not judged, or no step read a changed file or runs a changed test. The line names what is
-  missing and which tool is not installed; that goes into the report.
+- **After a red run**: read every failure first, fix them together, then `--after-fix`. It runs the failed tests and the
+  quick checks the fix can affect, and adds them to the run. One failed step may be run again alone (`--steps`), at most
+  `maxReruns` times on the same tree, because more tries only hope.
+- **A run counts when its last line says `final: true`.** It does not while an owed step has no result, a test of the
+  slice did not run, or no step read a changed file or runs a changed test. The line names what is missing and which
+  tool is not installed; that goes into the report.
 - **A run that was cut off** (crash, pause, restart) is finished with `--resume`, never repeated.
-- **Cheap checks run first.** A red one, or a file that changes during the run, stops the run at once with exit code 4
-  (0 is green, 1 red, 2 wrong use). `--list-steps` shows what a run would do and runs nothing.
+- **Cheap checks run first**, static analysis among them. A red one, or a file that changes during the run, stops the
+  run at once with exit code 4 (0 is green, 1 red, 2 wrong use). `--list-steps` shows what a run would do.
 - **Advisories.** One blocks a slice only when the slice brought in what it is about. Any other goes to `followups.md`
   and is settled before the milestone's pass, where all of them block.
 - **A test that fails only sometimes is a defect.** Whoever finds it fixes the cause and proves it with `prove.mjs`
-  (`proofRuns` runs, 20 by default), or records it for the coordinator. A passing re-run does not clear it. There is
-  no list of known flaky tests, because such a list only grows. One case is closed without a fix: the test fails only
-  under `prove.mjs --load`, does real work with nothing left to remove and passed in every real run. The coordinator
-  writes these figures into `decisions-log.md`; one failure in a real run makes it a defect again.
-- **At the milestone**, after a late fix only the tests it changed and the failed ones run again, and the whole run
-  only after a fix in shared code. The last run before a release gate is always a complete one.
+  (`proofRuns`: 5 runs in a slice, 20 at the milestone), or records it for the coordinator. A passing re-run does not
+  clear it. There is no list of known flaky tests, because such a list only grows. One case is closed without a fix:
+  the test fails only under `prove.mjs --load`, does real work with nothing left to remove and passed in every real
+  run. The coordinator writes these figures into `decisions-log.md`; one failure in a real run makes it a defect again.
+- **At the milestone everything runs once.** After a fix only the failed tests run again, where they failed, and the
+  tests of the code it changed; for shared code also the main flows, everywhere the whole run had them. What a late fix
+  breaks elsewhere is found at the next checkpoint. Only the last run before a release gate is complete again.
 <!-- only: remote -->
-- **CI** runs everything on each push. Nobody waits for it (section 13).
+- **CI** runs its checks on each push. Nobody waits for it (section 13), and no slice times, repeats or rebuilds one of
+  its jobs: that is a follow-up.
 <!-- /only -->
 
 <!-- only: whole -->
@@ -458,30 +453,34 @@ them out. Every number and list is a setting under `verify` in `research/deliver
   has what they need.
 - **Search, then read.** Read the lines you need, not whole files. Take fields from JSON with a one-line script. Read
   results through `verify.mjs`'s JSON lines and open a log only at its failing lines.
-- **Do not poll.** Every step re-reads the whole conversation, so a status check every few minutes costs more than the
-  work. Start long commands in the background and end the turn.
-- **A full context is not a stop.** The harness compacts it and the agent carries on. The report is the checkpoint:
-  read it and the diff after a compaction. Start a fresh agent only when the old one cannot be reached or has clearly
-  lost its way, for example by redoing finished work.
+- **Do not poll.** Every step re-reads the whole conversation. A command that may pass ten minutes runs in the
+  background, and the turn ends there; a shorter one runs in the foreground, because each notice costs a step too.
+- **A full context is not a stop.** The harness compacts it and the agent carries on, with its report as the
+  checkpoint. Nor is it a reason to cut slices smaller: the tools count the compactions, the coordinator tells the
+  owner, and only the owner changes the size. A fresh agent starts only when the old one cannot be reached or has
+  clearly lost its way, for example by redoing finished work.
 - **The coordinator's context lasts longest when it stays small**: it reads the first lines of a report and the result
   of `check-records.mjs`, not the whole report, and gives reading across many files to an agent.
 
 ## 18. Several slices at once, in git worktrees
 
-A worktree is a second working folder of the same repository, on its own branch. Each extra slice gets one, so two
-agents never change the same files. Its folder is `.claude/worktrees/S-002` (`worktrees.root` in
-`delivery.config.json`), which git and the tools leave out. The steps of a round, with their commands, are in
-`running-slices.md`, "Several slices at once"; these are the rules behind them.
+A worktree is a second working folder of the same repository, on its own branch, so that two agents never write into
+one folder. It lies in `.claude/worktrees/S-002` (`worktrees.root` in `delivery.config.json`), which git and the tools
+leave out. The steps of a round, with their commands, are in `running-slices.md`, "Several slices at once"; these are
+the rules behind them.
 
 | `lanes` | At the same time | Choose it when |
 | --- | --- | --- |
 | `single` | One agent | The foundations, a small plan, a weak machine |
-| `paired` | The validator of the last slice in the shared tree, and the implementer of the next in a worktree | The usual way once a milestone has two independent slices |
+| `paired` | The validator of the slice just built, in the shared tree, and the implementer of the next, in a worktree | The usual way after the foundations |
 | `parallel` | Several implementers, a worktree each, up to `maxAgents` | A milestone with many independent slices and light tests |
 
-**Which slices may run together:** all dependencies `validated`; write sets that do not overlap; no hot file in
-common; a slice with `sharedCode` runs alone until it is validated; at most one that changes the format of stored data
-(a migration). `node research/plan/next-slices.mjs` prints the largest group that fits, and why the others wait.
+**Which slices may run together**; `node research/plan/next-slices.mjs` applies this and says why the others wait:
+
+- `paired`: the next slice starts from the commit of the slice just built, which is marked "validation pending". So it
+  may depend on that one, follow one with `sharedCode` and continue its files. Every other dependency is `validated`.
+- `parallel`: all dependencies `validated`; write sets that do not overlap; no hot file in common; at most one that
+  changes the format of stored data; and a slice with `sharedCode` runs alone until it is validated.
 
 1. Lanes open together and close together. Nothing new starts until all agents of the round have handed back.
 2. The coordinator opens each worktree from the **local** `{{DEFAULT_BRANCH}}` with `worktree.mjs open S-002`.
@@ -490,15 +489,14 @@ common; a slice with `sharedCode` runs alone until it is validated; at most one 
 <!-- /only -->
 3. An agent in a worktree installs its dependencies there, uses its lane's own settings from the brief, writes only
    there, and never edits the ledger or `research/plan/**`. Its reply carries the status.
-4. **Merging, one lane at a time.** Commit the shared tree's validated slice first. Then commit the lane on its
-   branch, merge `{{DEFAULT_BRANCH}}` into it, and merge the lane into `{{DEFAULT_BRANCH}}` with `--no-ff` and the
-   words "validation pending" in the subject. The slice is now `implemented`, not `validated`.
-5. **What overlaps** is solved in the lane. Where nothing else decides it, the validated side stays, and the
-   validator's brief names the place, so that the slice's change is put back there.
+4. **Merging, one lane at a time.** Commit the shared tree's validated slice first. Then commit the lane on its branch
+   and merge `{{DEFAULT_BRANCH}}` into it: that is how the validator's repairs reach the next slice. Then merge the lane
+   into `{{DEFAULT_BRANCH}}` with `--no-ff` and "validation pending" in the subject. It is `implemented` now, no more.
+5. **What overlaps** is solved in the lane. Where nothing else decides it, the validated side stays, and the brief of
+   the lane's validator names the place, so that the slice's change is put back there.
 6. **Validating, one slice at a time**, in the shared tree, after the merge. The next lane is merged when that
    validator has handed back.
-7. `worktree.mjs check S-002` comes before a merge, `close S-002` after it. A worktree with unmerged work is never
-   removed.
+7. `worktree.mjs check S-002` comes before a merge, `close S-002` after it. A worktree with unmerged work stays.
 8. The last slices of a milestone are validated before its pass starts.
 <!-- only: remote -->
    A merged slice that is not validated is never pushed.

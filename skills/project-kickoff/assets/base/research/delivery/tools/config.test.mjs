@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url'
 
 import { sizingOf } from '../../plan/context-budget.mjs'
 import { CONFIG_FILE, STEPS_FOLDER, configProblems, readParts, withDefaults } from './lib/config.mjs'
+import { runByNone } from './lib/final.mjs'
 import { matcher } from './lib/globs.mjs'
 import { settingsOf } from './lib/records/settings.mjs'
 
@@ -63,8 +64,14 @@ describe('the settings', () => {
     const { areas, steps } = withDefaults(config, parts).verify
     const sample = (glob) => glob.replace(/\{([^{}]+)\}/g, (_, words) => words.split(',')[0]).replace(/\*+|\/$/g, (m) => (m === '/' ? '/a' : 'a'))
     const follows = ({ code, tests }) =>
-      steps.some((s) => s.modes.includes('check') && s.tests && tests.map(sample).some(matcher(s.tests)) && matcher(s.inputs ?? ['**'])(sample(code)))
+      steps.some((s) => s.modes.includes('full') && s.tests && tests.map(sample).some(matcher(s.tests)) && matcher(s.inputs ?? ['**'])(sample(code)))
     assert.deepEqual(areas.filter((a) => !follows(a)).map((a) => a.code), [])
+  })
+
+  // One step that seems to run everything is enough to hide the tests of a new package, which nobody would see red.
+  it('tell of a test in a place that no step runs', () => {
+    const lost = ['lost.test.mjs', 'lost/new/a.test.ts', 'lost/test_new.py']
+    assert.deepEqual(runByNone(lost.map((path) => ({ path })), withDefaults(config, parts).verify), lost)
   })
 
   it('leave the plan’s files out of the records, because a check may read them', () => {

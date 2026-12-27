@@ -4,6 +4,7 @@ import { existsSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
 
 import { UsageError, readText } from './cli.mjs'
+import { withDefaults } from '../../delivery/tools/lib/config.mjs'
 import { allBullets, isWritten, visionBullets } from './vision.mjs'
 
 export { visionBullets }
@@ -156,8 +157,13 @@ export function loadConfig(root) {
   const appendOnly = PLAN_DEFAULTS.appendOnly.filter((file) => existsSync(join(root, file)))
   const plan = { ...PLAN_DEFAULTS, appendOnly, ...given.plan }
   const folders = Object.entries(plan.folders).filter(([, folder]) => folder)
+  // How much a slice tests is a setting of verify.mjs, and its default stands there.
+  const { sliceTests, checkpointEvery, proofRuns } = given.verify ?? {}
+  const asked = Object.fromEntries(Object.entries({ sliceTests, checkpointEvery, proofRuns }).filter(([, value]) => value !== undefined))
+  const verify = withDefaults({ verify: asked }).verify
   return {
     ...given,
+    verify: { ...given.verify, sliceTests: verify.sliceTests, checkpointEvery: verify.checkpointEvery, proofRuns: verify.proofRuns },
     project: { name: 'Project', slug: 'project', tagline: '', ...given.project },
     maxAgents: given.maxAgents ?? 3,
     lanes: given.lanes ?? 'single',
@@ -178,6 +184,13 @@ function partsOf(root) {
   } catch {
     return ['screens', 'server']
   }
+}
+
+/** The rows of research/delivery/actuals.csv, one for each run of an agent, as `{ slice, role, finishedAt, … }`. */
+export function actualRuns(root) {
+  const [head, ...lines] = (readText(join(root, 'research', 'delivery', 'actuals.csv')) ?? '').trim().split(/\r?\n/)
+  const names = head.split(',')
+  return lines.map((line) => Object.fromEntries(line.split(',').map((value, i) => [names[i], value.trim()])))
 }
 
 /** Loads the plan for a script that cannot work with broken files. */

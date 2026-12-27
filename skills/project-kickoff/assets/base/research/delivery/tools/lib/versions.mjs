@@ -63,14 +63,15 @@ function versionOf({ program, args = ['--version'] }, cwd) {
 
 /**
  * What is wrong with the versions, one line each. Only those count whose part has a step in this run. A pin whose file is
- * not there is not set up yet; a program that is not here is another tool's word (programs.mjs).
+ * not there is not set up yet; a program that is not here is another tool's word (programs.mjs). A program that the
+ * project installs itself is a path from the folder of its pin, such as `node_modules/.bin/tsc`.
  */
-export function wrongVersions({ versions, steps }, { root = ROOT, ask = versionOf, isHere = (name) => findProgram(name) !== null } = {}) {
+export function wrongVersions({ versions, steps }, { root = ROOT, ask = versionOf, isHere = (name, cwd) => findProgram(name, { cwd }) !== null } = {}) {
   const parts = new Set(steps.map((s) => s.file))
   return versions.flatMap((entry) => {
     const { program, pinnedIn, field, file } = entry
     const path = join(root, pinnedIn)
-    if (!parts.has(file) || !existsSync(path) || !isHere(program)) return []
+    if (!parts.has(file) || !existsSync(path) || !isHere(program, dirname(path))) return []
     const place = `${pinnedIn}${field ? ` (${field})` : ''}`
     const pin = pinOf(readFileSync(path, 'utf8'), entry)
     if (!pin || fits('0.0.0', pin) === null)
@@ -84,5 +85,5 @@ export function wrongVersions({ versions, steps }, { root = ROOT, ask = versionO
 export function checkVersions(run) {
   const wrong = wrongVersions(run)
   if (wrong.length)
-    throw new UsageError(`nothing was started: ${wrong.join('; ')}. Put the right version first on the PATH and start again ("Prerequisites" in README.md)`)
+    throw new UsageError(`nothing was started: ${wrong.join('; ')}. Install again, or put the right version first on the PATH, and start again ("Prerequisites" in README.md)`)
 }

@@ -3,20 +3,24 @@
 const T = 'text'
 const TEXTS = [T]
 const EITHER = 'text or texts' // the page draws one text, or a list of them
-const step = { n: T, title: T, what: T, why: T, area: T, featureIds: TEXTS }
+const step = { n: T, title: T, what: T, why: T, area: T, screen: T, featureIds: TEXTS }
 
 export const SHAPES = {
   releases: { title: T, goal: T },
   visionDeferred: { ref: T, why: T },
-  areas: { name: T, purpose: T, whoUsesIt: T, route: T, regions: TEXTS },
+  areas: {
+    name: T, purpose: T, whoUsesIt: T, route: T, regions: TEXTS,
+    screens: [{ id: T, name: T, route: T, access: T, states: TEXTS, regions: [{ name: T, at: T, featureIds: TEXTS, opens: T }] }],
+  },
+  system: { name: T, what: T, kind: T, calls: [{ to: T, what: T }] },
   features: {
     title: T, oneLiner: T, origin: T, priority: T, release: T, what: T, why: T, simple: T, example: T,
     behaviour: TEXTS, states: TEXTS, acceptance: TEXTS, risks: TEXTS, openQuestions: TEXTS, dependsOn: TEXTS,
-    observability: EITHER, security: EITHER, visionRefs: TEXTS, researchRefs: TEXTS, gapRefs: TEXTS,
+    until: T, observability: EITHER, security: EITHER, visionRefs: TEXTS, researchRefs: TEXTS, gapRefs: TEXTS,
   },
   decisions: {
     title: T, simple: T, question: T, context: EITHER, recommendation: T, why: T, status: T, ownerAnswer: T, date: T,
-    options: [{ name: T, pros: EITHER, cons: EITHER }], impact: TEXTS, sources: TEXTS,
+    options: [{ name: T, pros: EITHER, cons: EITHER }], impact: TEXTS, sources: TEXTS, holdsUp: { milestone: T, what: T },
   },
   gaps: {
     title: T, simple: T, kind: T, whoFeelsIt: T, whoServesItToday: T, size: T, confidence: T, recommendation: T,
@@ -26,7 +30,7 @@ export const SHAPES = {
   slices: {
     title: T, summary: T, kind: T, status: T, milestone: T, validationTier: T, scope: { in: TEXTS, out: TEXTS },
     featureIds: TEXTS, dependsOn: TEXTS, decisionRefs: TEXTS, acceptance: TEXTS, tests: { '*': TEXTS },
-    observability: TEXTS, security: TEXTS, risks: TEXTS,
+    observability: TEXTS, security: TEXTS, risks: TEXTS, drawings: TEXTS,
   },
   milestones: {
     title: T, release: T, goal: T, status: T, sliceIds: TEXTS, releaseGate: TEXTS,
@@ -35,6 +39,9 @@ export const SHAPES = {
   },
   examples: { title: T, persona: { who: T, goal: T, experience: T }, steps: [step] },
   flow: step,
+  ownerFlow: step,
+  changes: { from: T, to: T, why: T, source: EITHER },
+  parked: { title: T, simple: T, why: T },
   first5Minutes: { time: T, what: T },
 }
 const DIGEST = {
@@ -44,7 +51,7 @@ const DIGEST = {
     openQuestions: TEXTS, keyFindings: [{ finding: T, confidence: T, source: EITHER }],
   },
   competitors: {
-    name: T, category: T, status: T, whatItDoes: T, pricing: T, lesson: T, url: T,
+    notesFile: T, name: T, category: T, status: T, whatItDoes: T, pricing: T, lesson: T, url: T,
     strengths: TEXTS, weaknesses: TEXTS,
   },
 }

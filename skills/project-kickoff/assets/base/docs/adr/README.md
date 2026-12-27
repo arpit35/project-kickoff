@@ -11,6 +11,6 @@ secured, observed or deployed. A choice inside one feature does not need one; th
 - **A record is not rewritten.** When a decision changes, write a new record and set the old one's status to "superseded by NNNN". Only the status line of an old one may change.
 - When two slices run side by side, the coordinator gives out the numbers in the briefs, so that they do not collide.
 
-| Record | Decision | Status |
-|---|---|---|
+| Record                            | Decision          | Status   |
+| --------------------------------- | ----------------- | -------- |
 | [0001](0001-repository-layout.md) | Repository layout | accepted |

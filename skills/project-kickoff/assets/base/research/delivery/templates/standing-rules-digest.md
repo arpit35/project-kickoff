@@ -1,8 +1,9 @@
 # Standing rules
 
 <!-- The coordinator keeps this page. make-brief.mjs puts it at the end of every implementer brief.
-     Source: research/plan/delivery-process.md. When a rule changes there, change it here in the same commit.
+     When a rule changes in the process, change it here in the same commit.
      Product and code rules are not repeated here: they live in the CLAUDE.md files. -->
+<!-- made from: research/plan/delivery-process.md sections 1, 3, 11, 14, 15, 17 @ new -->
 
 These are the working rules for every slice. The root `CLAUDE.md` is loaded with your session when it was
 started in this project; otherwise read it first. Before you change files in a part that has its own
@@ -22,7 +23,7 @@ for the slice's scope.
   committed.
 - Do not start other agents.
 - Do not delete, move or overwrite anything outside the repository. If a tool writes there, leave it and name
-  the path in your report.
+  the path in your report. Before you delete a folder with all it holds, list what is in it.
 - Dependencies come from the approved list in `CLAUDE.md` or from the brief, pinned, each with its reason in
   the report. For anything else, stop and ask through your report.
 - Decisions listed in the brief are applied at their recommendation. Do not reopen them.
@@ -34,13 +35,16 @@ for the slice's scope.
 - Tests ship with the change, at the tier the table in `CLAUDE.md` ("Testing") gives. A bug fix starts with
   a test that fails.
 - A test asserts what the user or caller gets, not how the code does it. Its name says the behaviour.
-- **You run the tests you added or changed**, plus older ones you have a reason to think you broke. The
-  validator runs what the slice reaches. The milestone pass runs everything. Do not run whole suites.
-- Your own check, once, when the slice is built:
-  `node research/delivery/tools/verify.mjs --slice S-NNN --own --tests <files…>`. It repeats your own tests
-  and adds the guard tests, the static checks and the build. When a step is red, read every failure, fix
-  them together, then use `--own --after-fix`, which runs only what failed and what the fix touches. A run
-  that stopped partway is finished with `--resume`, not started again.
+- **You run the test files you added or changed, and no others**: no older test "to be sure", no whole suite,
+  no coverage, no second environment, no job that runs elsewhere. All of that belongs to the checkpoint run and
+  to the milestone. Search the older tests for each name, text and state you changed, and read them; one that
+  is no longer true you change, and then it is yours.
+- A criterion that names several environments has its tests written for all of them. You prove it in the slice's
+  own one on this computer, and your report names what is left to the milestone.
+- Your own check, once, when the slice is built: `node research/delivery/tools/verify.mjs --slice S-NNN --own`.
+  It finds your tests and files itself. When a step is red, read every failure, fix them together, then use
+  `--own --after-fix`, which runs only what failed and what the fix touches. A run that stopped partway is
+  finished with `--resume`, not started again.
 - A test that fails only sometimes, or only on a busy machine, is a defect. Fix it at the root: wait for the
   state it checks and not for a time, and share nothing between tests, no file, name or port. Prove it with
   `node research/delivery/tools/prove.mjs --slice S-NNN "<test file>::<title>"`. If the cause is outside your
@@ -51,14 +55,21 @@ for the slice's scope.
 ## The machine
 
 - `verify.mjs` takes the machine lock by itself and waits its turn: a waiting run is not a hung run. Run any
-  other heavy command (a whole suite, a complete build, a coverage run) through
-  `node research/delivery/tools/machine-lock.mjs run -- <command…>`.
-- Start a long command in the background and end your turn; you are woken when it exits. Do not poll it in a
-  loop: every check re-reads your whole conversation.
-- Leave nothing running. Before you hand back, `node research/delivery/tools/machine-lock.mjs leftovers` must
-  find none. End only what you started; name anything else in your report.
-- When the coordinator says to pause: end your own runs, bring the report up to date with the exact next
-  command, set your ledger row to `paused` and hand back.
+  other heavy command (a complete build, a suite started by hand) through
+  `node research/delivery/tools/machine-lock.mjs run -- <command…>`, and in a worktree a short one, such as one
+  test file, through `light -- <command…>`. What measures time takes the lock with `run --quiet`, which waits
+  until nothing else is busy. Do not wait for a quiet computer yourself: what fails again beside other work is
+  a defect.
+- A command under ten minutes runs in the foreground. A longer one you start in the background and end your
+  turn; you are woken when it exits. Do not poll it: every look re-reads your whole conversation. Put no time
+  limit on a command, because it also ends long runs that are fine.
+- Leave nothing running. `node research/delivery/tools/machine-lock.mjs leftovers` must find nothing of yours
+  after you stop a task, because its child process can live on, and before you hand back. End only what you
+  started; name anything else in your report.
+- Docker belongs to the owner's other projects too. You may use it when it runs. Never restart, update, clear
+  or reconfigure it, and never touch anything of another project there; if it does not answer, say so.
+- **Told to pause?** Finish the edit you are at, or take it back. Start nothing more. End your own runs, write
+  the exact next command into your report, and hand back. In the shared tree set your ledger row to `paused`.
 
 ## Report and ledger
 

@@ -1,35 +1,33 @@
 #!/usr/bin/env node
 // Copies the kickoff templates into a project, in two stages. It never overwrites what somebody wrote, and of
 // git it only reads.
-import { existsSync, lstatSync } from 'node:fs';
+import { existsSync, lstatSync, readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import path from 'node:path';
-import { checkAnswers, orderAnswers, readAnswersFile, today } from './lib/answers.mjs';
+import { ANSWERS_FILE, checkAnswers, orderAnswers, readAnswersFile, today } from './lib/answers.mjs';
+import { groupsOf } from './lib/brought.mjs';
 import { UsageError, isMain, readArgs, runMain } from './lib/cli.mjs';
+import { earlierTexts } from './lib/earlier.mjs';
 import { isInside, readText, realPathOf } from './lib/files.mjs';
 import { isLeftOut, leftOutOf } from './lib/forms.mjs';
-import { filesOf, insideBiggerRepository, trackedBy, trackedFiles } from './lib/git.mjs';
-import { rulesOf, withoutHiding } from './lib/gitignore.mjs';
+import { filesOf, insideBiggerRepository, lineEndsOf, trackedBy, trackedFiles } from './lib/git.mjs';
+import { withoutHiding } from './lib/gitignore.mjs';
 import { attributesFor, foreignFiles, hasHabits, ownFolders } from './lib/habits.mjs';
+import { changeBetween, joinAll } from './lib/joining.mjs';
+import { joinLeftOut, leaveOut, pathsOf, whyNotPlaced } from './lib/leaving.mjs';
 import { skillVersion } from './lib/markdown.mjs';
 import { notesOn } from './lib/notes.mjs';
-import { formerlyOf } from './lib/old-answers.mjs';
-import { GITIGNORE, NEW_SUFFIX, checkPlace, decide, jsonOf, writeFile, writeOwn } from './lib/placing.mjs';
+import { pieceProblems } from './lib/pieces.mjs';
+import { GITIGNORE, NEW_SUFFIX, checkPlace, decideAll, jsonOf, writeFile, writeOwn } from './lib/placing.mjs';
 import { FORMS, partsOf } from './lib/parts.mjs';
+import { RECORD_FILE, readRecord, recordOf } from './lib/record.mjs';
 import { isOnlyAnswers, partsOrAll, render } from './lib/rendering.mjs';
-import { MEANING, formatReport } from './lib/report.mjs';
+import { MEANING, formatChange, formatReport } from './lib/report.mjs';
 import { sizeOf } from './lib/size.mjs';
 import { FULL, RESEARCH, STAGES, listStage } from './lib/stages.mjs';
-import { ASSETS_DIR, PLACEHOLDERS, SKILL_DIR, isListed, listModules, unmetNeeds } from './lib/templates.mjs';
+import { ASSETS_DIR, SKILL_DIR, isListed, listModules, unmetNeeds } from './lib/templates.mjs';
 
-export { formatReport };
-
-export const ANSWERS_FILE = 'research/kickoff.json';
-/** What earlier runs did, so that a later one knows a file the project changed on purpose from a file whose
- *  template changed: the skill's version, the stage, the answers, a hash of each template as it was offered, and what
- *  was left out. */
-export const RECORD_FILE = 'research/.kickoff-files.json';
-const TOOLS_README = 'research/delivery/tools/README.md';
+export { ANSWERS_FILE, RECORD_FILE, formatReport };
 
 const HELP = `Copies the kickoff templates into a project folder, in two stages.
 
@@ -45,6 +43,12 @@ another file and are saved there.
   --modules <a,b>      modules to add to the ones the answers and the project already have
   --dry-run            say what would happen and write nothing. It ends with the size of both forms: how many files
                        and lines would come. The first three answers are enough for that
+  --previous <dir>     for a newer version of the skill: a copy of the one that set the project up. A run then says of
+                       each file that both sides changed whether the two collide, and puts what does not collide into
+                       the project's file. <skill>/references/upgrading.md has the steps
+  --diff <path>        with --previous: what the skill changed in this file, and where that collides. Writes nothing
+  --leave-out <path>   with --why "<reason>": the project does without this file, for good; with --until <slice or
+                       milestone>: it comes then. Writes the answer and nothing else
   --json               every file, for a program; the summary without it is the one to read
   --assets <dir>       another template folder (for tests)
 
@@ -62,7 +66,9 @@ The answers, all of them:
     "nodeVersion": "24",
     "pythonVersion": "3.14",
     "githubOwner": "tidepool-app",
-    "leftOut": []
+    "pieces": ["database", "api-image"],
+    "leftOut": [],
+    "later": {}
   }
 
 The first three are all that the research stage needs. After it:
@@ -78,13 +84,18 @@ The first three are all that the research stage needs. After it:
                    written in. Look up the current long-term-support version
   pythonVersion    with the module backend-python
   githubOwner      with the module github. Not known yet? Leave the module out for now and add it later
-  leftOut          files of the templates that this project does without; a folder ends in "/"
+  pieces           what Docker and CI are made of: <skill>/assets/pieces.json names each piece. Without this answer all
+                   of them come
+  leftOut          files of the templates that this project does without; a folder ends in "/". Better with the reason:
+                   { "path": "docs/x.md", "why": "…" }
+  later            files that wait for a slice or a milestone: { "docs/x.md": "S-004" }
 
-A file that exists is never overwritten, unless it is still exactly as an earlier run wrote it. When it differs,
-the new version is written beside it as <name>${NEW_SUFFIX}, for an agent to merge. Only .gitignore gets its
-missing lines at its end, so that no key is committed before that. In a repository that has files of its own, no
-line is added that would hide a kind of file it tracks, .gitattributes covers only the folders that come with the
-kickoff, and .editorconfig is left out. Run it again whenever you like, also to add a module.
+A file that exists is never overwritten, unless it is still as an earlier run wrote it, but for its layout. When it
+differs, the new version is written beside it as <name>${NEW_SUFFIX}, for an agent to merge; with --previous only
+when the two collide. .gitignore gets its missing lines at its end, so that no key is committed before that. In a
+repository that has files of its own, no line is added that would hide a kind of file it tracks, .gitattributes covers
+only what comes with the kickoff, and .editorconfig is left out; the run names what it held back. Run it again whenever
+you like, also to add a module.
 When an answer changes, such as the tagline of an idea that took another direction, change it in the answers and run
 this again: files that nobody has touched follow, and doctor.mjs names the others while they hold the old words.
 Exit codes: 0 done, 1 a file could not be written, 2 wrong use or refused (nothing was written).`;
@@ -100,36 +111,6 @@ function checkTarget(target) {
   const inside = insideBiggerRepository(real);
   if (inside) throw new UsageError(inside);
   return real;
-}
-
-/** Stands before each hash in the record: a secret scan takes `"tokens.css": "<hash>"` for a token. */
-const MARK = 'sha256:';
-const mapValues = (map, change) => Object.fromEntries(Object.entries(map).map(([key, value]) => [key, change(value)]));
-
-function readRecord(target) {
-  const file = path.join(target, RECORD_FILE);
-  const {
-    skillVersion: version,
-    files,
-    stage,
-    form,
-    answers = {},
-    formerly,
-    habits = false,
-    ignoreRules,
-  } = existsSync(file) ? readAnswersFile(file) : {};
-  const isMap = files && typeof files === 'object' && !Array.isArray(files);
-  return {
-    skillVersion: typeof version === 'string' ? version : null,
-    files: isMap ? mapValues(files, (hash) => String(hash).replace(MARK, '')) : {},
-    // A record from before there were stages is one of the full set.
-    stage: isMap ? (stage ?? FULL) : null,
-    form: FORMS.includes(form) ? form : 'whole',
-    answers,
-    formerly,
-    habits,
-    ignoreRules: Array.isArray(ignoreRules) ? ignoreRules : [],
-  };
 }
 
 function chooseModules(names, assetsDir) {
@@ -171,8 +152,11 @@ function fitToProject(target, items, record, stage) {
       const kept = withoutHiding(text, (rules) => trackedBy(target, rules));
       return { ...item, content: Buffer.from(kept.text), heldBack: kept.leftOut };
     },
-    '.gitattributes': (item, text) =>
-      habits ? { ...item, content: Buffer.from(attributesFor(folders, text)), isHeldToFolders: true } : item,
+    '.gitattributes'(item, text) {
+      if (!habits) return item;
+      const held = attributesFor(folders, text, (pattern) => lineEndsOf(target, pattern));
+      return { ...item, content: Buffer.from(held.text), isHeldToFolders: true, notTaken: held.notTaken };
+    },
     '.editorconfig': (item) =>
       habits ? { ...item, notHere: 'this repository has files of its own, and they keep their form' } : item,
   };
@@ -204,19 +188,32 @@ function readAnswers({ target, answersFile, modules, record, assetsDir }) {
       'the project has the whole set-up already, and this script takes no file away: set "form" back to "whole" in ' +
         `${ANSWERS_FILE}. A file that the project does without can be deleted and named in "leftOut"`,
     );
-  const leftOut = [...new Set([...(answers.leftOut ?? []), ...(saved.leftOut ?? [])])].sort();
+  const leftOut = joinLeftOut(answers.leftOut ?? [], saved.leftOut ?? []);
   if (leftOut.length > 0) answers.leftOut = leftOut;
+  if (saved.later || answers.later) answers.later = { ...saved.later, ...answers.later };
+  answers.pieces ??= saved.pieces;
+  const wrong = pieceProblems(answers.pieces, answers.modules);
+  if (wrong.length > 0) throw new UsageError(wrong);
   return { answers, missing, warnings, isDerived };
 }
 
+const productOf = (answers) => ({
+  form: answers.form,
+  parts: partsOrAll(answers),
+  modules: answers.modules,
+  pieces: answers.pieces,
+});
+
 /** What a run with these answers would do, file by file. Writes nothing; refuses what cannot be done. */
-function planRun({ target, answers, missing, record, stage, dryRun, assetsDir }) {
-  const { leftOut = [] } = answers;
+function planRun({ target, answers, missing, record, stage, dryRun, assetsDir, earlier, only }) {
   const templates = listStage(stage, answers.modules, assetsDir);
   if (templates.length === 0) throw new UsageError(`there are no templates in ${assetsDir}`);
-  const product = { form: answers.form, parts: partsOrAll(answers), modules: answers.modules };
+  const product = productOf(answers);
   const ofTheForm = templates.filter(({ to }) => !isLeftOut(to, product));
-  const without = ofTheForm.filter(({ to }) => isListed(to, leftOut));
+  // What waits for its slice counts as here once somebody has brought it.
+  const whyNot = ({ to }) =>
+    whyNotPlaced(to, existsSync(path.join(target, to)) ? { leftOut: answers.leftOut } : answers);
+  const without = ofTheForm.filter(whyNot);
   const { items: rendered, lacking } = render(
     ofTheForm.filter((template) => !without.includes(template)),
     answers,
@@ -233,14 +230,14 @@ function planRun({ target, answers, missing, record, stage, dryRun, assetsDir })
   if (inTheWay.length > 0) throw new UsageError(inTheWay);
 
   const grows = stage === FULL && record.stage === RESEARCH;
-  const why = `"leftOut" in ${ANSWERS_FILE} names it`;
   const files = [
-    ...items.map((item) => ({ item, ...decide(target, item, record, { grows }) })),
-    ...without.map((item) => ({ item, status: 'left out', why })),
+    ...decideAll(target, items, record, { grows, earlier, only }),
+    ...without.map((item) => ({ item, status: 'left out', why: whyNot(item), isAnswered: true })),
   ];
   return {
     files,
     lacking,
+    ofTheForm,
     formDoesWithout: leftOutOf(
       templates.map(({ to }) => to),
       product,
@@ -261,7 +258,7 @@ const sizeOfRun = (target, { files, own }) =>
 
 /**
  * Copies the templates. Every check runs before the first write, so a refusal changes nothing.
- * @returns the report: `{ target, stage, form, dryRun, modules, answers, files, counts, sizes, warnings }`
+ * @returns the report: `{ target, stage, form, dryRun, modules, answers, files, groups, counts, sizes, warnings }`
  */
 export function scaffold({
   target: wanted,
@@ -270,6 +267,9 @@ export function scaffold({
   stage = FULL,
   dryRun = false,
   assetsDir = ASSETS_DIR,
+  previous,
+  diff,
+  tell = () => {},
 }) {
   if (!STAGES.includes(stage)) throw new UsageError(`--stage takes research, not "${stage}"; without it all is placed`);
   const target = checkTarget(wanted);
@@ -278,19 +278,26 @@ export function scaffold({
     throw new UsageError('the project has the full set already: leave --stage out');
   const { answers, missing, warnings, isDerived } = readAnswers({ target, answersFile, modules, record, assetsDir });
   const version = versionOf(assetsDir);
-  if (version && record.stage && record.skillVersion !== version)
+  const isUpgrade = Boolean(version && record.stage && record.skillVersion !== version);
+  if (isUpgrade)
     warnings.push(
-      `the project was set up with ${record.skillVersion ?? 'an older version'} of this skill, this is ${version}: do what "Taking over a newer version of the skill" in ${TOOLS_README} says`,
+      `the project was set up with ${record.skillVersion ?? 'an older version'} of this skill, this is ${version}: ` +
+        `follow ${path.join(SKILL_DIR, 'references', 'upgrading.md')}` +
+        (previous ? '' : '. With --previous this run can tell what the skill changed and what your own edits collide with'),
     );
   const everything = listStage(FULL, answers.modules, assetsDir);
-  for (const entry of answers.leftOut ?? [])
+  for (const entry of [...pathsOf(answers.leftOut), ...Object.keys(answers.later ?? {})])
     if (!everything.some(({ to }) => isListed(to, [entry])))
-      warnings.push(`leftOut names ${entry}, which no template writes`);
+      warnings.push(`leftOut or later names ${entry}, which no template writes`);
 
-  const planFor = (form) =>
-    planRun({ target, answers: { ...answers, form }, missing, record, stage, dryRun, assetsDir });
+  const fit = (items) => fitToProject(target, items, record, record.stage).items;
+  if (previous) tell(`Comparing ${diff ?? 'every file'} in three versions: ${record.skillVersion ?? 'the older one'}, ${version} and yours ...`);
+  const older = previous ? earlierTexts({ previous, record, answers, current: version, fit }) : null;
+  const shared = { target, missing, record, stage, dryRun, assetsDir, earlier: older?.texts, only: diff };
+  const planFor = (form) => planRun({ ...shared, answers: { ...answers, form } });
   const plan = planFor(answers.form);
-  const { files, own, lacking, formDoesWithout } = plan;
+  const { files, own, lacking, formDoesWithout, ofTheForm } = plan;
+  if (diff) return { change: changeOf(diff, { target, files, older, version }) };
   const isFirst = record.stage !== FULL;
   warnings.push(...notesOn({ target, answers, files, stage, dryRun, isFirst, isDerived, lacking }));
   // The form is a choice until the whole set-up is there, so a dry run tells what each of the two would bring.
@@ -304,6 +311,9 @@ export function scaffold({
   const counts = Object.fromEntries(
     Object.keys(MEANING).map((status) => [status, files.filter((file) => file.status === status).length]),
   );
+  const newFiles = files.filter(({ status }) => status === 'created').map(({ item }) => item.to);
+  const groups =
+    dryRun && stage === FULL ? groupsOf(newFiles, ofTheForm, productOf(answers), pathsOf(answers.leftOut)) : [];
   return {
     target,
     stage,
@@ -314,46 +324,44 @@ export function scaffold({
     formDoesWithout,
     answers: orderAnswers(answers),
     counts,
+    isUpgrade,
+    ...(older ? { previous: { version: older.version, told: older.texts.size } } : {}),
+    groups,
     ...(sizes ? { sizes } : {}),
-    files: files.map(({ item, status, write, added, why: reason }) => ({
+    files: files.map(({ item, status, write, added, why: reason, isAnswered, isFormatted, hasNews, collides }) => ({
       path: item.to,
       status,
       ...(reason ? { why: reason } : {}),
+      ...(isAnswered ? { isAnswered } : {}),
+      ...(isFormatted ? { isFormatted } : {}),
+      ...(hasNews ? { hasNews } : {}),
+      ...(collides ? { collides } : {}),
       ...(write && write !== item.to ? { written: write } : {}),
       ...(added ? { added } : {}),
       ...(item.heldBack?.length ? { heldBack: item.heldBack } : {}),
+      ...(item.notTaken?.length ? { notTaken: item.notTaken } : {}),
     })),
     warnings,
   };
 }
 
-/** The answers that stand in files. */
-const usedIn = (answers) =>
-  Object.fromEntries([...new Set(Object.values(PLACEHOLDERS))].sort().map((key) => [key, answers[key]]));
+/** For --diff: what the skill changed in one file since it was offered last, and where the project's own edits collide. */
+function changeOf(wanted, { target, files, older, version }) {
+  if (!older) throw new UsageError('--diff needs --previous: the project keeps hashes of what it was offered, and no texts');
+  const { item, status } = files.find((file) => file.item.to === wanted) ?? {};
+  if (!item?.content) throw new UsageError(`${wanted} is no file that the skill brings to this project`);
+  const earlier = older.texts.get(wanted);
+  if (!earlier) throw new UsageError(`${wanted}: ${older.version} did not offer it, or an answer in it has changed since`);
+  const labels = ['yours', older.version ?? 'then', version ?? 'now'];
+  const place = path.join(target, wanted);
+  const [joined] = existsSync(place)
+    ? joinAll([{ file: wanted, mine: readFileSync(place), earlier, offered: item.content }], labels)
+    : [];
+  return { path: wanted, status, labels, change: changeBetween(earlier, item.content), collisions: joined?.collisions ?? [] };
+}
 
 /** The version of the skill whose templates these are. */
 const versionOf = (assetsDir) => skillVersion(readText(path.join(assetsDir, '..', 'SKILL.md')));
-
-/** The record after a run: what earlier ones offered stays in it. */
-function recordOf(files, earlier, { stage, habits, answers, version }) {
-  const byPath = (entries) => Object.fromEntries(entries.sort(([a], [b]) => (a < b ? -1 : 1)));
-  const offered = { ...earlier.files };
-  for (const { item, hash } of files) if (hash) offered[item.to] = hash;
-  const formerly = formerlyOf(earlier, answers);
-  const ignore = files.find(({ item }) => item.to === GITIGNORE)?.item.content?.toString('utf8') ?? '';
-  return {
-    about: 'Written by the project-kickoff scaffold: a hash of each template as it was last offered. Keep it in git.',
-    ...(version ? { skillVersion: version } : {}),
-    stage,
-    form: answers.form,
-    answers: usedIn(answers),
-    ...(Object.keys(formerly).length > 0 ? { formerly } : {}),
-    habits,
-    ignoreRules: [...new Set([...earlier.ignoreRules, ...rulesOf(ignore)])].sort(),
-    notPlaced: byPath(files.filter(({ item }) => item.notHere).map(({ item }) => [item.to, item.notHere])),
-    files: byPath(Object.entries(mapValues(offered, (hash) => `${MARK}${hash}`))),
-  };
-}
 
 function main(argv) {
   const args = readArgs(argv, {
@@ -362,6 +370,11 @@ function main(argv) {
     modules: { type: 'string' },
     stage: { type: 'string' },
     assets: { type: 'string' },
+    previous: { type: 'string' },
+    diff: { type: 'string' },
+    'leave-out': { type: 'string' },
+    why: { type: 'string' },
+    until: { type: 'string' },
     'dry-run': { type: 'boolean' },
     json: { type: 'boolean' },
     help: { type: 'boolean', short: 'h' },
@@ -371,6 +384,13 @@ function main(argv) {
     return 0;
   }
   if (!args.target) throw new UsageError('--target is missing: the project folder');
+  const assetsDir = args.assets ? path.resolve(args.assets) : ASSETS_DIR;
+  if (args['leave-out']) {
+    const known = listStage(FULL, listModules(assetsDir), assetsDir).map(({ to }) => to);
+    const { why, until } = args;
+    console.log(leaveOut(checkTarget(args.target), { path: args['leave-out'], why, until }, known));
+    return 0;
+  }
   const report = scaffold({
     target: args.target,
     answersFile: args.answers,
@@ -379,10 +399,14 @@ function main(argv) {
       .map((name) => name.trim())
       .filter(Boolean),
     stage: args.stage ?? FULL,
-    dryRun: args['dry-run'],
-    assetsDir: args.assets ? path.resolve(args.assets) : ASSETS_DIR,
+    dryRun: args['dry-run'] || Boolean(args.diff),
+    assetsDir,
+    previous: args.previous,
+    diff: args.diff,
+    tell: (text) => console.error(text), // beside the report, which may be JSON
   });
-  console.log(args.json ? JSON.stringify(report, null, 2) : formatReport(report));
+  if (report.change) console.log(args.json ? JSON.stringify(report.change, null, 2) : formatChange(report.change));
+  else console.log(args.json ? JSON.stringify(report, null, 2) : formatReport(report));
   return 0;
 }
 

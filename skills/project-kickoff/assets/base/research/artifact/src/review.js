@@ -11,6 +11,7 @@ const RV = {
   feature: new Map(),
   decision: new Map(),
   noteOpen: new Set(),
+  pressed: false, // a button is held down
   timers: new Map(),
   typing: new Map(),
   queue: new Map(),
@@ -134,6 +135,19 @@ function noteTyped(kind, id, value, now = false) {
 // The page is closed or put aside before the pause that saves a note.
 const saveTyped = () => [...RV.typing.values()].forEach((save) => save())
 
+// A note is saved when it is left, and the press on another button is what leaves it. The buttons are drawn anew
+// only after that press: otherwise the click would find its button gone, and the verdict would be lost.
+function watchPresses() {
+  document.addEventListener('mousedown', () => (RV.pressed = true))
+  document.addEventListener('click', () => (RV.pressed = false), true)
+  document.addEventListener('mouseup', () =>
+    setTimeout(() => {
+      RV.pressed = false
+      refreshReview()
+    }),
+  )
+}
+
 // ------------------------------------------------------------------ controls
 const reviewSlot = (kind, id) => `<div class="rv" data-rv="${esc(id)}" data-kind="${kind}"></div>`
 function reviewControls(kind, id) {
@@ -180,6 +194,7 @@ function reviewControls(kind, id) {
   return `${html}<div class="rv-full">${options}<label class="sr" for="${noteId}">Note on ${esc(id)}</label><textarea id="${noteId}" data-note="${esc(id)}" data-kind="${kind}" maxlength="4000" placeholder="${hint[r.verdict] || 'Your note'}"${off ? ' readonly' : ''}>${esc(r.note || '')}</textarea></div>`
 }
 function refreshReview() {
+  if (RV.pressed) return
   for (const el of $$('[data-rv]')) {
     const { rv: id, kind } = el.dataset
     // Never redraw a field that is being typed in: refresh only the buttons around it.

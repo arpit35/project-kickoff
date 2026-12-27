@@ -213,7 +213,7 @@ describe('a changed file', TOGETHER, () => {
     const r = await p.verify('--check')
     assert.equal(r.last.final, false)
     assert.equal(r.code, 1)
-    assert.match(why(r), /no step that ran reads services\/pay\/main\.go/)
+    assert.match(why(r), /no step reads services\/pay\/main\.go/)
     const list = await p.verify('--check', '--list-steps')
     assert.deepEqual(list.last.readByNoStep, ['services/pay/main.go'])
     const config = JSON.parse(p.repo.read('research/delivery/delivery.config.json'))

@@ -28,14 +28,14 @@ computer. Several people on several computers are something else, and so is ever
 | `lanes` | At the same time | Good | Costs |
 |---|---|---|---|
 | `single` | One agent, on one slice, in the main folder | Nothing to merge, the calmest, the smallest use of the allowance | One slice after the other |
-| `paired` | The validator of the last slice in the main folder, and the implementer of the next in a worktree | Validating no longer holds up building; one merge a round | A pair moves at the pace of the slower one |
+| `paired` | The validator of the last slice in the main folder, and the implementer of the next in a worktree that starts from the last slice's commit | Validating no longer holds up building, also when the plan is a chain; one merge a round | A pair moves at the pace of the slower one, and the next slice is built on work that is still being checked |
 | `parallel` | Several implementers, a worktree each. Merging and validating stay one at a time | Independent slices are built side by side | More merges, more disk and memory, the allowance goes faster, validators queue |
 
 How to choose, when the owner has no wish of their own:
 
-- **`single`** while the foundations are laid, because everything else rests on them and nearly every slice touches the same files;
-  when the plan is a chain in which each slice needs the one before; on a weak machine; when the allowance is tight.
-- **`paired`** from the first milestone in which two slices are ready at the same time. It is the usual way.
+- **`single`** while the foundations are laid, because everything else rests on them and a validator still changes much there; on a weak
+  machine; when the allowance is tight.
+- **`paired`** once the foundations stand. It is the usual way.
 - **`parallel`** when `next-slices.mjs` keeps naming more slices that fit together than a pair can take, their tests are light, and the
   machine has room. Go back to `paired` when finished slices wait longer for their validator than they took to build.
 
@@ -44,7 +44,8 @@ How to choose, when the owner has no wish of their own:
 ## Which slices may run together
 
 `node research/plan/next-slices.mjs` decides it by the rules of section 18 and names the reason for every slice it leaves out; `--lanes`
-asks what a larger number would give. It compares paths, so it is only as good as the write sets. Read the scopes too: two slices can
+asks what a larger number would give. A pair may be a slice and the one that builds on it. Lanes in `parallel` have to be independent of each
+other, because each starts without the others' code. It compares paths, so it is only as good as the write sets. Read the scopes too: two slices can
 touch different files and still both change what a screen, a route or a message means. When in doubt, one after the other. A slice
 that is hard to place next to any other is often cut the wrong way; [planning.md](planning.md) says how the plan is cut.
 

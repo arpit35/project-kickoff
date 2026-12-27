@@ -49,6 +49,7 @@ disagrees with the frame around it.
 | `--accent`, `--on-accent`, `--accent-soft`, `--accent-line` | acting and the chosen thing: the colour, the words on it, its ground, its edge | headings, decoration, charts |
 | `--idea`, `--idea-ink`, `--idea-soft` | the owner's own ideas: the mark, the words, the ground | success |
 | `--sugg`, `--sugg-ink`, `--sugg-soft` | what research suggested, and what fills a gap | anything else |
+| `--veil` | the ground behind a picture that is open in large | a shadow |
 | `--good`, `--warn`, `--crit`, each with `-ink` and `-soft` | states and verdicts: keep, change, cut | decoration |
 | `--prog-1` to `--prog-4`, `--track` | how far work is, and the empty part of a bar | text |
 
@@ -97,6 +98,10 @@ adds a face that has it, as a `woff2` in `src/fonts/` with its licence, and name
 | Name and value | `kv()` | Leaves empty rows out by itself |
 | Nothing here yet | `empty()` | Says what will come, never only "No data" |
 | Table | `.tbl` in `.tbl-wrap` | The box can take the focus, so that a keyboard can scroll it |
+| Picture of a screen | `shotFigure()` in `screens.js` | Always with what it shows, its state and its width; a press opens it large, where arrows go on and Escape closes |
+| Plan of a screen | `planOf()` in `screens.js` | Its parts at the places the plan gives, the size of each by its number of features. Never drawn from the meaning of a name |
+| Not drawn yet | `undrawnSection()` | Says why and which slice draws it. It stands below the screens, and the line on top of them leads to it |
+| Parts of the system | `systemSection()` in `system.js` | Boxes and arrows, and the same in sentences below them |
 
 ## Do and don't
 
@@ -107,5 +112,6 @@ adds a face that has it, as a `woff2` in `src/fonts/` with its licence, and name
 - Don't write facts about the project or its process into `src/`. They belong in the plan or the records, where they are
   kept true.
 - Don't load anything from outside: no font, script, picture or map. The page must open from disk.
-- Don't add gradients, glass, emoji, big pictures or a chart where a number says it.
+- Don't add gradients, glass, emoji or a chart where a number says it, and no picture except drawings and screenshots of
+  the product. Those are what the owner judges, so they get room, and nothing else on the page competes with them.
 - Don't write a colour into `page.css`, `sheets.css` or a script, because nobody checks it there.

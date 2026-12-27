@@ -2,7 +2,7 @@
 
 Read [`_shared.md`](_shared.md) first. Only for a product with a user interface.
 
-**Goal.** The look is decided by the owner on pictures, and then written down as the design of record.
+**Goal.** The look is decided by the owner on pictures, then written down as the design of record, with a drawing of the first release's most important screens and an honest list of those that have none yet.
 
 **Read.** `docs/design/README.md` (the method and the files; follow it), and `docs/design/app-ui-rules.md` when it exists; section "UI skills" of `references/stack.md` of the skill; `research/research_notes/ux.md` when it exists; the areas, the screens and the first milestone's scenarios.
 
@@ -30,12 +30,22 @@ Reply with the path of that page, the names with a sentence each, and which one 
 The coordinator continues you with the owner's words.
 
 1. Work the wishes in, and show the changed screens again if they changed how it looks.
-2. Write the design of record, `docs/design/<name>/README.md`, `tokens.md` and `screens/`, as `docs/design/README.md` describes, precise enough that an agent who never saw the discussion builds the next screen in the same hand.
+2. Write the design of record, `docs/design/<name>/README.md`, `tokens.md`, `screens/` and `screens.json`, as `docs/design/README.md` describes, precise enough that an agent who never saw the discussion builds the next screen in the same hand.
    Include the states of a button, a field, a row and a dialog.
    When `docs/design/tokens-template.md` is there, move it to `docs/design/<name>/tokens.md` and fill it in, and write the same tokens and the fonts with their fallbacks into the marked places of `frontend/src/index.css`. Name the moved template in your reply, for `leftOut`.
-3. Name it in the line "Design of record" of `docs/design/README.md`.
-4. List the folders of the directions that lost. They are the agents' own drawings: the coordinator removes them and tells the owner. Keep a short note about each in the record: what it was, and why not.
+3. Name it in the line "Design of record" of `docs/design/README.md`: `**Design of record:** [Name](name/README.md)`. The review page and the briefs find the drawings through this line.
+4. **Draw the screens the first release stands or falls with**, in the look that was chosen. `areas.json` has them all (`screens`); of those of the first release take first the ones on which somebody decides, pays, gives something away or arrives for the first time, then the
+   one people use every day. How many follows from the product; a drawing that only repeats another one can wait.
+   - Draw what the plan says: the parts of `regions` at their place, the states of `states`, words from the features. Where the plan cannot be drawn as it stands, draw what works and say in the reply what to change in `areas.json`.
+   - As HTML in `docs/design/<name>/drafts/`, one file for a screen, and an address opens each state: `price.html?state=waits`. All of them tell the same invented example, with the same people and numbers, so that the owner can walk from one to the next. For another kind of
+     screen, pictures at the size of the device.
+   - A picture of every state in `screens/`, at about 1440 and 390 pixels wide, or the two sizes most people of this product use: `price-1440.webp`, `price-waits-390.webp`. WebP, under 600 KB each, and all together under 10 MB, because the review page carries them in one file. PNG when your tool makes nothing else.
+   - Look at each picture beside the criteria of its features. What does one of them ask for that the picture does not show?
+5. **Write `screens.json`**, in the form that `research/plan/README.md` shows under "Drawing": every screen of `areas.json` is in it, with its pictures and a sentence for each that says what it shows, or with `"drawn": false` and the reason; the pages of a landing site whose look is chosen later have that reason. Then run `node research/plan/build-roadmap.mjs --strict`:
+   it names each picture that is missing or left over, each screen without a drawing that no slice draws, and each slice whose write set needs the folder. The last two go into your reply, because only the coordinator edits the slices.
+6. List the folders of the directions that lost. They are the agents' own drawings: the coordinator removes them and tells the owner. Keep a short note about each in the record: what it was, and why not.
 
 ## Done when
 
-An agent who builds a screen can answer from the record: which colour, which size, which spacing, which words, and what it must never do.
+- An agent who builds a screen can answer from the record: which colour, which size, which spacing, which words, and what it must never do.
+- Every screen of the plan stands in `screens.json`, and your reply names those of the first release that have no drawing, with the slice that draws each.

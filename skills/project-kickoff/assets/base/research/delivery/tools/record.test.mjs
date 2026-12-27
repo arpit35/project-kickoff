@@ -13,7 +13,7 @@ import { insertValue, setValue } from './lib/records/json-edit.mjs'
 import { COMMIT } from './lib/records/settings.mjs'
 import {
   BUILDER, CHECKER, ITEMS, LEDGER, RED, T0, TESTER,
-  actuals, agree, at, deferred, implementation, incomplete, json, newSlice, pass, put, record, refused, root, rowOf, statusOf, text, through, validation,
+  actuals, agree, at, deferred, implementation, incomplete, json, later, newSlice, pass, put, record, refused, root, rowOf, statusOf, text, through, validation,
 } from './lib/records/testing.mjs'
 
 // ------------------------------------------------------------------ steps
@@ -143,6 +143,29 @@ test('pauses are not measured, and all running agents pause together', () => {
   assert.equal(actuals()[0].split(',')[5], '15')
 })
 
+test('a run whose line is wrong is measured again, and nothing else changes', () => {
+  record(0, 'start', 'S-001', '--role', 'implement', '--agent', BUILDER)
+  record(10, 'pause')
+  record(20, 'resume')
+  implementation('S-001')
+  record(165, 'done', 'S-001', '--role', 'implement', '--tokens', '900', '--tools', '7', '--compactions', '1')
+  const [plan, ledger] = [text('plan/slices.json'), text('PROGRESS.md')]
+  record(300, 'done', 'S-001', '--role', 'implement', '--again', '--finished', later(45))
+  assert.deepEqual(actuals(), [`S-001,implement,${BUILDER},2030-01-31T09:00:00Z,2030-01-31T09:45:00Z,35,900,7,implemented,1`])
+  assert.deepEqual([text('plan/slices.json'), text('PROGRESS.md')], [plan, ledger])
+  refused(/actuals\.csv has no run of S-001 validate to measure again/, 'done', 'S-001', '--role', 'validate', '--again')
+  refused(/no run of S-001 implement by checker01/, 'done', 'S-001', '--role', 'implement', '--again', '--agent', CHECKER)
+})
+
+test('in pairs a slice may start on one that is still being validated, and hears what that means', () => {
+  put('delivery/delivery.config.json', { lanes: 'paired' })
+  record(0, 'start', 'S-001', '--role', 'implement', '--agent', BUILDER)
+  implementation('S-001')
+  record(10, 'done', 'S-001', '--role', 'implement')
+  assert.match(record(11, 'start', 'S-002', '--role', 'implement', '--agent', 'builder02').noted, /S-002 builds on S-001, whose validation is pending: in a worktree that starts at its commit/)
+  agree()
+})
+
 test('a slice says when something it depends on is not there yet, and a validation needs an implementation', () => {
   assert.match(record(0, 'start', 'S-002', '--role', 'implement', '--agent', BUILDER, '--dry-run').noted, /S-002 depends on S-001, which is planned/)
   refused(/S-001 is planned in research\/plan\/slices\.json, not implemented/, 'start', 'S-001', '--role', 'validate', '--agent', CHECKER)
@@ -254,78 +277,6 @@ test('a release waits at its gate until the owner has signed', () => {
   record(70, 'milestone', 'M1', '--status', 'done')
   assert.equal(statusOf('M1'), 'done')
   agree()
-})
-
-// ------------------------------------------------------------------ lists
-
-test('follow-ups are added, found, moved and closed, and never land in something finished', () => {
-  record(0, 'followup', 'A slow | test', '--by', 'S-001', '--lands', 'S-002')
-  assert.match(text('delivery/followups.md'), /\| A slow \\\| test \| S-001 \| S-002 \|\n$/)
-  assert.match(record(0, 'followup', '--list', 'S-002').said, /A slow \| test \(raised by S-001/)
-  refused(/has this line already/, 'followup', 'A slow | test', '--by', 'S-001', '--lands', 'S-002')
-  refused(/--lands is missing/, 'followup', 'Another', '--by', 'S-001')
-  record(1, 'followup', '--move', 'a slow', '--lands', 'M1')
-  assert.match(record(1, 'followup', '--list', 'M1').said, /A slow/)
-  agree()
-  record(2, 'followup', '--done', 'A slow')
-  assert.match(record(2, 'followup', '--list', 'M1').said, /nothing lands in M1/)
-  through('S-001', 5)
-  refused(/S-001 is validated, so nothing can land there/, 'followup', 'Late', '--by', 'S-002', '--lands', 'S-001')
-})
-
-test('a decision of the owner needs their words', () => {
-  record(0, 'decision', 'D01', '--why', 'Taken as recommended')
-  assert.match(text('delivery/decisions-log.md'), /\| D01: Which database \| 2030-01-3\d \| Taken as recommended \|/)
-  assert.throws(() => record(0, 'decision', 'D01', '--why', 'x', '--status', 'approved'), /the owner’s own words/)
-  record(0, 'decision', 'D01', '--why', 'They know it', '--status', 'overridden', '--answer', 'Use the other one')
-  const [d] = json('plan/decisions.json').decisions
-  assert.deepEqual([d.status, d.ownerAnswer], ['overridden', 'Use the other one'])
-  record(0, 'decision', 'Colours come later', '--why', 'No screen needs them yet')
-  agree()
-})
-
-test('an action of the owner is raised once and done once', () => {
-  record(0, 'owner-action', 'Register the domain', '--unblocks', 'M1')
-  record(0, 'owner-action', '--done', 'Register')
-  assert.match(text('delivery/owner-actions.md'), /\| Register the domain \| M1 \| (2030-\d\d-\d\d) \| \1 \|/)
-  assert.throws(() => record(0, 'owner-action', '--done', 'Register'), /was done on/)
-  assert.throws(() => record(0, 'owner-action', '--done', 'Buy'), /no line that begins with "Buy"/)
-})
-
-test('an action of the owner stands under the heading that says when, and moves up when its time comes', () => {
-  const table = '| Action | Unblocks | Raised | Done |\n| --- | --- | --- | --- |\n'
-  const under = () => {
-    const parts = text('delivery/owner-actions.md').split(/^## /m).slice(1)
-    return Object.fromEntries(parts.map((part) => [part.split('\n')[0], [...part.matchAll(/^\| (?!Action|---)(.+?) \| /gm)].map((m) => m[1])]))
-  }
-  put('delivery/owner-actions.md', `# Owner actions\n\n## Now\n\n${table}\n## Later\n\n${table}\n## Later this year\n\n${table}`)
-  const act = (minute, ...args) => record(minute, 'owner-action', ...args)
-  refused(/--when takes one heading of .*owner-actions\.md: "Now", "Later", "Later this year"/, 'owner-action', 'A key', '--unblocks', 'M1')
-  refused(/--when takes one heading/, 'owner-action', 'A key', '--unblocks', 'M1', '--when', 'Soon')
-  act(0, 'A key | for mail', '--unblocks', 'M1', '--when', 'later')
-  act(0, 'A domain', '--unblocks', 'M2', '--when', 'later this')
-  act(0, 'A name', '--unblocks', 'S-002', '--when', 'Now')
-  assert.deepEqual(under(), { Now: ['A name'], Later: ['A key \\| for mail'], 'Later this year': ['A domain'] })
-  refused(/has this line already/, 'owner-action', 'A domain', '--unblocks', 'M2', '--when', 'Now')
-  refused(/--when takes one heading/, 'owner-action', '--move', 'A key')
-  refused(/stands under "Later" already/, 'owner-action', '--move', 'A key', '--when', 'Later')
-  act(1, '--move', 'A key', '--when', 'now')
-  assert.deepEqual(under(), { Now: ['A name', 'A key \\| for mail'], Later: [], 'Later this year': ['A domain'] })
-  assert.match(text('delivery/owner-actions.md'), /\| A key \\\| for mail \| M1 \| 2030-\d\d-\d\d \| \|/)
-  refused(/--when goes with a new action or with --move/, 'owner-action', '--done', 'A key', '--when', 'Now')
-  act(2, '--done', 'A key')
-  refused(/was done on/, 'owner-action', '--move', 'A key', '--when', 'Later')
-  put('delivery/owner-actions.md', `# Owner actions\n\n${table}`)
-  refused(/has one list and no headings: leave --when out/, 'owner-action', 'A key', '--unblocks', 'M1', '--when', 'Now')
-})
-
-test('a new slice gets the next free id and its place, and a finished milestone takes none', () => {
-  record(0, 'slice', newSlice({ title: 'Split off' }), '--after', 'S-001')
-  assert.deepEqual(json('plan/slices.json').slices.map((s) => s.id), ['S-001', 'S-004', 'S-002', 'S-003'])
-  assert.deepEqual(json('plan/milestones.json').milestones[0].sliceIds, ['S-001', 'S-004', 'S-002'])
-  put('given.json', { ...json('new.json'), id: 'S-001' })
-  refused(/S-001 is taken; the next free id is S-005/, 'slice', at('given.json'))
-  refused(/has no M9/, 'slice', newSlice({ milestone: 'M9' }))
 })
 
 // ------------------------------------------------------------------ safety

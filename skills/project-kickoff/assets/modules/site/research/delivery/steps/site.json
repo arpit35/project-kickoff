@@ -33,13 +33,30 @@
       "command": ["pnpm", "build"]
     },
     {
+      "id": "site-own-tests", "kind": "own-tests", "cwd": "site", "onlyIf": ["site/package.json"],
+      "needs": ["site-install"],
+      "tests": ["site/**/*.test.{js,mjs,ts,tsx}", "!site/scripts/**"],
+      "scoped": ["pnpm", "test", "{test}"]
+    },
+    {
+      "id": "site-own-e2e", "kind": "e2e-own", "cwd": "site", "onlyIf": ["site/package.json"], "needs": ["site-build"],
+      "browsers": { "slice": ["chromium*"], "full": ["*"] },
+      "env": { "PLAYWRIGHT_JUNIT_OUTPUT_FILE": "{report}" },
+      "tests": ["site/**/*.spec.{js,mjs,ts,tsx}"],
+      "stopAfter": 50,
+      "scoped": [
+        "pnpm", "test:e2e", "{testPattern}", "--project={browser}", "--repeat-each={repeats}", "--retries=0",
+        "--forbid-only", "--max-failures={stopAfter}", "--output={logs}/{step}", "--reporter=line,junit"
+      ]
+    },
+    {
       "id": "site-tests", "kind": "unit", "cwd": "site", "onlyIf": ["site/package.json"], "needs": ["site-install"],
       "inputs": ["site/**", "frontend/src/index.css"],
       "tests": ["site/**/*.test.{js,mjs,ts,tsx}", "!site/scripts/**"],
       "command": ["pnpm", "test"]
     },
     {
-      "id": "site-e2e", "kind": "custom", "cwd": "site", "onlyIf": ["site/package.json"], "needs": ["site-build"],
+      "id": "site-e2e", "kind": "e2e", "cwd": "site", "onlyIf": ["site/package.json"], "needs": ["site-build"],
       "browsers": { "slice": ["chromium*"], "full": ["*"] },
       "inputs": ["site/**", "frontend/src/index.css"],
       "env": { "PLAYWRIGHT_JUNIT_OUTPUT_FILE": "{report}" },

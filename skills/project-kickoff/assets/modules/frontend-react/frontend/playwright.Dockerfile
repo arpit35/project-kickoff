@@ -11,6 +11,8 @@ FROM mcr.microsoft.com/playwright:v1.64.1-noble@sha256:7852dc5a7d72f5fe458a597d6
 ARG COREPACK_VERSION=0.36.0
 ENV COREPACK_ENABLE_DOWNLOAD_PROMPT=0
 RUN npm install --global corepack@${COREPACK_VERSION} && corepack enable pnpm
-# Where the run installs its packages. On Linux it runs with the number of whoever starts it, so it is open to all.
-RUN mkdir -p /work/frontend/node_modules && chmod 1777 /work/frontend/node_modules
+# Where the run installs its packages: more than one folder when one workspace holds the whole repository, and the script
+# names them. On Linux it runs with the number of whoever starts it, so they are open to all.
+ARG PACKAGE_FOLDERS=frontend/node_modules
+RUN mkdir -p /work && cd /work && mkdir -p ${PACKAGE_FOLDERS} && chmod 1777 ${PACKAGE_FOLDERS}
 USER pwuser

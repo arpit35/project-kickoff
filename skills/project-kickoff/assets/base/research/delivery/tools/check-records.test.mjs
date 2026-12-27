@@ -160,6 +160,61 @@ test('the small records are read as tables with known ids', () => {
   assert.match(text, /actuals\.csv:2: has 9 values/)
 })
 
+test('a follow-up that lands only in what is finished is lost, unless somebody says that it is settled', () => {
+  edit('plan/slices.json', (d) => (d.slices[1].status = 'dropped'))
+  swap('PROGRESS.md', '| S-002 implement | Next | in_progress |', '| S-002 implement | Next | done |')
+  problemsMatch(/followups\.md:3: "Slow test" lands in S-002, which is dropped: settled\? record\.mjs followup --done "Slow test"; not yet\? followup --move "Slow test" --lands <an open slice>/)
+  swap('delivery/followups.md', '| S-002 |', '| S-002, M0 |')
+  assert.deepEqual(checkAll(root), [])
+  swap('delivery/followups.md', '| S-002, M0 |', '| K8 |')
+  problemsMatch(/lands in K8, which is done/)
+})
+
+test('a commit message names only files that are there', () => {
+  const message = (path) => checkMessage(`feat: S-001 tick; validation pending\n\nReport: ${path}.\n`, undefined, root).join()
+  assert.equal(message('research/delivery/reports/S-001-implementation.md'), '')
+  assert.match(message('research/delivery/reports/T1-implementation.md'), /research\/delivery\/reports\/T1-implementation\.md is not there/)
+  assert.equal(message('research/delivery/reports/'), '')
+  writeFileSync(join(root, 'message.txt'), 'chore: tidy up\n\nSee research/nothing.md\n')
+  assert.match(cli('--message', join(root, 'message.txt')).text, /research\/nothing\.md is not there/)
+})
+
+test('the short rules for agents say when the text they were made from has changed', () => {
+  const digest = 'delivery/templates/standing-rules-digest.md'
+  const rules = (hash) => `# Digest\n\n<!-- made from: research/plan/delivery-process.md sections 6, 7 @ ${hash} -->\n\n- A rule.\n`
+  const notes = () => {
+    const found = []
+    assert.deepEqual(checkAll(root, found), [])
+    return found.join('\n')
+  }
+  assert.equal(notes(), '', 'a project without the line is asked nothing')
+  put(digest, rules('new'))
+  assert.match(notes(), /standing-rules-digest\.md: nobody has compared it with sections 6, 7 of research\/plan\/delivery-process\.md yet.*check-records\.mjs --digest/)
+  assert.equal(cli('--digest').code, 0)
+  assert.equal(notes(), '')
+  swap('plan/delivery-process.md', 'Not a box', 'Another rule')
+  assert.match(notes(), /sections 6, 7 of .* changed since .*compare both/)
+  cli('--digest')
+  assert.equal(notes(), '')
+  put(digest, rules('new').replace('6, 7', '6, 70'))
+  assert.match(cli('--digest').text, /has no section 70/)
+})
+
+test('the words of the public pages have the owner’s yes before a slice of the site begins', () => {
+  const notes = () => {
+    const found = []
+    checkAll(root, found)
+    return found.join('\n')
+  }
+  edit('plan/slices.json', (d) => (d.slices[1].uiTooling = 'site'))
+  assert.equal(notes(), '', 'there is no sheet of words')
+  writeFileSync(join(root, 'placeholder.txt'), '')
+  put('../docs/design/site-copy.md', '# The words\n\nProposed 2030-01-30, not approved yet.\n\n**Approved by the owner:** date, and what was changed.\n')
+  assert.match(notes(), /docs\/design\/site-copy\.md has no line "Approved by the owner: <date>", and S-002 builds with its words/)
+  put('../docs/design/site-copy.md', '# The words\n\n**Approved by the owner:** 2030-01-31, "yes"\n')
+  assert.equal(notes(), '')
+})
+
 test('a commit message is checked before it is used', () => {
   const link = '\n\nGoal.\n\nValidation: research/delivery/reports/S-001-validation.md\n'
   assert.deepEqual(checkMessage(`feat(board): S-001 tick off a habit${link}`), [])

@@ -1,7 +1,8 @@
 # Foundation checklist
 
 For the agent that cuts the plan, once. **Each point becomes a criterion of the first slice that builds its part, or gets
-half a sentence in your note why not**; a group that the product has no part of goes as a whole. Take over what a point
+half a sentence in your note why not**; a group that the product has no part of goes as a whole. Of the two groups for a
+server take the one that fits: a program that keeps running, or functions that a platform starts. Take over what a point
 says, not its topic: a builder who reads "idempotency" builds the obvious version, and this is what that one lacks. The
 numbers are defaults that worked. What holds for every slice is in the `CLAUDE.md` files and the definition of done.
 <!-- only: screens -->
@@ -19,15 +20,15 @@ numbers are defaults that worked. What holds for every slice is in the `CLAUDE.m
 <!-- /only -->
 <!-- only: server -->
 
-## The first service (products with a server)
+## The first service (a server that keeps running, in a container for example)
 
 - It starts while the database, the cache or the sign-in server is away. Each check in `/readyz` has a limit of its own
   (2 s). A schema newer than the release is fine, because every deploy has that moment; an older one is not ready.
 - On the stop signal `/readyz` fails at once, and the server goes on for 3 s while the proxy stops sending. Then it ends
   what runs, sends the last telemetry and exits with 0, inside the platform's limit. Proven with a real process, a real
   signal and a slow request. Idle connections stay open longer than the proxy keeps them, or a POST gets lost.
-- With the docker module `node infra/docker/stack-smoke.mjs` ends with 0 on the running stack, and `stack.smoke` in
-  `research/delivery/steps/docker.ci.json` names what this service needs and what it can do without.
+- With the docker module the service joins the local stack: its address stands under `stack.apps` and what it needs and can
+  do without under `stack.smoke`, both in `research/delivery/steps/docker.ci.json`. The step `stack-starts` is green.
 - Each code in the error catalogue says what to do and whether trying again helps, and is never renamed or reused. What
   comes from around the route (413, 422, 429, 500, 504) has the same form and stands in the API's document for every
   operation, from one place. A refused input is not repeated in the answer.
@@ -39,6 +40,22 @@ numbers are defaults that worked. What holds for every slice is in the `CLAUDE.m
   request ID. `X-Forwarded-*` counts only from the proxy.
 - Without a collector the service runs unchanged and stops as fast. A test compares the metric labels in the code with
   the collector's list, where a missing one vanishes without a sound.
+
+## Functions at the edge, or without a server of your own
+
+- What a function answers has the security headers too, on 200, on a refusal and on a crash. A host's file of headers often
+  covers only the files it serves itself.
+- The platform's limits of the day (requests, time, writes to the database) stand in the plan with what one user spends of
+  them. When one is used up the answer is 503 with `Retry-After` and a code of its own, the page says when it works again,
+  and somebody hears of it before that day.
+- The caller's address comes from the platform's own header. One that the caller can send as well is ignored, or every
+  limit by address is passed with a line of text.
+- Settings that stand only in the provider's dashboard (who may reach a store, its rules, the certificate) are in a list
+  in the repository. A script reads them back and compares, because a click there leaves no commit.
+- A page of the release before stays open for hours. Its requests are still answered after the next release, and when a file
+  of it is gone it offers "Load again" and keeps what was typed.
+- A function lives for one request. What has to go on after the answer goes into a queue or a schedule, and nothing that
+  must be true later is kept in its memory.
 <!-- /only -->
 <!-- only: screens|server -->
 
@@ -66,6 +83,8 @@ numbers are defaults that worked. What holds for every slice is in the `CLAUDE.m
 
 - Before the first migration: a naming rule for constraints and indexes, because a later one cannot drop what has no
   known name. CI compares the models with the migrated schema.
+- From the second release on, each migration runs in a test on rows that the version before wrote. Afterwards that version
+  still reads and writes them, because it serves while the new one starts. "Up, down, up" on an empty database shows neither.
 - Several customers: a test reads the real schema and fails for a table that has neither the owner's ID, index and policy
   nor a line on the list of common ones. Another leaves the filter out on purpose, on a connection used before.
 - An idempotency key belongs to one caller and one request. Same key, other request: 422. Still running: 409. Done: the

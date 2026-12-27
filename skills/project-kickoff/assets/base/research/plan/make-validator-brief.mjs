@@ -1,6 +1,7 @@
 // Writes the validator's brief of one slice. For the coordinator; delivery-process.md sections 5 and 7.
 // Render the implementer's brief first: the write set is taken from it, so that both agents work from
 // the same one.
+import { spawnSync } from 'node:child_process'
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 
@@ -9,12 +10,14 @@ import {
   LEAVE_CLOSED,
   PROCESS,
   RECORDS,
+  SEARCH_OLDER,
   VERIFY,
   commitOf,
   criteriaLines,
   decisionLines,
   designNotes,
   mainFlowsOf,
+  screenLines,
   sectionOf,
 } from './lib/brief.mjs'
 import { UsageError, emit, isMain, readArgs, readText, run } from './lib/cli.mjs'
@@ -54,15 +57,45 @@ function baseIn(brief, id) {
 /** The coordinator changes these beside a slice; the brief tells the validator to ignore them. */
 const COORDINATORS = matcher(['research/plan/', 'research/artifact/', '.claude/agents/', 'research/PROGRESS.md', 'research/delivery/{actuals.csv,decisions-log.md,followups.md,owner-actions.md}'])
 
+const git = (root, ...args) => {
+  const { status, stdout } = spawnSync('git', ['-C', root, '-c', 'core.quotepath=false', ...args], { encoding: 'utf8', windowsHide: true })
+  return status === 0 ? stdout : ''
+}
+
+/** The paths that only commits of somebody else changed since the base: no message of theirs names the slice. */
+function changedByOthers(root, base, id) {
+  const isMine = new Map()
+  for (const entry of git(root, 'log', '--no-merges', '--name-only', '--format=%x00%B%x01', `${base}..HEAD`).split('\0').slice(1)) {
+    const [message, files] = entry.split('\x01')
+    for (const path of files.split('\n').filter(Boolean)) isMine.set(path, isMine.get(path) || message.includes(id))
+  }
+  const open = new Set(git(root, 'diff', '--name-only', 'HEAD').split('\n'))
+  return (path) => isMine.get(path) === false && !open.has(path)
+}
+
+/** A slice from a lane was built beside another one: the files that both changed, where a merge can lose something. */
+function bothSides(slice, plan, base, implementerBrief) {
+  const start = /^- Branch: .*Base commit: `([0-9a-f]{7,64})`/m.exec(implementerBrief)?.[1]
+  if (!start) return null
+  const theirs = new Set(git(plan.root, 'diff', '--name-only', start, base).split('\n').filter(Boolean))
+  const both = changedSince(base, plan.root).map((c) => c.path).filter((path) => theirs.has(path) && !path.startsWith('research/'))
+  return both.length ? `Changed on both sides while this slice was built: ${pathList(both)}. See that the merge lost nothing of either.` : null
+}
+
+const pathList = (paths) => short(paths.map((path) => `\`${path}\``), 20).join(', ')
+
 /** What the slice changed outside its write set, as one paragraph of the brief. */
 function outsideLine(slice, plan, base, implementerBrief) {
   const changed = changedSince(base, plan.root).map((c) => c.path).filter((path) => !COORDINATORS(path))
   const report = readText(join(plan.root, 'research', 'delivery', 'reports', `${slice.id}-implementation.md`)) ?? ''
-  const { outside, unexplained } = outsideWriteSet(changed, { writeSet: writeSetIn(implementerBrief), appendOnly: plan.config.plan.appendOnly, report })
-  if (!outside.length) return 'Changed outside it: none.'
-  const list = (paths) => short(paths.map((path) => `\`${path}\``), 20).join(', ')
-  if (!unexplained.length) return `Changed outside it, and named in the report: ${list(outside)}. Judge whether the reasons hold.`
-  return `Changed outside it: ${list(outside)}. Not named in the report: ${unexplained.length === outside.length ? 'all of these' : list(unexplained)}. Find out why.`
+  const all = outsideWriteSet(changed, { writeSet: writeSetIn(implementerBrief), appendOnly: plan.config.plan.appendOnly, report })
+  const isOthers = changedByOthers(plan.root, base, slice.id)
+  const others = all.outside.filter(isOthers)
+  const [outside, unexplained] = [all.outside, all.unexplained].map((paths) => paths.filter((path) => !others.includes(path)))
+  const rest = others.length ? ` Not this slice's, by their commits: ${pathList(others)}.` : ''
+  if (!outside.length) return `Changed outside it: none.${rest}`
+  if (!unexplained.length) return `Changed outside it, and named in the report: ${pathList(outside)}. Judge whether each reason holds.${rest}`
+  return `Changed outside it: ${pathList(outside)}. Not named in the report: ${unexplained.length === outside.length ? 'all of these' : pathList(unexplained)}. Find out why.${rest}`
 }
 
 const TIER = {
@@ -80,7 +113,7 @@ export function renderValidatorBrief(slice, plan, { base, notes, implementerBrie
   const writeSet = sectionOf(implementerBrief, 'Write set')
   if (!writeSet) throw new UsageError(`research/delivery/briefs/${slice.id}.md has no "## Write set"; render it again`)
 
-  const design = designNotes(slice, plan, 'the validator')
+  const reaches = plan.config.verify.sliceTests === 'reached'
 
   return page(
     `# Validator's brief: ${slice.id} ${slice.title}`,
@@ -99,18 +132,20 @@ export function renderValidatorBrief(slice, plan, { base, notes, implementerBrie
       '## Commands',
       [
         `1. \`git status --porcelain -uall\` and \`git diff --stat ${base}\`: what changed.`,
-        '2. While you review and fix: single test files only.',
-        `3. \`${verify} --check --specs <files> --list-steps\` shows what the check would run and what it leaves to the milestone. \`--specs\` names the older tests you have a reason to suspect and the check does not find itself; leave it out when there are none, and say why in the report.`,
-        `4. \`${verify} --check --specs <files>\`, once, when your fixes are in. Change no file while it runs.${mainFlows(slice, plan)}`,
-        `5. Red: read every failure, fix them together, then \`${verify} --after-fix --specs <files>\`. Cut off: \`${verify} --resume\`. The run counts when its last line says \`"final":true\`.`,
+        `2. While you review and fix: single test files only. Nothing runs the older tests for you, so ${SEARCH_OLDER}.`,
+        reaches
+          ? `3. \`${verify} --check --specs <files> --list-steps\` shows what the check would run and what it leaves for later. \`--specs\` names the older tests you have a reason to suspect and the check does not find itself; leave it out when there are none, and say why in the report.`
+          : `3. \`${verify} --check --list-steps\` shows what the check would run and what it leaves for later. It runs the slice's own tests and yours, and no others.`,
+        `4. \`${verify} --check${reaches ? ' --specs <files>' : ''}\`, once, when your fixes are in. Change no file while it runs.${reaches ? mainFlows(slice, plan) : ''}`,
+        `5. Red: read every failure, fix them together, then \`${verify} --after-fix${reaches ? ' --specs <files>' : ''}\`. Cut off: \`${verify} --resume\`. The run counts when its last line says \`"final":true\`.`,
       ].join('\n'),
       `What each run covers, and why no slice runs everything: ${PROCESS}, section 15.`,
     ],
-    ['## Write set, from the implementer\'s brief', writeSet, outsideLine(slice, plan, base, implementerBrief)],
+    ['## Write set, from the implementer\'s brief', writeSet, outsideLine(slice, plan, base, implementerBrief), bothSides(slice, plan, base, implementerBrief)],
     ['## Criteria', criteriaLines([...owned, ...sliceWide])],
     followUps.length && ['## Follow-ups that land here, to check like criteria', bullets(followUps)],
     ['## Decisions to find in the code', decisionLines(slice, plan)],
-    design && ['## User interface', design],
+    slice.uiTooling && uiSection(slice, plan),
     notes && ['## Notes of the coordinator', notes],
     [
       '## Not yours',
@@ -123,6 +158,17 @@ export function renderValidatorBrief(slice, plan, { base, notes, implementerBrie
       `Hand back when \`${RECORDS} --validation ${slice.id}\` passes. Set your own row in \`research/PROGRESS.md\`. No git command that changes state, no agents of your own. A full context is no reason to stop: it is compacted, you read your report and the diff, and go on.`,
     ],
   )
+}
+
+/** Whoever built a screen no longer sees what is wrong with it, so the validator is the one who judges it. */
+function uiSection(slice, plan) {
+  const screens = screenLines(slice, plan)
+  return [
+    '## User interface',
+    `You did not build these screens, so you judge them. Open each one in the running product as a user would, wide and on a phone, in every state, with the keyboard too. Judge what is seen: words, order, spacing, focus, what happens on an error. Its part's \`CLAUDE.md\` says what else to look at.`,
+    screens && ['Hold each one against its picture. A difference is a defect, unless the report gives a reason that holds:', screens],
+    designNotes(slice, plan, 'the validator'),
+  ]
 }
 
 function mainFlows(slice, plan) {

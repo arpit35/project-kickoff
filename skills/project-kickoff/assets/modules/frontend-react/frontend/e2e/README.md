@@ -2,6 +2,9 @@
 
 They open the built app, never the dev server, in each browser at each size of `plan.testMatrix`. `playwright.config.ts` says how to start them.
 
+A run by hand beside another one, or beside a run of `verify.mjs`, takes a folder of its own: `pnpm test:e2e --output=node_modules/.cache/by-hand`. Playwright empties its folder when it starts, so two
+runs in one folder, or one inside the other, delete each other's traces and pictures, and good tests turn red.
+
 ## Start here: `screens.ts`
 
 It is the one list of the app's screens. These specs go through it, so a new screen gets their checks with one entry. Until the list is filled in they fail and say so, and
@@ -10,7 +13,7 @@ It is the one list of the app's screens. These specs go through it, so a new scr
 | File                       | What it holds the screens to                                                                  | Runs at                                      |
 | -------------------------- | --------------------------------------------------------------------------------------------- | -------------------------------------------- |
 | `layout.spec.ts`           | nothing is cut off, covered, too small or too wide; again at 320 px and with text at 200%     | every size                                   |
-| `a11y.spec.ts`             | axe; on the first screen also Tab, a visible focus, forced colours and less motion            | axe at every size, the rest at the full ones |
+| `a11y.spec.ts`             | axe; on one screen of each frame also Tab, a visible focus, forced colours, less motion       | axe at every size, the rest at the full ones |
 | `security-headers.spec.ts` | the headers are there, and a planted script does not run                                      | the full sizes                               |
 | `planted.spec.ts`          | not the screens, but the checks above: one planted fault for each, and a page of false alarms | the full sizes                               |
 

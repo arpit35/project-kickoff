@@ -9,21 +9,32 @@ import { ROOT, UsageError, WORKTREES } from './repo.mjs'
 
 export const CONFIG_FILE = 'research/delivery/delivery.config.json'
 export const STEPS_FOLDER = 'research/delivery/steps'
-export const MODES = ['own', 'check', 'full']
+/** The runs, from the smallest: the builder's, the validator's, the one after every few slices, the milestone's. */
+export const MODES = ['own', 'check', 'checkpoint', 'full']
 export const LANES = ['single', 'paired', 'parallel']
+/** Which older tests a slice runs beside its own: none, or those that use the files it changed. */
+export const SLICE_TESTS = ['own', 'reached']
+/** A run of everything the settings have, whatever changed. The checkpoint's has one browser and nothing that measures. */
+export const isWhole = (mode) => mode === 'checkpoint' || mode === 'full'
 
-/** What a kind of step does when its settings do not say: where it runs, when, and whether it is one of the cheap checks. */
+const CHECKED = ['check', 'checkpoint', 'full']
+const LATER = ['checkpoint', 'full']
+/**
+ * What a kind of step does when its settings do not say: where it runs, when, and whether it is one of the cheap checks.
+ * `reached` are its runs when `verify.sliceTests` asks for more than a slice's own tests.
+ */
 export const KINDS = {
   static: { modes: MODES, cheap: true, order: 0 },
+  guards: { modes: LATER, reached: CHECKED, cheap: true, order: 0 },
   build: { modes: MODES, order: 1 },
-  'own-tests': { modes: ['own'], picksTests: true, repeats: true, order: 2 },
-  'related-unit': { modes: ['check', 'full'], picksTests: true, order: 2 },
-  unit: { modes: ['check', 'full'], order: 2 },
-  custom: { modes: ['check', 'full'], order: 2 },
-  'e2e-own': { modes: ['own'], picksTests: true, repeats: true, order: 3 },
-  e2e: { modes: ['check', 'full'], picksTests: true, order: 3 },
-  docker: { modes: ['check', 'full'], order: 4 },
-  scan: { modes: ['check', 'full'], order: 5 },
+  'own-tests': { modes: ['own', 'check'], reached: ['own'], picksTests: true, ownOnly: true, order: 2 },
+  'related-unit': { modes: LATER, reached: CHECKED, picksTests: true, order: 2 },
+  unit: { modes: LATER, reached: CHECKED, order: 2 },
+  custom: { modes: CHECKED, order: 2 },
+  'e2e-own': { modes: ['own', 'check'], reached: ['own'], picksTests: true, ownOnly: true, repeats: true, order: 3 },
+  e2e: { modes: LATER, reached: CHECKED, picksTests: true, order: 3 },
+  docker: { modes: CHECKED, order: 4 },
+  scan: { modes: CHECKED, order: 5 },
   parity: { modes: ['full'], order: 6 },
 }
 
@@ -41,8 +52,10 @@ const RECORDS = [
   ...['research/delivery/briefs/**', 'research/delivery/milestones/**'],
 ]
 const DEFAULTS = {
+  sliceTests: 'own',
+  checkpointEvery: 5,
   repeats: 5,
-  proofRuns: 20,
+  proofRuns: { slice: 5, milestone: 20 },
   maxReruns: 2,
   wideFailure: 3,
   hubLimit: 12,
@@ -50,6 +63,7 @@ const DEFAULTS = {
   parallel: 2,
   lock: { lookSeconds: 1, goneAfterSeconds: 300 },
   watch: { stillMinutes: 20, silentMinutes: 15, everyMinutes: 5 },
+  quiet: { processor: 40, memory: 90, lookSeconds: 5, waitMinutes: 10 },
   env: {},
   records: RECORDS,
   notChecked: [{ files: ['**/*.md'], why: 'documents' }],
@@ -63,10 +77,12 @@ const DEFAULTS = {
   steps: [],
   prove: [],
 }
+/** The settings that are a group of numbers, each with a default of its own. */
+const GROUPS = ['lock', 'watch', 'quiet']
 const STEP_KEYS = new Set([
   ...['id', 'kind', 'cwd', 'command', 'scoped', 'rerun', 'coverageArgs', 'argsIf', 'files', 'sources', 'tests', 'inputs'],
   ...['wholeWhen', 'onlyIf', 'runIfMissing', 'modes', 'browsers', 'lock', 'cheap', 'order', 'group', 'needs', 'env'],
-  ...['stopAfter', 'program', 'ifMissing', 'off', 'timeoutMinutes', 'proves', 'note'],
+  ...['stopAfter', 'program', 'ifMissing', 'off', 'timeoutMinutes', 'proves', 'repeats', 'quiet', 'note'],
 ])
 /** Folders and files that any command makes again, so nobody misses them when a lane is closed. */
 const REMADE = [
@@ -83,6 +99,18 @@ const isStrings = (x) => Array.isArray(x) && x.every((s) => typeof s === 'string
 const stepsOf = (part) => (Array.isArray(part?.steps) ? part.steps : [])
 
 // ------------------------------------------------------------------ the order of steps
+
+/**
+ * The runs a step takes part in. What its settings say counts, and a step that runs in `check` and in `full` also runs in
+ * between: settings from before there was a checkpoint name only those two. A step that names its test files is one of
+ * tests, whatever its kind is called.
+ */
+function modesOf(step, sliceTests) {
+  const { modes, reached = modes } = KINDS[step.kind]
+  if (step.modes) return step.modes.includes('check') && step.modes.includes('full') ? MODES.filter((m) => m === 'checkpoint' || step.modes.includes(m)) : step.modes
+  if (sliceTests === 'reached') return reached
+  return step.kind === 'custom' && step.tests ? LATER : modes
+}
 
 /** The order of a run: cheap checks, then by `order`, then as the settings list them. */
 export const inOrder = (steps) =>
@@ -111,8 +139,8 @@ function checkStep(step, at, say) {
   if (!KINDS[step.kind]) say(`${at}: kind must be one of ${Object.keys(KINDS).join(', ')}`)
   for (const key of Object.keys(step)) if (!STEP_KEYS.has(key)) say(`${at}: there is no setting "${key}"`)
   if (!step.command && !step.scoped) say(`${at}: needs a command, a scoped command, or both`)
-  else if (!step.command && (step.modes ?? KINDS[step.kind]?.modes)?.includes('full'))
-    say(`${at}: --full needs a command for the whole project; give it one, or leave "full" out of its modes`)
+  else if (!step.command && (step.modes ?? KINDS[step.kind]?.modes)?.some(isWhole))
+    say(`${at}: --checkpoint and --full need a command for the whole project; give it one, or leave them out of its modes`)
   for (const key of ['command', 'scoped', 'rerun', 'coverageArgs']) {
     if (step[key] === undefined) continue
     if (!isStrings(step[key]) || !step[key].length)
@@ -129,6 +157,11 @@ function checkStep(step, at, say) {
   if (step.runIfMissing && !step.inputs) say(`${at}: runIfMissing needs inputs, the files that decide what is installed`)
   if (step.browsers && !(isStrings(step.browsers.slice) && isStrings(step.browsers.full)))
     say(`${at}: browsers needs two lists, slice and full`)
+  if (step.repeats !== undefined && step.repeats !== true && !(Number.isInteger(step.repeats) && step.repeats >= 1))
+    say(`${at}: repeats takes a whole number from 1, or true for the number in verify.repeats`)
+  if (step.repeats !== undefined && !KINDS[step.kind]?.ownOnly) say(`${at}: only own-tests and e2e-own steps have repeats: other tests run once`)
+  if (step.quiet && (step.group || step.lock === false || (step.cheap ?? KINDS[step.kind]?.cheap)))
+    say(`${at}: a step that measures holds the machine lock and has nothing beside it, so it cannot be cheap and has no group and no "lock": false`)
   if (step.ifMissing && !['fail', 'note'].includes(step.ifMissing)) say(`${at}: ifMissing takes fail or note`)
   if (step.off !== undefined && !/^D\d{2,}$/.test(step.off)) say(`${at}: off takes the id of the owner's decision, such as D04`)
 }
@@ -166,14 +199,22 @@ export function configProblems(config, parts = []) {
   for (const key of ['ports', 'remade'])
     if (config.worktrees?.[key] !== undefined && !isStrings(config.worktrees[key])) say(`worktrees.${key} must be a list of texts`)
   checkScan(config.scan, '', false, say)
+  const { design = {} } = config
+  if (!isObject(design) || ![undefined, null].includes(design.record) && typeof design.record !== 'string' || design.pictureLimitMB !== undefined && !(design.pictureLimitMB > 0))
+    say('design takes record (a folder, or null) and pictureLimitMB (a number over 0)')
   const v = config.verify ?? {}
   if (!isObject(v)) return [...problems, 'verify must be an object']
   for (const key of Object.keys(v)) if (!(key in DEFAULTS)) say(`verify has no setting "${key}"`)
-  for (const group of ['lock', 'watch'])
+  for (const group of GROUPS)
     for (const [key, value] of Object.entries(v[group] ?? {}))
       if (!(key in DEFAULTS[group]) || !(value > 0)) say(`verify.${group}.${key} is no setting, or not a number over 0`)
-  for (const [key, least] of Object.entries({ repeats: 1, proofRuns: 1, wideFailure: 1, hubLimit: 1, parallel: 1, maxReruns: 0, coverage: 0 }))
-    if (v[key] !== undefined && !(Number.isInteger(v[key]) && v[key] >= least)) say(`verify.${key} must be a whole number from ${least}`)
+  const isCount = (n, least) => Number.isInteger(n) && n >= least
+  for (const [key, least] of Object.entries({ repeats: 1, wideFailure: 1, hubLimit: 1, parallel: 1, maxReruns: 0, coverage: 0, checkpointEvery: 0 }))
+    if (v[key] !== undefined && !isCount(v[key], least)) say(`verify.${key} must be a whole number from ${least}`)
+  if (v.sliceTests !== undefined && !SLICE_TESTS.includes(v.sliceTests)) say(`verify.sliceTests takes ${SLICE_TESTS.join(' or ')}`)
+  const proof = v.proofRuns ?? DEFAULTS.proofRuns
+  const isProof = isObject(proof) && Object.entries(proof).every(([key, n]) => key in DEFAULTS.proofRuns && isCount(n, 1))
+  if (!isCount(proof, 1) && !isProof) say('verify.proofRuns takes a whole number from 1 for slice and for milestone, such as { "slice": 5, "milestone": 20 }')
   if (v.records !== undefined && !isStrings(v.records)) say('verify.records must be a list of texts')
 
   for (const { file, data } of [{ file: CONFIG_FILE, data: v }, ...parts]) {
@@ -229,7 +270,9 @@ const judgesOf = ({ command, scoped, files = [], inputs = [], off }, scan) =>
 /** A configuration with the files of steps/ joined and every default filled in. Each step knows its `file`. */
 export function withDefaults(config, parts = []) {
   const verify = { ...DEFAULTS, ...(config.verify ?? {}) }
-  for (const group of ['lock', 'watch']) verify[group] = { ...DEFAULTS[group], ...verify[group] }
+  for (const group of GROUPS) verify[group] = { ...DEFAULTS[group], ...verify[group] }
+  const { proofRuns: proof } = verify // one number counts for both
+  verify.proofRuns = isObject(proof) ? { ...DEFAULTS.proofRuns, ...proof } : { slice: proof, milestone: proof }
   const all = [{ file: CONFIG_FILE, data: verify }, ...parts]
   const joined = (key) => [...new Set([config, ...parts.map((p) => p.data)].flatMap((d) => d.scan?.[key] ?? []))]
   const scan = { semgrepRules: joined('semgrepRules'), files: joined('files') }
@@ -243,9 +286,10 @@ export function withDefaults(config, parts = []) {
     const cheap = step.cheap ?? Boolean(kind.cheap)
     return {
       cwd: '.', files: [], sources: [], needs: [], env: {}, argsIf: {}, ifMissing: 'fail', group: null, order: kind.order,
-      modes: kind.modes, lock: !cheap, proves: step.kind !== 'scan',
+      lock: !cheap, proves: step.kind !== 'scan',
       ...step,
-      judges: judgesOf(step, scan), cheap, index: i, picksTests: Boolean(kind.picksTests), repeats: Boolean(kind.repeats),
+      modes: modesOf(step, verify.sliceTests), repeats: (step.repeats ?? kind.repeats) === true ? verify.repeats : (step.repeats ?? 1),
+      judges: judgesOf(step, scan), cheap, index: i, picksTests: Boolean(kind.picksTests), ownOnly: Boolean(kind.ownOnly),
     }
   })
   const lane = { root: WORKTREES, portBase: 20_000, portStep: 100, ports: [], ...config.worktrees }

@@ -6,6 +6,7 @@ import { UsageError } from './cli.mjs';
 import { readText } from './files.mjs';
 import { isLeftOut } from './forms.mjs';
 import { filesOf, insideBiggerRepository } from './git.mjs';
+import { pathsOf } from './leaving.mjs';
 import { FORMS, partsOf } from './parts.mjs';
 import { isOfResearch, scopeOf } from './scope.mjs';
 import { FULL, RESEARCH, listStage } from './stages.mjs';
@@ -35,24 +36,29 @@ export class Project {
     this.knownModules = listModules(assetsDir);
     const chosen = this.modules.filter((name) => this.knownModules.includes(name));
     /** Templates this project does without, as paths; a folder ends in "/". */
-    this.leftOut = Array.isArray(this.answers?.leftOut) ? this.answers.leftOut : [];
+    this.leftOut = pathsOf(this.answers?.leftOut);
+    /** Those that wait for a slice or a milestone: `{ path: "S-004" }`. */
+    this.later = this.answers?.later ?? {};
     // A record from before there were stages is one of the full set, and one from before there were forms is whole.
     this.stage = record?.stage ?? FULL;
-    const { form = record?.form, parts } = this.answers ?? {};
-    /** What decides which files the form brings: `{ form, parts, modules }`. */
+    const { form = record?.form, parts, pieces } = this.answers ?? {};
+    /** What decides which files the form brings: `{ form, parts, modules, pieces }`. */
     this.product = {
       form: FORMS.includes(form) ? form : 'whole',
       parts: partsOf([Array.isArray(parts) ? parts : undefined], chosen),
       modules: chosen,
+      pieces: Array.isArray(pieces) ? pieces : undefined,
     };
     this.scope = scopeOf(this.stage, this.text('research/PROGRESS.md'));
     /** Files that the project had already, so that ours were not placed. */
     this.notPlaced = Object.keys(record?.notPlaced ?? {});
     /** Project paths of everything the scaffold brings to a project like this one. */
     const brought = listStage(this.scope.isResearch ? RESEARCH : FULL, chosen, assetsDir);
+    /** Each file that "leftOut" names, also by its folder. */
+    this.leftOutFiles = brought.map(({ to }) => to).filter((file) => isListed(file, this.leftOut));
     this.templates = brought
       .filter(({ to, keepsFolder }) => !keepsFolder && !isLeftOut(to, this.product))
-      .filter(({ to }) => !isListed(to, this.leftOut) && !this.notPlaced.includes(to))
+      .filter(({ to }) => !this.doesWithout(to) && !this.notPlaced.includes(to))
       .map(({ to }) => to);
     this.#sources = new Map(brought.map(({ to, from }) => [to, path.join(assetsDir, from)]));
   }
@@ -60,6 +66,11 @@ export class Project {
   /** The template that a file of the project came from, or undefined. */
   sourceOf(relative) {
     return this.#sources.get(relative);
+  }
+
+  /** Whether the answers leave a file out, for good or until its slice. */
+  doesWithout(file) {
+    return isListed(file, [...this.leftOut, ...Object.keys(this.later)]);
   }
 
   /** Whether a file is judged: at the research stage only what the kickoff brought for the research is. */

@@ -46,6 +46,22 @@ test('it says what is not in the plan, and why', (t) => {
   assert.doesNotMatch(left, /offline|phones|second shop/)
 })
 
+test('it names what is parked with its reason, and what the first users do until a later feature comes', (t) => {
+  const { stdout } = outline(t, (docs) => {
+    file(docs, 'features/ONE.json').parked = [
+      { id: 'ONE-08', title: 'A voice assistant', simple: 'You talk.', why: 'Nobody asked for one (G03). Looked at again in summer.' },
+      ...Array.from({ length: 30 }, (_, i) => ({ id: `ONE-${i + 10}`, title: `${'more and '.repeat(5)}thing ${i}`, why: 'Later.' })),
+    ]
+    features(docs).push(make.feature('ONE-04', { title: 'Invoices', release: 'R2', until: 'They write bills in their own program (D01).' }))
+    file(docs, 'milestones.json').releases.push({ id: 'R2', title: 'Later', goal: 'Shops send bills.' })
+  })
+  const left = stdout.slice(stdout.indexOf('## Not in it'))
+  assert.match(left, /- A voice assistant: nobody plans it now\. Nobody asked for one\. Looked at again in summer\.\n/)
+  assert.match(left, /- and \d\d more that nobody plans now, under "Parked" in research\/plan\/features\/\n/)
+  assert.match(left, /So far: Invoices \(until then: They write bills in their own program\)\.\n/)
+  assert.ok(left.split(/\s+/).length < 160)
+})
+
 test('it stays short: a step tells its first feature and names the others, and small things left out are counted', (t) => {
   const { stdout } = outline(t, (docs) => {
     for (const n of [3, 4]) features(docs).push(make.feature(`ONE-0${n}`, { title: `Number ${n}`, simple: `Text ${n}.` }))

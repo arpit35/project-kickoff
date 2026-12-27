@@ -118,8 +118,7 @@ function readFlow(text, line) {
   return value
 }
 
-const KEY =
-  /^(?:"((?:[^"\\]|\\.)*)"|'((?:[^']|'')*)'|([^\s#'"[\]{},&*!|>%@`-][^#]*?|-[^\s#][^#]*?))\s*:(?:\s+(.*))?$/
+const KEY = /^(?:"((?:[^"\\]|\\.)*)"|'((?:[^']|'')*)'|([^\s#'"[\]{},&*!|>%@`-][^#]*?|-[^\s#][^#]*?))\s*:(?:\s+(.*))?$/
 
 class Parser {
   constructor(text) {
@@ -137,8 +136,7 @@ class Parser {
     while (this.i < this.lines.length && isBlankOrComment(this.lines[this.i])) this.i++
     if (this.i >= this.lines.length) return null
     const raw = this.lines[this.i]
-    if (raw.trim() === '---' || raw.trim() === '...')
-      throw new YamlError('only one document is supported', this.i + 1)
+    if (raw.trim() === '---' || raw.trim() === '...') throw new YamlError('only one document is supported', this.i + 1)
     const indent = indentOf(raw)
     return { indent, text: raw.slice(indent), no: this.i + 1 }
   }
@@ -158,8 +156,7 @@ class Parser {
       if (/^-( |$)/.test(l.text)) return out
       const m = KEY.exec(l.text)
       if (!m) throw new YamlError(`expected "key: value", found "${l.text}"`, l.no)
-      const key =
-        m[1] !== undefined ? unquoteDouble(m[1], l.no) : (m[2]?.replace(/''/g, "'") ?? m[3])
+      const key = m[1] !== undefined ? unquoteDouble(m[1], l.no) : (m[2]?.replace(/''/g, "'") ?? m[3])
       if (Object.hasOwn(out, key)) throw new YamlError(`duplicate key "${key}"`, l.no)
       this.i++
       out[key] = this.value(m[4] ?? '', indent, l.no)

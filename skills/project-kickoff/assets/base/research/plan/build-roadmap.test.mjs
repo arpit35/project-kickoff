@@ -287,6 +287,15 @@ test('a result stands beside a step only when it names the step', (t) => {
   assert.match(wrong.stderr, /M0 M0-1: a result names step 2, and there is only 1 step/)
 })
 
+test('a slice whose screens are proven in a browser only hears that a smaller test would do for a part of it', (t) => {
+  const said = (tests, extra = {}) =>
+    script('build-roadmap.mjs', projectWith(t, (docs) => Object.assign(slices(docs)[1], { uiTooling: 'app', tests, ...extra }))).stdout
+  const note = /note   slices\.json S-002: proves its screens in a browser only/
+  assert.match(said({ e2e: ['Opens it.'], a11y: ['No finding.'] }), note)
+  assert.doesNotMatch(said({ e2e: ['Opens it.'], component: ['An empty list says so.'] }), note)
+  assert.doesNotMatch(said({ e2e: ['Opens it.'] }, { uiTooling: false }), note)
+})
+
 test('a slice that a decision concerns is told when its brief will not hold it', (t) => {
   const note = (change) => script('build-roadmap.mjs', projectWith(t, change)).stdout
   const missing = /note   slices\.json S-002: D01 concerns it \("impact"\) and is not in its "decisionRefs", so its brief will not hold it/
@@ -356,7 +365,8 @@ test('a split feature names the owner of each criterion', (t) => {
     Object.assign(slices(docs)[2], { featureIds: ['ONE-01', 'ONE-02'], acceptance: own[1] })
     file(docs, 'slices.json').featureSplits = entry
   }
-  const entry = [{ featureId: 'ONE-01', sliceIds: ['S-002', 'S-003'], reason: 'Its second half needs ONE-02.' }]
+  const rules = { 'S-002': { behaviour: [1] }, 'S-003': { states: [1] } }
+  const entry = [{ featureId: 'ONE-01', sliceIds: ['S-002', 'S-003'], reason: 'Its second half needs ONE-02.', rules }]
   const sound = strict(t, split([['ONE-01 #1'], ['ONE-01 #2 the late half']], entry))
   assert.equal(sound.status, 0, sound.stderr)
   assert.match(strict(t, split([['ONE-01 #1'], ['ONE-01 #2']], [])).stderr, /is built by S-002 and S-003: say why it is split/)

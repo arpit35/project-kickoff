@@ -19,7 +19,8 @@ export function readPolicy(text) {
     throw new Refusal(`policy.json is not valid JSON: ${error.message}`)
   }
   const wrong = []
-  const number = (value, name, least) => isCount(value, least) || wrong.push(`${name} must be a whole number from ${least}`)
+  const number = (value, name, least) =>
+    isCount(value, least) || wrong.push(`${name} must be a whole number from ${least}`)
   for (const name of ['mayLoseHours', 'mayTakeMinutes', 'restoreTestEveryDays']) number(policy[name], name, 1)
   // At least two days, so that a copy of a database that is already broken never replaces the last good one.
   number(policy.keep?.days, 'keep.days', 2)
@@ -27,36 +28,66 @@ export function readPolicy(text) {
   const databases = Array.isArray(policy.databases) ? policy.databases : []
   if (!databases.length) wrong.push('databases must name at least one database')
   for (const { name, sameAnswer = [] } of databases) {
-    if (!/^[a-z_][a-z0-9_]*$/.test(name ?? '')) wrong.push(`"${name}" is no database name this script takes (small letters, digits, _)`)
-    if (!Array.isArray(sameAnswer) || !sameAnswer.every((query) => /^select\s[^;]+$/i.test(query))) wrong.push(`sameAnswer of ${name} must be a list of single select statements`)
+    if (!/^[a-z_][a-z0-9_]*$/.test(name ?? ''))
+      wrong.push(`"${name}" is no database name this script takes (small letters, digits, _)`)
+    if (!Array.isArray(sameAnswer) || !sameAnswer.every((query) => /^select\s[^;]+$/i.test(query)))
+      wrong.push(`sameAnswer of ${name} must be a list of single select statements`)
   }
   if (wrong.length) throw new Refusal(`policy.json: ${wrong.join('; ')}`)
   return policy
 }
 
 /** Everything a run needs. The places that a test replaces come in as options. */
-export function setUp({ root, env, start = startProgram, now = () => new Date(), log = console.log, policy, ...store } = {}) {
+export function setUp({
+  root,
+  env,
+  start = startProgram,
+  now = () => new Date(),
+  log = console.log,
+  policy,
+  ...store
+} = {}) {
   const settings = settingsOf({ root, env })
   const need = (name, read = settings.get) => {
     const value = read(name)
-    if (!value) throw new Refusal(`${name} is missing. node infra/docker/init-env.mjs writes it for this machine; elsewhere it comes from the secret store`)
+    if (!value)
+      throw new Refusal(
+        `${name} is missing. node infra/docker/init-env.mjs writes it for this machine; elsewhere it comes from the secret store`,
+      )
     return value
   }
-  const endpoint = settings.get('BACKUP_STORAGE_ENDPOINT', `http://localhost:${settings.get('BACKUP_STORAGE_HOST_PORT', '8334')}`)
+  const endpoint = settings.get(
+    'BACKUP_STORAGE_ENDPOINT',
+    `http://localhost:${settings.get('BACKUP_STORAGE_HOST_PORT', '8334')}`,
+  )
   const isLocal = LOCAL.test(endpoint)
-  if (!isLocal && !endpoint.startsWith('https://')) throw new Refusal('BACKUP_STORAGE_ENDPOINT must begin with https:// (http only on this machine)')
+  if (!isLocal && !endpoint.startsWith('https://'))
+    throw new Refusal('BACKUP_STORAGE_ENDPOINT must begin with https:// (http only on this machine)')
   const accessKeyId = need('BACKUP_STORAGE_ACCESS_KEY_ID', settings.secret)
   // Whoever holds the product's key could otherwise delete the product's files and their copies in one go.
-  if (accessKeyId === settings.get('STORAGE_ACCESS_KEY_ID')) throw new Refusal('the backups have the key of the product\'s own storage; give them a bucket and a key of their own')
-  const bucket = openBucket({
-    endpoint,
-    name: settings.get('BACKUP_STORAGE_BUCKET', 'backups'),
-    region: settings.get('BACKUP_STORAGE_REGION', 'us-east-1'),
-    accessKeyId,
-    secretAccessKey: need('BACKUP_STORAGE_SECRET_ACCESS_KEY', settings.secret),
-  }, { now, ...store })
+  if (accessKeyId === settings.get('STORAGE_ACCESS_KEY_ID'))
+    throw new Refusal(
+      "the backups have the key of the product's own storage; give them a bucket and a key of their own",
+    )
+  const bucket = openBucket(
+    {
+      endpoint,
+      name: settings.get('BACKUP_STORAGE_BUCKET', 'backups'),
+      region: settings.get('BACKUP_STORAGE_REGION', 'us-east-1'),
+      accessKeyId,
+      secretAccessKey: need('BACKUP_STORAGE_SECRET_ACCESS_KEY', settings.secret),
+    },
+    { now, ...store },
+  )
   return {
-    settings, policy: readPolicy(policy ?? readFileSync(new URL('policy.json', import.meta.url), 'utf8')), bucket, isLocal, start, now, log, need,
+    settings,
+    policy: readPolicy(policy ?? readFileSync(new URL('policy.json', import.meta.url), 'utf8')),
+    bucket,
+    isLocal,
+    start,
+    now,
+    log,
+    need,
     /** Asked for only by what writes or reads a copy. */
     get key() {
       return readKey(settings.secret('BACKUP_ENCRYPTION_KEY'))
@@ -70,11 +101,20 @@ export function setUp({ root, env, start = startProgram, now = () => new Date(),
  */
 export const pgClient = ({ start, need, settings }) => {
   const env = { BACKUP_DB_PASSWORD: need('BACKUP_DB_PASSWORD', settings.secret) }
-  return (program, args) => start('docker', ['compose', '--profile', 'tools', 'run', '--rm', '-T', '--no-deps', 'pg-client', program, ...args], { env })
+  return (program, args) =>
+    start(
+      'docker',
+      ['compose', '--profile', 'tools', 'run', '--rm', '-T', '--no-deps', 'pg-client', program, ...args],
+      { env },
+    )
 }
 
 const NAME = /^(\d{4}-\d\d-\d\dT\d\d-\d\d-\d\dZ)\/[a-z_][a-z0-9_]*\.(dump|json)$/
-export const idOf = (date) => date.toISOString().replace(/\.\d{3}/, '').replaceAll(':', '-')
+export const idOf = (date) =>
+  date
+    .toISOString()
+    .replace(/\.\d{3}/, '')
+    .replaceAll(':', '-')
 const dateOf = (id) => new Date(id.replace(/T(\d\d)-(\d\d)-/, 'T$1:$2:'))
 export const manifestOf = (id) => `${id}/manifest.json`
 
@@ -98,7 +138,9 @@ export function ageProblem(copies, { mayLoseHours }, now) {
   const newest = copies.find(({ whole }) => whole)
   if (!newest) return 'there is no whole copy'
   const hours = (now - newest.made) / HOUR
-  return hours > mayLoseHours ? `the newest whole copy is ${Math.round(hours)} hours old, and the policy allows ${mayLoseHours}` : null
+  return hours > mayLoseHours
+    ? `the newest whole copy is ${Math.round(hours)} hours old, and the policy allows ${mayLoseHours}`
+    : null
 }
 
 /** The copies that nobody needs any more: not the newest of one of the last days, weeks or months, or never finished. */

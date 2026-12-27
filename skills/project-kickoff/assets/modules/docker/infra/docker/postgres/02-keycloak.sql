@@ -1,5 +1,5 @@
--- Keycloak's own database, which nobody but the backup can open. Without sign-in, delete this file, the service
--- `keycloak`, KEYCLOAK_DB_PASSWORD and the database's entry in infra/docker/backup/policy.json.
+-- Keycloak's own database, which nobody but the backup can open. Without sign-in this file goes, with the service
+-- `keycloak`, KEYCLOAK_DB_PASSWORD and the database's entry in the policy of the backups.
 
 \set ON_ERROR_STOP on
 

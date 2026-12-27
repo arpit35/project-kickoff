@@ -39,6 +39,15 @@ export const GROWS_AT = {
   'research/README.md': '## The plan and its delivery',
 };
 
+/** Files that the skill only begins. Filled in they are the project's data, its log or the owner's words, so an upgrade
+ *  leaves them alone and says that their form has news; references/upgrading.md tells which. */
+const SEEDS = [
+  /^(CHANGELOG|docs\/(data-map|whats-new|adr\/0001-[\w-]+|design\/site(-copy)?))\.md$/,
+  /^research\/(00-vision-brief|PROGRESS|delivery\/(decisions-log|followups|owner-actions))\.md$/,
+  /^research\/plan\/[\w-]+\.json$/,
+];
+export const isSeed = (file) => SEEDS.some((pattern) => pattern.test(file));
+
 /** A template of this folder takes the place of the base's file with the same path. */
 const OWN_FOLDER = `stages/${RESEARCH}`;
 

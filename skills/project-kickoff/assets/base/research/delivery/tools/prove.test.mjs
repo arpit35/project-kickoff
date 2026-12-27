@@ -11,10 +11,11 @@ before(() => {
     config: {
       project: { name: 'Tidepool', slug: 'tidepool' }, maxAgents: 3, lanes: 'single',
       verify: {
-        proofRuns: 4, lock: { lookSeconds: 0.05 },
+        proofRuns: { slice: 4, milestone: 6 }, lock: { lookSeconds: 0.05 },
+        steps: [{ id: 'busy', kind: 'unit', cwd: 'web', command: fake('busy', '--report={report}') }],
         prove: [
           { tests: ['web/tests/*.test.ts'], cwd: 'web', command: fake('unit', '{test}', '{titlePattern}', '--report={report}') },
-          { tests: ['web/e2e/*.spec.ts'], cwd: 'web', command: fake('e2e', '{testPattern}', '--repeat={times}', '--report={report}') },
+          { tests: ['web/e2e/*.spec.ts'], cwd: 'web', browsers: ['one'], command: fake('e2e', '{testPattern}', '--repeat={times}', '--project={browser}', '--report={report}') },
           { tests: ['api/test_*.py'], cwd: 'api', command: fake('api', '{title}') },
         ],
       },
@@ -28,36 +29,73 @@ const passed = (...titles) => titles.map((name) => `<testcase classname="tests/d
 const COUNTS = passed('the day › counts (today)')
 
 describe('a proof', () => {
-  it('runs one test as often as asked and names the runs that failed', async () => {
+  it('runs a test once alone and then beside the load, and stops at the first failure', async () => {
     repo.fake('unit', { cases: COUNTS, codes: [0, 0, 1, 0], say: 'expected 1, got 2: failed' })
     const r = await prove('tests/day.test.ts::counts (today)', '--load', '1')
     assert.equal(r.code, 1, r.out + r.err)
-    assert.deepEqual([r.last.times, r.last.failed, r.last.first[0].run], [4, 1, 3])
+    assert.deepEqual([r.last.times, r.last.failed, r.last.first[0].run, r.last.enough], [3, 1, 3, false])
     const calls = repo.calls()
-    assert.equal(calls.length, 4)
+    assert.equal(calls.length, 3, 'a fourth run would only say it again')
     assert.deepEqual(calls[0].args.slice(0, 2), ['tests/day.test.ts', 'counts \\(today\\)'])
+  })
+
+  it('runs as often as the settings say for a slice and for a milestone, and says when it was asked for less', async () => {
     repo.fake('unit', { cases: COUNTS })
-    const good = await prove('tests/day.test.ts::counts (today)', '--times', '2')
-    assert.equal(good.code, 0)
-    assert.equal(good.last.line, '2 runs passed, none failed')
-    assert.equal(repo.has('research/delivery/logs/S-001/proof-2/proof.json'), true)
+    const times = async (slice, ...more) => (await repo.run('prove', ['--slice', slice, 'tests/day.test.ts::counts (today)', ...more])).last
+    const [slice, milestone, less] = [await times('S-002'), await times('M1'), await times('M1', '--times', '2')]
+    assert.deepEqual([slice.times, slice.enough, milestone.times, milestone.enough], [4, true, 6, true])
+    assert.deepEqual([less.ok, less.enough, less.line], [true, false, '2 runs passed, none failed; not enough, verify.proofRuns asks for 6'])
+    assert.equal(JSON.parse(repo.read('research/delivery/logs/M1/proof-2/proof.json')).enough, false)
+  })
+
+  it('takes several tests in one call: those of one runner together, and each has to run', async () => {
+    repo.calls()
+    repo.fake('unit', { cases: passed('counts', 'ends (now)') })
+    repo.fake('e2e', { cases: passed('opens') })
+    const r = await prove('tests/day.test.ts::counts', 'web/tests/day.test.ts::ends (now)', 'web/e2e/day.spec.ts::opens', '--times', '1')
+    assert.equal(r.code, 0, r.out + r.err)
+    assert.equal(r.last.tests.length, 3)
+    assert.deepEqual(repo.calls().map((c) => c.args.slice(0, 2)), [['tests/day.test.ts', '(?:counts|ends \\(now\\))'], ['e2e/day\\.spec\\.ts', '--repeat=1']])
+    repo.fake('unit', { cases: passed('counts') })
+    assert.match((await prove('tests/day.test.ts::counts', 'tests/day.test.ts::ends (now)')).err, /"ends \(now\)" in its title ran/)
+  })
+
+  it('runs a step of the project beside it, and leaves nothing of that running', async () => {
+    repo.calls()
+    repo.fake('unit', { cases: COUNTS })
+    repo.fake('busy', { red: true })
+    const r = await prove('tests/day.test.ts::counts (today)', '--beside', 'busy')
+    assert.equal(r.code, 0, r.out + r.err)
+    assert.deepEqual([r.last.beside, r.last.failed], ['busy', 0], 'what fails beside it is no failure of the test')
+    const names = repo.calls().map((c) => c.name)
+    assert.equal(names[0], 'unit', 'the first run is alone')
+    assert.ok(names.includes('busy'))
+    assert.equal((await repo.run('machine-lock', ['leftovers'])).code, 0)
+    assert.match((await prove('tests/day.test.ts::counts (today)', '--beside', 'nothing')).err, /there is no step nothing/)
   })
 
   it('is red when the report has a failure that the exit code hides', async () => {
     repo.fake('unit', { cases: '<testcase classname="tests/day.test.ts" name="counts (today)"><failure message="boom"/></testcase>' })
     const r = await prove('tests/day.test.ts::counts (today)', '--times', '2')
-    assert.deepEqual([r.code, r.last.failed], [1, 2])
+    assert.deepEqual([r.code, r.last.failed, r.last.times], [1, 1, 1])
   })
 
-  it('leaves the repeating to a runner that can do it', async () => {
+  it('leaves the repeating to a runner that can do it, after a first run alone', async () => {
     repo.calls()
-    repo.fake('e2e', { cases: passed('opens', 'opens', 'opens', 'opens') })
+    repo.fake('e2e', { cases: passed('opens', 'opens', 'opens') })
     const r = await prove('web/e2e/day.spec.ts::opens')
     assert.equal(r.code, 0, r.err)
-    assert.equal(r.last.times, 4)
-    assert.deepEqual(repo.calls().map((c) => c.args.slice(0, 2)), [['e2e/day\\.spec\\.ts', '--repeat=4']])
+    assert.deepEqual(repo.calls().map((c) => c.args.slice(0, 3)), [['e2e/day\\.spec\\.ts', '--repeat=1', '--project=one'], ['e2e/day\\.spec\\.ts', '--repeat=3', '--project=one']])
     repo.fake('e2e', { cases: passed('opens') })
-    assert.match((await prove('web/e2e/day.spec.ts::opens')).last.line, /1 of the 4 runs/)
+    assert.match((await prove('web/e2e/day.spec.ts::opens')).last.line, /2 of the 4 runs/)
+  })
+
+  it('goes to the browsers in which the test failed, and counts its runs in each', async () => {
+    repo.calls()
+    repo.fake('e2e', { cases: passed('opens', 'opens') })
+    const r = await prove('web/e2e/day.spec.ts::opens', '--browsers', 'two,three', '--times', '2')
+    assert.deepEqual([r.last.times, r.last.browsers], [2, ['two', 'three']], r.out + r.err)
+    assert.deepEqual(repo.calls()[0].args.slice(2, 4), ['--project=two', '--project=three'])
   })
 
   it('does not take a title that no test has for a proof', async () => {

@@ -1,0 +1,46 @@
+# The alert for sign-in, as in rules.yaml, which says how these files are written. Without accounts, delete this file.
+apiVersion: 1
+
+groups:
+  - orgId: 1
+    name: sign-in
+    folder: Product
+    interval: 1m
+    rules:
+      - uid: sign-in-failures
+        title: SignInFailuresSpike
+        condition: limit
+        data:
+          - refId: failures
+            relativeTimeRange: { from: 600, to: 0 }
+            datasourceUid: prometheus
+            model:
+              refId: failures
+              instant: true
+              range: false
+              # More than 30 a minute, and more than half of all attempts: no morning on which some people forgot a password.
+              expr: >-
+                sum(rate(keycloak_user_events_total{event="login",error=~"invalid_user_credentials|user_not_found|user_disabled|user_temporarily_disabled"}[5m]))
+                and on () (
+                sum(rate(keycloak_user_events_total{event="login",error=~"invalid_user_credentials|user_not_found|user_disabled|user_temporarily_disabled"}[5m]))
+                / sum(rate(keycloak_user_events_total{event="login"}[5m])) > 0.5
+                )
+          - refId: limit
+            relativeTimeRange: { from: 0, to: 0 }
+            datasourceUid: __expr__
+            model:
+              refId: limit
+              type: threshold
+              expression: failures
+              conditions:
+                - evaluator: { type: gt, params: [0.5] }
+        for: 5m
+        # Without sign-ins there is nothing to count.
+        noDataState: OK
+        execErrState: Error
+        labels: { severity: page }
+        annotations:
+          summary: Sign-ins fail far more often than people forget passwords
+          description: >-
+            Somebody is probably trying a list of stolen passwords. Accounts that use one of them are open to them.
+          runbook_url: docs/runbooks/sign-in-failures.md#many-sign-ins-fail

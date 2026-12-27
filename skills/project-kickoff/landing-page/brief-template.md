@@ -216,7 +216,7 @@ The first slice comes after the one that settles the app's tokens. The home page
 
 They are what the slice's data cannot say. In K6 both notes are saved at the end of `docs/design/site.md`, and from there every brief of the site brings them by itself:
 
-> This is the landing site, not the app. Your rules are `site/CLAUDE.md`. Design tools: the skill in `site/.claude/skills/motionsites-web-builder` and 21st.dev. Never `ui-ux-pro-max`, also if your session lists it. If your session does not list the site's skill, read its `SKILL.md` as a file.
+> This is the landing site, not the app. Your rules are `site/CLAUDE.md`. Design tools: the skill in `site/.claude/skills/motionsites-web-builder` and 21st.dev. Never the app's skill, also if your session lists it. If your session does not list the site's skill, read its `SKILL.md` as a file.
 >
 > The words are approved in `docs/design/site-copy.md`: use them as they stand. If a text does not fit, change the layout; if it is wrong, say so in the report. The direction is approved in `docs/design/site.md`. Build the whole page, not only the hero.
 >

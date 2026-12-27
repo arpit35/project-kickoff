@@ -4,20 +4,27 @@ import { onSignal, runAsProgram } from './lib/cli.mjs'
 import { loadConfig } from './lib/config.mjs'
 import { leftContainers } from './lib/containers.mjs'
 import { laneEnv, laneOf, openLanes } from './lib/lanes.mjs'
-import { describeOwner, lockEnv, lockOwner, takeLock, waitingRuns } from './lib/lock.mjs'
-import { findLeftovers, noteRun } from './lib/processes.mjs'
+import {
+  describeOwner, lockEnv, lockOwner, quietHolder, takeLock, waitForQuiet, waitWhileQuiet, waitingRuns,
+} from './lib/lock.mjs'
+import { findLeftovers, noteRun, withinEnv } from './lib/processes.mjs'
 import { ROOT, UsageError, trueCase } from './lib/repo.mjs'
 import { alive, endTree, start } from './lib/spawn.mjs'
 
 export const HELP = `usage: node research/delivery/tools/machine-lock.mjs <command>
 
-  run -- <program> <arguments…>   wait for the lock, run the program, give the lock back; its exit code is passed on
-  status                          who holds the lock and who waits, as JSON
-  leftovers                       test runs whose owner is gone, and containers that a closed lane left or that keep
-                                  restarting, each with the command that ends it; exit 1 when there are any
+  run -- <program> <arguments…>     wait for the lock, run the program, give the lock back; its exit code is passed on
+  run --quiet -- <program> …        the same for a measurement of time: it also waits until the other agents' commands
+                                    have ended and the computer is quiet, and says so when it stays busy
+  light -- <program> <arguments…>   without the lock, for a short command beside another lane: it only waits while
+                                    somebody measures
+  status                            who holds the lock and who waits, as JSON
+  leftovers                         test runs whose owner is gone, and containers that a closed lane left or that keep
+                                    restarting, each with the command that ends it; exit 1 when there are any
 
-verify.mjs, prove.mjs take the lock by themselves. Use "run" for every other heavy command: a browser suite, coverage,
-a Docker build, a load test. In a worktree the program gets the lane's ports and Compose project name.`
+run and light take --slice <id> before the "--": the watch over the agents then knows whose command it is. In a lane it
+knows by itself. verify.mjs and prove.mjs take the lock by themselves. Use "run" for every other heavy command: a browser
+suite, coverage, a Docker build, a load test. In a worktree the program gets the lane's ports and Compose project name.`
 
 function status() {
   const owner = lockOwner()
@@ -25,6 +32,7 @@ function status() {
   const waiting = waitingRuns().map(({ label, pid, tree, since }) => ({ label, pid, tree, since: new Date(since).toISOString() }))
   console.log(JSON.stringify({
     lock: owner ? 'held' : 'free',
+    ...(owner?.quiet ? { quiet: true } : {}),
     ...(owner ? { by: owner.label, pid: owner.pid, slice: owner.slice, tree: owner.tree, since: owner.since } : {}),
     ...(gone ? { note: 'its process is gone; the next run takes the lock over by itself' } : {}),
     waiting,
@@ -46,24 +54,30 @@ function leftovers() {
   return found.leftovers.length + containers.left.length ? 1 : 0
 }
 
-async function run(argv) {
-  if (!argv.length) throw new UsageError('run needs a command: machine-lock.mjs run -- <program> <arguments…>')
+/** The words before the program: `{ quiet, slice, argv }`. */
+function parseRun(command, words) {
+  const args = { quiet: false, slice: laneOf(ROOT)?.id ?? null }
+  let i = 0
+  for (; words[i]?.startsWith('--') && words[i] !== '--'; i++) {
+    if (words[i] === '--quiet' && command === 'run') args.quiet = true
+    else if (words[i] === '--slice' && words[i + 1] && !words[i + 1].startsWith('--')) args.slice = words[++i]
+    else throw new UsageError(`${command} does not know ${words[i]}; what belongs to the program comes after "--"`)
+  }
+  const argv = words[i] === '--' ? words.slice(i + 1) : words.slice(i)
+  if (!argv.length) throw new UsageError(`${command} needs a command: machine-lock.mjs ${command} -- <program> <arguments…>`)
   if (argv.length === 1 && /\s/.test(argv[0]))
     throw new UsageError('give the program and each argument as words of their own, not one quoted line')
-  let child = null
-  const label = argv.join(' ')
-  const say = (value) => console.error(JSON.stringify(value))
-  let lock = null
-  onSignal(() => {
-    if (child?.pid) endTree(child.pid)
-    lock?.release()
-    process.exit(4)
-  })
-  lock = await takeLock({ label, timing: loadConfig().verify.lock, onWait: (owner) => say({ waiting: 'the machine lock', heldBy: describeOwner(owner) }) })
-  if (lock.ended.length) say({ endedLeftovers: lock.ended })
+  return { ...args, argv }
+}
+
+const say = (value) => console.error(JSON.stringify(value))
+
+/** Runs the program with this terminal and gives its exit code. `onStart(child)` is told as soon as it runs. */
+async function pass(argv, { env, slice, onStart }) {
   const cwd = trueCase(process.cwd()) // a shell in c:\… must not make a second spelling of every path
-  child = start(argv, { cwd, env: { ...lockEnv(lock.token), ...laneEnv(laneOf(ROOT)) } })
-  const forget = child.pid ? noteRun({ pid: child.pid, command: label }) : () => {}
+  const child = start(argv, { cwd, env: { ...env, ...laneEnv(laneOf(ROOT)), ...withinEnv() } })
+  const forget = child.pid ? noteRun({ pid: child.pid, command: argv.join(' '), slice }) : () => {}
+  onStart(child)
   const code = await new Promise((done) => {
     child.on('error', (e) => {
       console.error(`machine-lock: ${argv[0]} could not start: ${e.code === 'ENOENT' ? 'there is no such program' : e.message}`)
@@ -72,8 +86,51 @@ async function run(argv) {
     child.on('close', (c) => done(c ?? 1))
   })
   forget()
+  return code
+}
+
+async function run(words) {
+  const { quiet, slice, argv } = parseRun('run', words)
+  let child = null
+  let lock = null
+  onSignal(() => {
+    if (child?.pid) endTree(child.pid)
+    lock?.release()
+    process.exit(4)
+  })
+  const { lock: timing, quiet: limits } = loadConfig().verify
+  lock = await takeLock({ label: argv.join(' '), slice, timing, quiet, onWait: (owner) => say({ waiting: 'the machine lock', heldBy: describeOwner(owner) }) })
+  if (lock.ended.length) say({ endedLeftovers: lock.ended })
+  const busy = quiet ? await waitForQuiet({ limits, timing, onWait: (b) => say({ waiting: 'a quiet computer', busy: b }) }) : null
+  if (busy) say({ notQuiet: busy, note: 'a figure of time from this run counts only with these words beside it' })
+  const code = await pass(argv, { env: lockEnv(lock.token), slice, onStart: (c) => (child = c) })
   lock.release()
   return code
+}
+
+async function light(words) {
+  const { slice, argv } = parseRun('light', words)
+  let child = null
+  onSignal(() => {
+    if (child?.pid) endTree(child.pid)
+    process.exit(4)
+  })
+  const { lock: timing } = loadConfig().verify
+  // Its note first and the look after it: whoever measures does it the other way round, so one of the two always waits.
+  let forget
+  for (;;) {
+    forget = noteRun({ pid: process.pid, command: argv.join(' '), slice })
+    if (!quietHolder()) break
+    forget()
+    await waitWhileQuiet({ timing, onWait: (owner) => say({ waiting: 'a measurement', heldBy: describeOwner(owner) }) })
+  }
+  return pass(argv, {
+    env: process.env, slice,
+    onStart: (c) => {
+      child = c
+      forget()
+    },
+  })
 }
 
 export async function main(argv) {
@@ -82,7 +139,8 @@ export async function main(argv) {
     console.log(HELP)
     return command ? 0 : 2
   }
-  if (command === 'run') return run(rest[0] === '--' ? rest.slice(1) : rest)
+  if (command === 'run') return run(rest)
+  if (command === 'light') return light(rest)
   if (rest.length) throw new UsageError(`${command} takes no arguments`)
   if (command === 'status') return status()
   if (command === 'leftovers') return leftovers()

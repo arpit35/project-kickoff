@@ -68,7 +68,7 @@
       ]
     },
     {
-      "id": "frontend-guards", "kind": "static", "cwd": "frontend",
+      "id": "frontend-guards", "kind": "guards", "cwd": "frontend",
       "onlyIf": ["frontend/package.json", "frontend/tests/guards"],
       "needs": ["frontend-install"],
       "command": [
@@ -90,6 +90,16 @@
       "command": [
         "node", "research/delivery/tools/bundle-size.mjs", "--html", "frontend/dist/index.html", "--manifest",
         "frontend/dist/.vite/manifest.json", "--pages", "src/pages/"
+      ]
+    },
+    {
+      "id": "frontend-opens", "kind": "build", "modes": ["checkpoint", "full"], "proves": false, "cwd": "frontend",
+      "onlyIf": ["frontend/package.json"], "needs": ["frontend-build"],
+      "note": "One load of the app before the browser tests, which can take hours: an app that does not open turns every one of them red",
+      "inputs": ["frontend/**", "!frontend/tests/**", "!frontend/**/*.md", "shared/**"],
+      "command": [
+        "pnpm", "exec", "playwright", "test", "opens.spec.ts", "--project=chromium-desktop", "--retries=0",
+        "--output={logs}/{step}", "--reporter=line"
       ]
     },
     {
@@ -147,7 +157,7 @@
     },
     {
       "id": "frontend-e2e", "kind": "e2e", "cwd": "frontend", "onlyIf": ["frontend/package.json"],
-      "needs": ["frontend-build"],
+      "needs": ["frontend-build", "frontend-opens"],
       "env": { "PLAYWRIGHT_JUNIT_OUTPUT_FILE": "{report}" },
       "browsers": { "slice": ["chromium-desktop"], "full": ["*"] },
       "inputs": [
@@ -156,7 +166,7 @@
       ],
       "tests": ["frontend/e2e/**/*.spec.ts", "!frontend/e2e/**/*.visual.spec.ts"],
       "stopAfter": 50,
-      "note": "A run that is broken as a whole ends after this many failures; 0 is no limit. Below 50 a milestone hides separate ones",
+      "note": "A run that is broken as a whole ends after this many failures. A milestone has no limit: it runs once and shows them all",
       "command": [
         "pnpm", "exec", "playwright", "test", "--project={browser}", "--retries=0", "--forbid-only",
         "--max-failures={stopAfter}", "--output={logs}/{step}", "--reporter=line,junit"
@@ -167,10 +177,19 @@
       ]
     },
     {
-      "id": "frontend-pictures", "kind": "docker", "modes": ["own", "check", "full"], "cwd": "frontend",
-      "program": "docker", "ifMissing": "note",
+      "id": "frontend-own-pictures", "kind": "e2e-own", "cwd": "frontend", "program": "docker", "ifMissing": "note",
+      "onlyIf": ["frontend/package.json", "frontend/e2e/__screenshots__"], "needs": ["frontend-install"], "repeats": 1,
+      "env": { "PLAYWRIGHT_JUNIT_OUTPUT_FILE": "{report}" },
+      "tests": ["frontend/e2e/**/*.visual.spec.ts"],
+      "stopAfter": 50,
+      "scoped": [
+        "node", "scripts/playwright-docker.ts", "pictures", "{testPattern}", "--max-failures={stopAfter}",
+        "--output={logs}/{step}", "--reporter=line,junit"
+      ]
+    },
+    {
+      "id": "frontend-pictures", "kind": "e2e", "cwd": "frontend", "program": "docker", "ifMissing": "note",
       "onlyIf": ["frontend/package.json", "frontend/e2e/__screenshots__"], "needs": ["frontend-install"],
-      "note": "In a slice only when it changed what every screen is made of; the milestone compares all of them",
       "env": { "PLAYWRIGHT_JUNIT_OUTPUT_FILE": "{report}" },
       "inputs": [
         "frontend/src/index.css", "frontend/src/components/**", "frontend/public/**", "frontend/pnpm-lock.yaml",
@@ -207,10 +226,11 @@
     {
       "tests": ["frontend/e2e/**/*.spec.ts", "!frontend/e2e/**/*.visual.spec.ts"],
       "cwd": "frontend",
+      "browsers": ["chromium-desktop"],
       "env": { "PLAYWRIGHT_JUNIT_OUTPUT_FILE": "{report}" },
       "command": [
-        "pnpm", "exec", "playwright", "test", "{testPattern}", "-g", "{titlePattern}", "--project=chromium-desktop",
-        "--repeat-each={times}", "--retries=0", "--reporter=line,junit"
+        "pnpm", "exec", "playwright", "test", "{testPattern}", "-g", "{titlePattern}", "--project={browser}",
+        "--repeat-each={times}", "--retries=0", "--max-failures=1", "--output={logs}/output", "--reporter=line,junit"
       ]
     }
   ]

@@ -5,7 +5,9 @@
   "restoreTestEveryDays": 7,
   "keep": { "days": 14, "weeks": 8, "months": 12 },
   "databases": [
-    { "name": "app", "sameAnswer": ["select version_num from alembic_version"] },
-    { "name": "keycloak", "sameAnswer": ["select name from realm order by name"] }
+<!-- only: sign-in -->
+    { "name": "keycloak", "sameAnswer": ["select name from realm order by name"] },
+<!-- /only -->
+    { "name": "app", "sameAnswer": ["select version_num from alembic_version"] }
   ]
 }

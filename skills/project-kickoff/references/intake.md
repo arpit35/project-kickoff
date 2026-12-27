@@ -37,6 +37,7 @@ never turned into estimates for agents. What you can say to the owner about it, 
 [Time](working-with-the-owner.md#time).
 
 Name, slug, branch and modules belong to `kickoff.json`; take a working title and the defaults if the owner has none.
+The rest of that file, above all the modules and the `pieces` of Docker and CI, waits for K4, when the stack is chosen.
 
 ## The vision brief
 

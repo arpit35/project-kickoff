@@ -13,6 +13,7 @@ Verdict: partial, next: [[FILL: the step you work on]]
 | --- | --- | --- |
 | [[FILL: suite]] | [[FILL: counts, failures]] | [[FILL: counts]] |
 
+Repaired tests, proven together: [[FILL: the last line of `prove.mjs`; or "none was repaired"]]
 Tools the last line names as not installed, and what stayed unchecked: [[FILL: or "none"]]
 
 ## 2. Scenarios
@@ -53,4 +54,4 @@ One line per item; the machine-readable form is `gonogo.json`.
 
 [[FILL: one paragraph, taken on the final run: go, or no-go with the deferred defects, failed items and cells]]
 
-Waits for the owner: [[FILL: one line each, or "nothing"]]
+- For the owner: [[FILL: each thing a bullet of its own; or "none"]]

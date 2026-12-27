@@ -74,6 +74,11 @@ jobs:
           node-version: 26
       - name: Set up a project with every module
         run: node .github/scripts/sample-project.mjs "$RUNNER_TEMP/project"
+      - name: Its files are in the form that its own formatter wants
+        if: runner.os == 'Linux'
+        run: |
+          cd "$RUNNER_TEMP/project/frontend"
+          npx --yes prettier@3.10.3 --check .. --ignore-unknown --config .prettierrc.json --ignore-path ../.gitignore --ignore-path .prettierignore
       - name: Run the tests it came with
         run: |
           cd "$RUNNER_TEMP/project"

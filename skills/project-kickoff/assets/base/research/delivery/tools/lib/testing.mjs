@@ -41,7 +41,9 @@ export function makeRepo({ files = {}, config, tools = TOOLS } = {}) {
   cpSync(tools, join(root, 'research/delivery/tools'), { recursive: true, filter: (p) => !/\.(?:test\.mjs|md)$/.test(p) })
   write('.gitignore', '.fake/\n.claude/worktrees/\nresearch/delivery/logs/\n')
   write('fake.mjs', FAKE)
-  write('research/delivery/delivery.config.json', config)
+  // Whether the computer that runs these tests is busy says nothing about the tools: the ones about that set a limit.
+  const quiet = { processor: 100, memory: 100, lookSeconds: 0.05 }
+  write('research/delivery/delivery.config.json', config ? { ...config, verify: { quiet, ...config.verify } } : config)
   for (const [path, text] of Object.entries(files)) write(path, text)
   git('init', '-q', '-b', 'main')
   for (const [key, value] of [['user.name', 'Test'], ['user.email', 'test@example.com'], ['core.autocrlf', 'false'], ['commit.gpgsign', 'false']])

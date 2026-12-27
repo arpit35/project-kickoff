@@ -16,16 +16,12 @@
 //     back()   the traffic to what served before; null, or why that failed. It is called up to three times
 //     keep()   ends what served before
 //
-// A host that does not answer is never "nothing runs there": `serving` throws a Refusal then, and the others say why not.
-//
 // and `model.services`, whose keys are the names of its services. Where the host keeps the version before at no traffic,
 // `back` is one command and `keep` does nothing.
-import { Refusal } from './common.mjs'
-import { lastLine, linesOf, upperDrive } from './stack.mjs'
-
-/** Whether an image is named by what cannot move: its digest, or its id on this machine. */
-export const isFixed = (ref) => /^([^\s@]+@)?sha256:[0-9a-f]{64}$/.test(ref ?? '')
-export const seconds = (ms) => `${(ms / 1000).toFixed(1)} s`
+//
+// A host that does not answer is never "nothing runs there": `serving` throws a Refusal then, and the others say why not.
+import { lastLine, linesOf, Refusal, seconds, upperDrive } from './common.mjs'
+import { isFixed } from './release-images.mjs'
 
 /** The Compose text that puts these images in the place of what the file says. JSON is YAML, but for `!reset`. */
 export const override = (next, model) =>

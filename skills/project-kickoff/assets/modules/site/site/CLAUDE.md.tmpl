@@ -4,22 +4,23 @@ Rules for the landing site of {{PROJECT_NAME}}. Read them together with the [roo
 
 ## Design tools
 
-- **Use two, and only these:** the `motionsites-web-builder` skill in [`site/.claude/skills`](.claude/skills/README.md), and the 21st.dev MCP server for references and components.
-- **Never use `ui-ux-pro-max` here**, also when your session lists it. It is the app's skill. Two design skills give two answers, and the result is neither.
-- If your session does not list the site's skill, read `site/.claude/skills/motionsites-web-builder/SKILL.md` as a file.
+- **Use two, and only these:** the site's own skill in [`site/.claude/skills`](.claude/skills/README.md), `motionsites-web-builder` unless `uiSkills` in `research/delivery/delivery.config.json` names another, and the 21st.dev MCP server for references and components.
+- **Never use the app's skill here**, also when your session lists it. Two design skills give two answers, and the result is neither.
+- If your session does not list the site's skill, read its `SKILL.md` as a file.
+- The slice's validator did not build the page. So the validator reviews it, with the pictures of a phone's and a desktop's size beside [`docs/design/site.md`](../docs/design/site.md).
 - When they disagree: the `CLAUDE.md` files, then the skill, then a reference.
 - A slice works on the site or on the app, never on both.
 
-What the skill says and what we do instead:
+What the skill says and what we do instead. Another skill gets its own table here before anybody uses it:
 
-| The skill | Here |
-|---|---|
+| `motionsites-web-builder`                                  | Here                                                                                                                                                                                                               |
+| ---------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | Starts from a design in `examples/` or a video in `media/` | Both folders are left out: their licence does not allow redistributing them. The direction is in [`docs/design/site.md`](../docs/design/site.md), further references come from 21st.dev, pictures from the product |
-| Chooses palette and typefaces by mood | The product's tokens in `src/styles/tokens.css`, which is generated |
-| Loads libraries from a CDN and fonts from Google | Pinned packages from the approved list, fonts served from here |
-| Checks the result with `scripts/shoot.py` | The site's own browser run; look at every screenshot yourself |
-| Builds the hero and stops | The whole page |
-| Suggests faces, numbers, "available now" as decoration | Only what is true and has a source |
+| Chooses palette and typefaces by mood                      | The product's tokens in `src/styles/tokens.css`, which is generated                                                                                                                                                |
+| Loads libraries from a CDN and fonts from Google           | Pinned packages from the approved list, fonts served from here                                                                                                                                                     |
+| Checks the result with `scripts/shoot.py`                  | The site's own browser run; look at every screenshot yourself                                                                                                                                                      |
+| Builds the hero and stops                                  | The whole page                                                                                                                                                                                                     |
+| Suggests faces, numbers, "available now" as decoration     | Only what is true and has a source                                                                                                                                                                                 |
 
 From 21st.dev take structure and behaviour, never another company's look, words, logo or pictures.
 
@@ -28,7 +29,7 @@ From 21st.dev take structure and behaviour, never another company's look, words,
 - Own manifest, lockfile, checks and deploy. Install and run everything inside `site/`.
 - **No import from the app or the backend, and none from there to here.** A visitor must not download the app, and an app release must not break the front door.
 - Shared values arrive in one direction, never typed in by hand: the design tokens through `scripts/sync-tokens.mjs`, which the site's first slice writes, and prices and limits through an export from the product.
-- `node site/scripts/check-boundaries.mjs` guards all this and is part of `check`. A file that has to read across, such as `sync-tokens.mjs`, is listed under `mayCross` in `site/boundaries.json`, with the reason in the slice's report. A new project in the repository is named there or in `plan.folders` of the delivery settings.
+- `node site/scripts/check-boundaries.mjs` guards all this and is part of `check`. A file that has to read across, such as `sync-tokens.mjs`, is listed under `mayCross` in `site/boundaries.json`, and a package that both are meant to share under `mayImport`, each with the reason in the slice's report. A new project in the repository is named there or in `plan.folders` of the delivery settings.
 
 ## Stack
 
@@ -44,6 +45,7 @@ From 21st.dev take structure and behaviour, never another company's look, words,
 - The approved text is [`docs/design/site-copy.md`](../docs/design/site-copy.md). Use it as it stands. Does it not fit? Change the layout. Is it wrong? Say so in the report.
 - **Every claim has a source there.** No invented customers, numbers, ratings, logos or quotations, not as placeholders either. No false urgency.
 - One main action, with the same words everywhere.
+- A sentence that depends on a switch (before and after the launch, sales on or off) has two complete forms, and the built page holds only the one that is true.
 - Text is text, never part of a picture.
 - [[FILL: the tone of voice in one line, with one sentence that sounds right and one that does not]]
 
@@ -70,12 +72,12 @@ A unique title and description, a canonical address, a card picture, one `h1`, h
 
 Written with the change, run on the built site, not on the development server (the content policy is only active there):
 
-| What changed | Test |
-|---|---|
-| Something is computed: prices, dates, the address decoder, token sync | Unit |
-| A page or a section | Browser: links, keyboard, axe, no sideways scrolling at the sizes of the milestone's `matrix` and at 320 px (a page at high zoom), screenshots |
-| Any page | No JavaScript, reduced motion, requests to other origins, cookies, head data |
-| Weight or loading order | Lighthouse budgets |
+| What changed                                                          | Test                                                                                                                                           |
+| --------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| Something is computed: prices, dates, the address decoder, token sync | Unit                                                                                                                                           |
+| A page or a section                                                   | Browser: links, keyboard, axe, no sideways scrolling at the sizes of the milestone's `matrix` and at 320 px (a page at high zoom), screenshots |
+| Any page                                                              | No JavaScript, reduced motion, requests to other origins, cookies, head data                                                                   |
+| Weight or loading order                                               | Lighthouse budgets                                                                                                                             |
 
 A test for foreign requests compares with the site's own origin; it does not list the foreign hosts, because the boundary check would report the list.
 

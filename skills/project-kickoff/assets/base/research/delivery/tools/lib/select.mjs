@@ -28,7 +28,7 @@ export function needsNoStep({ records, notChecked }) {
   return (path) => lists.some((isOne) => isOne(path))
 }
 
-/** Folders that may be given as patterns with a star, as the ones that hold a file; undefined stays undefined. */
+/** Folders that may be given as patterns with a star, as the ones that hold a file; the root when none is named. */
 function foldersOf(patterns, paths) {
   if (!patterns?.some((p) => p.includes('*'))) return patterns ?? ['']
   const isOne = matcher(patterns)
@@ -36,6 +36,12 @@ function foldersOf(patterns, paths) {
   for (const path of paths)
     for (let at = path.indexOf('/'); at > 0; at = path.indexOf('/', at + 1)) if (isOne(path.slice(0, at))) found.add(path.slice(0, at))
   return [...found]
+}
+
+/** What `verify.imports` says of a file's part: `settingsOf(path)` gives its aliases and Python roots, or undefined. */
+export function importSettings(imports, paths) {
+  const parts = imports.map((i) => ({ isCode: matcher(i.code), aliases: i.aliases ?? {}, pythonRoots: foldersOf(i.pythonRoots, paths) }))
+  return (file) => parts.find((part) => part.isCode(file))
 }
 
 /**
@@ -49,8 +55,7 @@ export function makeSelector({ config, paths, read }) {
   let graph = null
   const theGraph = () => {
     if (graph) return graph
-    const parts = imports.map((i) => ({ isCode: matcher(i.code), aliases: i.aliases ?? {}, pythonRoots: foldersOf(i.pythonRoots, paths) }))
-    const settingsOf = (file) => parts.find((part) => part.isCode(file))
+    const settingsOf = importSettings(imports, paths)
     graph = importGraph([...paths].filter(settingsOf), { read, settingsOf })
     return graph
   }

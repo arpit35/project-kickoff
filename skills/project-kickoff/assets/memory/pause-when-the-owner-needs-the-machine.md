@@ -10,6 +10,7 @@ no new agent starts.
 
 **Why:** builds and browser tests take the whole computer, and the owner's own use of it comes first.
 
-**How to apply:** tell each agent to end its own runs, bring its report up to date with the waiting steps and their
-commands, set its status to `paused` and hand back. Afterwards continue each one by its id. Editing records in the
+**How to apply:** tell each agent to finish the edit it is at or take it back, start nothing more, end its own runs,
+write the exact next command into its report and hand back. Wait for each reply; never end an agent by force, because
+its half-made change stays behind. Then record the pause. Afterwards continue each one by its id. Editing records in the
 meantime is fine.

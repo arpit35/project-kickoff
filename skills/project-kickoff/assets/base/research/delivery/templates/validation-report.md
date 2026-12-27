@@ -9,18 +9,19 @@ Tier: [[FILL: full or light]] · Base: [[FILL: commit]] · Single pass
 
 ## 1. The diff
 
-[[FILL: files by area in a few lines; every file outside the write set or missing from the report, with what it means]]
+[[FILL: files by area in a few lines; every file outside the write set with your judgement of its reason; every file the report does not mention]]
 
 ## 2. The runs
 
 | Run | Result |
 | --- | --- |
 | The implementer's own check | [[FILL: counts, red steps]] |
-| `--check`, with the specs you named and why | [[FILL: counts, coverage of what the slice wrote]] |
+| `--check`: the slice's own tests and yours, once | [[FILL: counts; coverage where the run measured it; older tests it was given, and why]] |
 | `--after-fix`, `--resume` or a step again | [[FILL: what ran again and the result, or "none"]] |
 
 Last line: [[FILL: ok and final; tools it names as not installed, and what stayed unchecked]]
-Tests that failed only sometimes: [[FILL: test, cause, proof; or "none"]]
+Left to the milestone: [[FILL: the environments, sizes and systems a criterion names and this slice did not run; or "nothing special"]]
+Tests that failed only sometimes: [[FILL: test, cause, the path of its `proof.json`; or "none"]]
 Advisories the slice did not bring in: [[FILL: for the coordinator, or "none"]]
 
 ## 3. Acceptance
@@ -55,7 +56,9 @@ boxes it does not judge are one row: `the rest`, `n/a`.
 
 [[FILL: one paragraph; for REJECT numbered reasons: criterion, evidence, why it cannot be met]]
 
-Blocked by owner: [[FILL: criteria that wait only for a key, an account or an approval; or "none"]]
+- Blocked by owner: [[FILL: criteria, by id, that wait only for a key, an account or an approval; or "none"]]
+- For the owner: [[FILL: each question of its own bullet, with the answers they can choose from; or "none"]]
+- For another slice: [[FILL: what is wrong or missing outside this one, with the file and the slice it belongs to; or "none"]]
 
 <!-- The record next to this report, `S-NNN-validation-r1.json`. Leave this block out of your report.
 

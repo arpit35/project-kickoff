@@ -58,23 +58,40 @@ function topicsSection() {
           <p class="prose">${inl(t.simple || t.summary)}</p>
           ${t.recommendation ? `<div class="rec"><span class="label">Recommendation</span><p>${inl(t.recommendation)}</p></div>` : ''}
           <div class="xps">${t.simple && t.summary ? xpText('In more detail', t.summary) : ''}${xp('Key findings', found.length, found.map((k) => finding(k.finding, k.confidence, k.source)).join(''))}${xpList('Risks', t.risks)}${xpList('Open questions', t.openQuestions)}</div>
-          ${t.notesFile ? `<p class="small muted">Full notes: <code>${esc(t.notesFile)}</code></p>` : ''}
+          ${notesFold(t.notesFile)}
         </article>`
       }).join('')
     : empty('No topics yet.', 'Each topic ends in a verdict: feasible, feasible with changes, or not now.')
   return section('research-topics', 'Topics', '', `<div class="stack">${body}</div>`)
 }
 
+/**
+ * How much of what we plan a competitor already has: 1 for each capability of ours that it has whole, less for
+ * less, by the order of the matrix's levels. Null without a matrix.
+ */
+function closeness(id) {
+  const own = HH.caps.filter((c) => arr(MATRIX.ours?.[c.id]?.featureIds).length)
+  const levels = arr(MATRIX.levels).map((l) => l.id)
+  if (!own.length || levels.length < 2 || !HH.products.some((p) => p.id === id)) return null
+  const ratings = HH.products.find((p) => p.id === id).ratings || {}
+  return own.reduce((sum, c) => {
+    const at = levels.indexOf(ratings[c.id]?.level)
+    return sum + (at < 0 ? 0 : 1 - at / (levels.length - 1))
+  }, 0)
+}
 function competitorsSection() {
+  const near = new Map(COMPETITORS.map((c) => [c.id, closeness(c.id)]))
+  const isRated = [...near.values()].some((n) => n !== null)
+  const sorted = isRated ? COMPETITORS.slice().sort((a, b) => (near.get(b.id) ?? -1) - (near.get(a.id) ?? -1)) : COMPETITORS
   const body = COMPETITORS.length
-    ? `<div class="cards">${COMPETITORS.map(
+    ? `<div class="cards">${sorted.map(
         (c) => `<article class="sheetbox item" id="competitor-${slug(c.id)}">
           <div class="row spread"><h3 class="h3">${esc(c.name)}</h3><span class="row" style="--gap: 6px">${c.category ? tag(c.category) : ''}${c.status ? tag(c.status, 'tag-outline') : ''}</span></div>
           <p>${inl(c.whatItDoes)}</p>
           ${kv([['Pricing', inl(c.pricing)], ['What we learn', c.lesson ? `<span style="color: var(--ink)">${inl(c.lesson)}</span>` : ''], ['Site', c.url ? extLink(c.url) : '']], 'kv-s')}
-          <div class="xps">${xpList('Strengths', c.strengths)}${xpList('Weaknesses', c.weaknesses)}</div>
+          <div class="xps">${xpList('Strengths', c.strengths)}${xpList('Weaknesses', c.weaknesses)}${notesFold(c.notesFile)}</div>
         </article>`,
       ).join('')}</div>`
     : empty('No competitors yet.', 'Each gets a card: what it does, what it costs, where it is strong and weak, and what we learn from it.')
-  return section('research-competitors', 'Competitors', '', body)
+  return section('research-competitors', 'Competitors', isRated ? 'The one that has most of what we plan comes first' : '', body)
 }

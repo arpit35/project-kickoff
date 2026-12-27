@@ -31,6 +31,16 @@ export function inContainer(word: string, root: string, isWindows = process.plat
 export const workersFor = (memoryGb: number, processors: number) =>
   Math.max(1, Math.min(Math.floor(processors / 2), Math.floor((memoryGb - 2.5) / 0.8)))
 
+/**
+ * Where an installation writes, from the repository's root: the app's folder, or, when one workspace holds the whole
+ * repository, the root's and that of each package. `manifests` are the repository's package.json files.
+ */
+export function packageFolders(isWorkspace: boolean, manifests: readonly string[]): string[] {
+  const folders = isWorkspace ? ['package.json', ...manifests] : []
+  const found = folders.map((manifest) => manifest.replace(/package\.json$/, 'node_modules'))
+  return [...new Set([...found, 'frontend/node_modules'])]
+}
+
 /** A home of its own, because Firefox starts in no other's. Then the packages, then Playwright. */
 const SCRIPT = `
 export HOME="$(mktemp -d)"
@@ -42,6 +52,8 @@ type Run = {
   name: string
   root: string
   memoryGb: number
+  /** What `packageFolders` found. */
+  folders: readonly string[]
   /** `number:number` of the person whose files the container writes. Without it the image's own user. */
   user?: string
   env: Record<string, string>
@@ -49,7 +61,7 @@ type Run = {
 }
 
 /** The words after `docker` for one run. */
-export function runArguments({ image, name, root, memoryGb, user, env, words }: Run): string[] {
+export function runArguments({ image, name, root, memoryGb, folders, user, env, words }: Run): string[] {
   const app = `${WORK}/frontend`
   return [
     ...['run', '--rm', '--init', '--name', name],
@@ -57,7 +69,8 @@ export function runArguments({ image, name, root, memoryGb, user, env, words }: 
     // The same number twice: without swap a run that needs too much fails, and does not slow the machine down for hours.
     ...['--memory', `${memoryGb}g`, '--memory-swap', `${memoryGb}g`],
     // Its own packages: those of the computer are for another system.
-    ...['--volume', `${root}:${WORK}`, '--volume', `${app}/node_modules`, '--workdir', app],
+    ...['--volume', `${root}:${WORK}`, ...folders.flatMap((folder) => ['--volume', `${WORK}/${folder}`])],
+    ...['--workdir', app],
     ...Object.entries(env).flatMap(([key, value]) => ['--env', `${key}=${inContainer(value, root)}`]),
     ...[image, 'sh', '-c', SCRIPT, 'playwright', ...words.map((word) => inContainer(word, root))],
   ]

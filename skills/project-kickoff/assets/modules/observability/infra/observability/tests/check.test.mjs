@@ -1,7 +1,8 @@
 import { deepEqual, equal, match, throws } from 'node:assert/strict'
-import { existsSync, readdirSync, readFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { test } from 'node:test'
+import { after, test } from 'node:test'
 
 import {
   alertProblems,
@@ -16,10 +17,25 @@ import {
   runbookProblem,
 } from '../check.mjs'
 
-// In the template this folder was made from, a runbook can lie in the folder of another part.
+// In the template this folder was made from, a runbook can lie in the folder of another part, end in .tmpl, and have marks
+// around what only some projects get. They are gathered in a folder of their own then, as a project has them.
 const parts = join(ROOT, '..')
 const inTemplate = existsSync(join(parts, 'observability', 'infra', 'observability', 'check.mjs'))
-const roots = inTemplate ? readdirSync(parts).map((name) => join(parts, name)) : [ROOT]
+const roots = inTemplate
+  ? [runbooksOf(readdirSync(parts).map((name) => join(parts, name, 'docs', 'runbooks')))]
+  : [ROOT]
+
+function runbooksOf(folders) {
+  const root = mkdtempSync(join(tmpdir(), 'runbooks-'))
+  after(() => rmSync(root, { recursive: true, force: true }))
+  mkdirSync(join(root, 'docs', 'runbooks'), { recursive: true })
+  for (const folder of folders.filter(existsSync))
+    for (const name of readdirSync(folder)) {
+      const text = readFileSync(join(folder, name), 'utf8').replace(/^\s*<!-- (only: .*|\/only) -->\r?\n/gm, '')
+      writeFileSync(join(root, 'docs', 'runbooks', name.replace(/\.tmpl$/, '')), text)
+    }
+  return root
+}
 
 const RULES = `
 groups:

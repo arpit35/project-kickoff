@@ -83,7 +83,7 @@ research/
   plan/                    features, decisions, slices and milestones, as data and as text
   PROGRESS.md              the ledger: a crash or a usage limit loses nothing
   delivery/tools/          checks, records, worktrees, a lock so that test runs do not collide
-  artifact/                the review page
+  artifact/                the review page, with a picture or a plan of every screen
 .github/  infra/  docs/    CI, containers, dashboards, decision records; only what you chose
 site/                      a landing page as its own project, if you want one
 ```
@@ -98,11 +98,11 @@ site/                      a landing page as its own project, if you want one
 | GitHub | Checks for each change, signed images, scans for secrets and known holes, and the tests on every system |
 | Operations | Logs, traces and metrics in Grafana, alarms that each have a runbook, a security register, and a guide for going live |
 
-Three habits are built in. Whoever builds a slice never checks it: a second agent does, and repairs what it finds. A slice tests what it changed, and the milestone tests everything. Several slices can run side by side in git worktrees. A team works with pull requests instead: a pushed branch says who has which slice.
+Three habits are built in. Whoever builds a slice never checks it: a second agent does, and repairs what it finds. A slice runs only its own tests, after every fifth slice all of them run once, and the milestone runs everything in every environment. Several slices can run side by side in git worktrees. A team works with pull requests instead: a pushed branch says who has which slice.
 
 **Each milestone is tested where its users are**: on Windows, Linux and macOS, in Chromium, Firefox and WebKit (Safari's engine), at seven sizes from a small phone to a wide desktop. That is the default, one setting changes it, and the plan's check refuses a milestone that leaves something out without a reason. A slice tests in one browser at one size, which keeps building quick. macOS needs a Mac or a rented runner; what cannot run on your machine waits and is named, and by the release it has to have run.
 
-There are two forms. **Lean** is for libraries and small tools (about 130 files). **Whole** adds the review page and the tools' own tests (about 210 files, up to 470 with every module). It tells you the count before it writes anything, and it never overwrites a file of yours.
+There are two forms. **Lean** is for libraries and small tools (about 135 files). **Whole** adds the review page and the tools' own tests (about 235 files, up to 500 with every module). It tells you the count before it writes anything, and it never overwrites a file of yours.
 
 ## When to use it, and when not
 
@@ -122,7 +122,7 @@ It was tried on five invented projects, and separate AI agents that had not work
 | Migraine diary for two countries | Took "finds your triggers" out of the first release, because the evidence and the medical-device rules were against it. Planned as 65 slices in 9 milestones; nothing built. The checker opened the sources of 27 claims: 25 held, one fee came from a rule that had ended, and one new law was missing. The plan was weak for six people building at once. |
 | Rehearsal planner for a choir | Said "do not build it" and wrote the steps for a shared sheet. The checker opened 41 sources, and all held. But the owner was not told that this sheet can hardly be edited on a phone. |
 
-In all five, the critic let 22 findings stand and narrowed 35; it threw none out. What the checkers found wrong with the skill itself is corrected in this version. The corrections have been tested by its programs, not yet by another whole run.
+In all five, the critic let 22 findings stand and narrowed 35; it threw none out. What the checkers found wrong with the skill itself is corrected in this version. The corrections have been tested by its programs, not yet by another whole run. Since then a first real product was set up with it, and version 1.4.0 corrects what a file-by-file comparison with that project showed.
 
 The files that come with an app, a server and Docker were tried on their own, with a small sample product on GitHub's machines: its browser tests in every combination of system, browser and size from the list above, and with real Docker the start of the stack, backups that were brought back, releases that were broken off or went wrong, and every alarm. Publishing signed images was not tried, because that would have made them public.
 
@@ -152,7 +152,7 @@ cp -R project-kickoff/skills/project-kickoff ~/.claude/skills/
 ```
 
 Update: `claude plugin marketplace update arpit35`, then `claude plugin update project-kickoff@arpit35`.
-A project that is set up already takes over a newer version as its `research/delivery/tools/README.md` says, under "Taking over a newer version of the skill"; [CHANGELOG.md](CHANGELOG.md) names what has to be done by hand.
+A project that is set up already goes on working without it. To take the newer version over there, follow [upgrading.md](skills/project-kickoff/references/upgrading.md); what is new, and what has to be done by hand, is in the [changelog](skills/project-kickoff/CHANGELOG.md).
 Remove: `claude plugin uninstall project-kickoff@arpit35`.
 
 </details>

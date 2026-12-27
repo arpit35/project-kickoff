@@ -26,13 +26,13 @@ docker compose exec postgres psql -U monitor -d app
    select usename, application_name, state, count(*) from pg_stat_activity group by 1, 2, 3 order by 4 desc;
    ```
 
-2. Many *active*: statements take long or wait for each other: [A statement blocks the others](#a-statement-blocks-the-others), [Slow statements](#slow-statements).
-3. Many *idle in transaction*: code that keeps a transaction open while it does something else, for example while it calls another service. The role `app` ends them after 30 seconds, so this is happening again and again.
-4. Many *idle*: the pools together are larger than the server. Instances × size of the pool, for the API and each worker, has to stay below `show max_connections`, with room for a release, during which the old and the new version run side by side.
+2. Many _active_: statements take long or wait for each other: [A statement blocks the others](#a-statement-blocks-the-others), [Slow statements](#slow-statements).
+3. Many _idle in transaction_: code that keeps a transaction open while it does something else, for example while it calls another service. The role `app` ends them after 30 seconds, so this is happening again and again.
+4. Many _idle_: the pools together are larger than the server. Instances × size of the pool, for the API and each worker, has to stay below `show max_connections`, with room for a release, during which the old and the new version run side by side.
 
 ### What to do
 
-- **It came with a release:** go back: `docs/runbooks/release.md`, "Going back".
+- **It came with a release:** go back to the version before.
 - **Too many instances or too large a pool:** make the pool smaller. That is quick, and more connections do not make a database faster.
 - **The server is really too small:** raise `max_connections` in `compose.yaml` together with `POSTGRES_MEMORY`. That needs a restart of the database.
 
@@ -47,7 +47,7 @@ docker compose exec postgres psql -U monitor -d app
    from pg_stat_activity where cardinality(pg_blocking_pids(pid)) > 0 order by since desc;
    ```
 
-2. Who is at the end of that chain? Often it does nothing at all (*idle in transaction*):
+2. Who is at the end of that chain? Often it does nothing at all (_idle in transaction_):
 
    ```sql
    select pid, usename, application_name, state, now() - xact_start as open_for, left(query, 100) as query
@@ -72,7 +72,7 @@ Then find out who opened it. A lock that comes back every day is a defect.
    from pg_stat_statements order by total_exec_time desc limit 10;
    ```
 
-2. Run it once with `explain (analyze, buffers)` before it, on a copy with as much data as the real one. *Seq Scan* over many rows where few come back: an index is missing. Many thousand calls: the code asks once for each row.
+2. Run it once with `explain (analyze, buffers)` before it, on a copy with as much data as the real one. _Seq Scan_ over many rows where few come back: an index is missing. Many thousand calls: the code asks once for each row.
 3. The index goes into a migration, made with `create index concurrently`, so that nobody waits while it grows.
 
 ## The disk is full

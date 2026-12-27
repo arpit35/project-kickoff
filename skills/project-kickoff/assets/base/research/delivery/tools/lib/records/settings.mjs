@@ -45,6 +45,7 @@ export function settingsOf(config) {
     commit: { ...COMMIT, ...config.commit },
     defectAreas: config.defectAreas ?? DEFECT_AREAS,
     maxAgents: config.maxAgents ?? 3,
+    lanes: config.lanes ?? 'single',
     runRecords, // what a run of verify.mjs does not count as a change
     silentMs: watch.silentMinutes * 60_000, // a longer silence is nobody's work
     steps: Array.isArray(given.steps) ? given.steps : [],

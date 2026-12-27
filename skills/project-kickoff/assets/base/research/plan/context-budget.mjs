@@ -15,7 +15,7 @@
 import { join } from 'node:path'
 
 import { UsageError, count, isMain, readArgs, readText, run, toJson, writeText } from './lib/cli.mjs'
-import { byId, criteriaOf, inPlanOrder, loadSoundPlan } from './lib/plan.mjs'
+import { actualRuns, byId, criteriaOf, inPlanOrder, loadSoundPlan } from './lib/plan.mjs'
 
 export const SIZING_DEFAULTS = {
   session: 300_000, // opening (rules, brief, finding one's way) and closing (check, report), whatever the size
@@ -25,8 +25,8 @@ export const SIZING_DEFAULTS = {
   perFileToRead: 5_000, // a large existing file the work rests on; assumed, not measured
   scale: 1, // of all five; see above
 
-  // About 0.7 of the agents' context window, here 1M tokens: a run that ends 40% above it still fits. A
-  // compaction loses what the agent has read.
+  // About 0.7 of the agents' context window, here 1M tokens: a run that ends 40% above it still fits. Above it an
+  // agent is compacted and goes on, which costs time and is no fault: do not lower this because it happened.
   limit: 700_000,
   maxCriteria: 11, // at scale 1 the same ceiling in other units; both are divided by the scale
   maxLines: 1_500, // of code and tests together
@@ -96,9 +96,7 @@ export const isFrozen = (slice) => slice.status !== 'planned'
  * `totalTokens` is the context after the last step, so only a run without a compaction measures anything.
  */
 export function measuredRuns(plan) {
-  const [head, ...lines] = (readText(join(plan.root, 'research', 'delivery', 'actuals.csv')) ?? '').trim().split('\n')
-  const names = head.split(',')
-  const rows = lines.map((line) => Object.fromEntries(line.split(',').map((value, i) => [names[i], value.trim()])))
+  const rows = actualRuns(plan.root)
   return plan.slices.flatMap((slice) => {
     const runs = rows.filter((row) => row.slice === slice.id && row.role === 'implement')
     const tokens = Number(runs[0]?.totalTokens)
@@ -117,12 +115,10 @@ export function calibrate(plan) {
   const runs = measuredRuns(plan)
   const set = (name, value, now) => `Set plan.sizing.${name} in research/delivery/delivery.config.json to ${value} (now ${now})`
 
+  // A compacted run measures nothing: its figure is what was left after the last compaction.
   const compacted = runs.filter((run) => run.compacted)
-  if (compacted.length && compacted.length * 2 >= runs.length) {
-    const fits = Math.floor((0.7 * Math.min(...compacted.map((run) => run.predicted))) / 10_000) * 10_000
-    if (fits >= limit) return null
-    return `Sizes: the limit is too high for the agents' context window (compacted: ${compacted.length} of ${count(runs.length, 'finished slice')}). ${set('limit', fits, limit)}, run context-budget.mjs --write, and split the planned slices it names.`
-  }
+  if (compacted.length && compacted.length * 2 >= runs.length)
+    return `Sizes: ${compacted.length} of ${count(runs.length, 'finished slice')} were compacted on the way. That is allowed: the agent reads its report and the diff again and goes on. Say the count; only the owner decides whether slices become smaller (plan.sizing.limit, now ${limit}).`
 
   const whole = runs.filter((run) => !run.compacted)
   if (!whole.length) return null
@@ -130,7 +126,7 @@ export function calibrate(plan) {
   const middle = (shares[Math.floor((shares.length - 1) / 2)] + shares[Math.ceil((shares.length - 1) / 2)]) / 2
   const seen = `${count(whole.length, 'slice')} ${whole.length > 1 ? 'were' : 'was'} predicted at ${thousands(sum(whole, 'predicted'))} and measured at ${thousands(sum(whole, 'tokens'))}`
   if (middle > 1.25 * scale)
-    return `Sizes: too low. ${seen}. ${set('scale', upTo05(middle), scale)}, run context-budget.mjs --write, and split the planned slices it names.`
+    return `Sizes: too low. ${seen}. ${set('scale', upTo05(middle), scale)}, run context-budget.mjs --write. A planned slice that is over the limit then is split, or the owner raises plan.sizing.limit.`
   // Downwards with a margin, half for one run, a quarter for two and so on: one small slice proves little.
   const careful = upTo05(middle * (1 + 1 / (2 * whole.length)))
   if (careful < 0.8 * scale)

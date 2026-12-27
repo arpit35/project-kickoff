@@ -6,7 +6,7 @@
       "exists": "infra/docker/compose-lint.mjs",
       "changes": [
         "compose.yaml", "infra/**/compose*.yaml", "infra/**/env.example", ".env.example", "infra/docker/**/*.mjs",
-        "infra/docker/backup/policy.json", "infra/docker/web/*.envsh", "research/delivery/steps/docker.ci.json"
+        "infra/docker/*/*.{json,envsh}", "research/delivery/steps/docker.ci.json"
       ],
       "run": ["node --test \"infra/docker/**/*.test.mjs\"", "node infra/docker/compose-lint.mjs"]
     }
@@ -15,20 +15,34 @@
     "exists": "compose.yaml",
     "changes": ["compose.yaml", "infra/**/compose*.yaml", ".env.example", ".dockerignore", "infra/docker/**"],
     "prepare": ["node infra/docker/init-env.mjs"],
+<!-- only: sign-in -->
     "profiles": ["core", "auth"],
+<!-- /only -->
+<!-- only: !sign-in -->
+    "profiles": ["core"],
+<!-- /only -->
     "apps": [
+<!-- only: api-image -->
       {
         "service": "api",
         "exists": "backend/pyproject.toml",
         "changes": ["backend/**", "shared/**"],
         "url": "http://127.0.0.1:8000/readyz"
       },
+<!-- /only -->
+<!-- only: web-image -->
       { "service": "web", "exists": "frontend/package.json", "url": "http://127.0.0.1:8080/healthz" }
+<!-- /only -->
     ],
     "after": [
+<!-- only: api-image -->
       "node infra/docker/stack-smoke.mjs",
+<!-- /only -->
+<!-- only: sign-in -->
       "node infra/docker/keycloak/sign-in-check.mjs"
+<!-- /only -->
     ],
+<!-- only: api-image -->
     "smoke": [
       {
         "service": "api",
@@ -36,21 +50,35 @@
         "port": 8000,
         "alive": "/livez",
         "ready": "/readyz",
+<!-- /only -->
+<!-- only: api-image+database -->
         "needs": ["postgres"],
+<!-- /only -->
+<!-- only: api-image+cache -->
         "degradedWithout": ["valkey"],
+<!-- /only -->
+<!-- only: api-image -->
         "noticesSeconds": 10,
         "recoversSeconds": 30
       }
     ],
+<!-- /only -->
     "waitSeconds": 600,
     "timeoutMinutes": 25
   },
+<!-- only: api-image|web-image -->
   "images": {
     "registry": "ghcr.io",
     "changes": [".dockerignore", ".github/scanners/**"],
     "timeoutMinutes": 25,
+<!-- /only -->
+<!-- only: releases -->
     "release": { "compose": "compose.yaml", "branch": "main", "url": null, "readySeconds": 180, "watchSeconds": 120, "backSeconds": 300 },
+<!-- /only -->
+<!-- only: api-image|web-image -->
     "list": [
+<!-- /only -->
+<!-- only: web-image -->
       {
         "name": "web",
         "dockerfile": "infra/docker/web.Dockerfile",
@@ -58,14 +86,23 @@
         "changes": ["frontend/**", "shared/**", "infra/docker/web.Dockerfile", "infra/docker/web/**"],
         "serves": { "port": 8080, "path": "/healthz", "header": "content-security-policy" }
       },
+<!-- /only -->
+<!-- only: api-image -->
       {
         "name": "api",
         "dockerfile": "infra/docker/api.Dockerfile",
         "exists": "backend/pyproject.toml",
         "changes": ["backend/**", "shared/**", "infra/docker/api.Dockerfile"],
         "services": ["api"],
+<!-- /only -->
+<!-- only: api-image+database -->
         "migrate": "migrate"
+<!-- /only -->
+<!-- only: api-image -->
       }
+<!-- /only -->
+<!-- only: api-image|web-image -->
     ]
   }
+<!-- /only -->
 }

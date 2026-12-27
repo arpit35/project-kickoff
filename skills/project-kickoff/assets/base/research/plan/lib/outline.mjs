@@ -110,14 +110,21 @@ function leftOut(plan, told, words, short) {
   // An entry that names a slice says who builds it instead, so it is in the plan.
   const small = told.flatMap((s) => s.scope?.out ?? []).filter((x) => !/S-\d+/.test(x)).map((x) => short(x.split(/:\s/)[0]).replace(/\.$/, ''))
   const { named, more } = upTo(LEFT_OUT, [...new Set(small)])
+  const parked = upTo(
+    LEFT_OUT,
+    plan.featureDocs.flatMap(({ doc }) => doc.parked ?? []).map((x) => `- ${x.title}: nobody plans it now. ${sentence(words(x.why))}`),
+  )
   return [
     ...wishes.map((b) => `- ${short(withoutNotes(b.text))} ${sentence(words(why.get(b.ref)))}`),
     ...waiting.filter((f) => planned.has(f.release)).map((f) => `- ${f.title}`),
     ...later.map((r) => {
-      const known = upTo(LATER, waiting.filter((f) => f.release === r.id).map((f) => f.title))
+      const inPlace = (f) => (f.until ? ` (until then: ${short(f.until).replace(/\.$/, '')})` : '')
+      const known = upTo(LATER, waiting.filter((f) => f.release === r.id).map((f) => `${f.title}${inPlace(f)}`))
       const names = [...known.named, ...(known.more ? [`and ${known.more} more`] : [])].join('; ')
       return `- **${sentence(r.title)}** ${sentence(words(r.goal))}${names && ` So far: ${sentence(names)}`}`
     }),
+    ...parked.named,
+    ...(parked.more ? [`- and ${parked.more} more that nobody plans now, under "Parked" in research/plan/features/`] : []),
     ...named.map((x) => `- ${x}`),
     ...(more ? [`- and ${more} more, under "Out" in research/plan/slices.md`] : []),
   ]

@@ -6,6 +6,7 @@ import { describe, it } from 'node:test'
 import { ROOT } from '../init-env.mjs'
 import { main } from './backup.mjs'
 import { copiesIn, idOf, outdated, readPolicy } from './setup.mjs'
+import { shipped } from '../testing.mjs'
 import { playDocker, playStore, POLICY, runIn, SECRETS } from './testing.mjs'
 
 const QUESTION = 'select version_num from alembic_version'
@@ -174,7 +175,7 @@ describe('old copies', () => {
 
 describe('the policy', () => {
   it('that is shipped is a good one', () => {
-    const policy = readPolicy(readFileSync(new URL('policy.json', import.meta.url), 'utf8'))
+    const policy = readPolicy(shipped('infra/docker/backup/policy.json'))
     assert.ok(policy.databases.length)
   })
 

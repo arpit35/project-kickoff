@@ -9,7 +9,8 @@ import { makeRepo, until } from './lib/testing.mjs'
 
 const CONFIG = {
   project: { name: 'Tidepool', slug: 'tidepool' }, maxAgents: 3, lanes: 'single', defaultBranch: 'main',
-  verify: { lock: { lookSeconds: 0.05 } },
+  // The computer that runs these tests is a busy one, so any load counts as quiet, but where a test says otherwise.
+  verify: { lock: { lookSeconds: 0.05 }, quiet: { processor: 100, memory: 100, lookSeconds: 0.05 } },
 }
 // Writes when it starts and when it ends, so that two at the same time would be seen. "hold" waits for a file.
 const TURN = `import { appendFileSync, existsSync } from 'node:fs'
@@ -94,11 +95,68 @@ describe('the machine lock', () => {
   })
 
   it('answers wrong use with one line', async () => {
-    for (const [args, words] of [[['run'], /run needs a command/], [['run', '--', 'pnpm test --all'], /words of their own/], [['free'], /unknown command free/], [['status', 'x'], /takes no arguments/]]) {
+    for (const [args, words] of [[['light'], /light needs a command/], [['light', '--quiet', '--', 'node'], /light does not know --quiet/], [['run'], /run needs a command/], [['run', '--', 'pnpm test --all'], /words of their own/], [['free'], /unknown command free/], [['status', 'x'], /takes no arguments/]]) {
       const r = await lock(...args)
       assert.equal(r.code, 2)
       assert.match(r.err, words)
     }
     assert.equal((await lock('run', '--', 'no-such-program-here')).code, 127)
+  })
+})
+
+describe('a measurement', () => {
+  const quietly = (...words) => repo.startTool('machine-lock', ['run', '--quiet', '--', 'node', 'turn.mjs', ...words])
+  const light = (...words) => repo.startTool('machine-lock', ['light', '--slice', 'S-002', '--', 'node', 'turn.mjs', ...words])
+  const turns = () => repo.read('.fake/turns').trim().split('\n')
+  const saysIt = (tool, words) => until(() => tool.said.includes(words), words)
+  /** What a tool that is still running has written to its error output. */
+  const listen = (tool) => {
+    tool.said = ''
+    tool.child.stderr.on('data', (d) => (tool.said += d))
+    return tool
+  }
+
+  it('keeps the light commands of the others waiting, and an ordinary run does not', async () => {
+    const plain = turn('plain', 'hold')
+    await until(() => turns().includes('plain in'), 'the ordinary run')
+    assert.equal((await light('beside').done).code, 0)
+    repo.write('.fake/go', '')
+    await plain.done
+    rmSync(join(repo.root, '.fake/go'))
+
+    const measure = quietly('measure', 'hold')
+    await until(() => turns().includes('measure in'), 'the measurement')
+    assert.equal((await status()).quiet, true)
+    const other = listen(light('other'))
+    await saysIt(other, '"waiting":"a measurement"')
+    repo.write('.fake/go', '')
+    assert.deepEqual([(await measure.done).code, (await other.done).code], [0, 0])
+    assert.deepEqual(turns(), ['plain in', 'beside in', 'beside out', 'plain out', 'measure in', 'measure out', 'other in', 'other out'])
+  })
+
+  it('waits for the light commands that run already, but not for one that it was started by', async () => {
+    const other = light('other', 'hold')
+    await until(() => turns().includes('other in'), 'the light command')
+    const measure = listen(quietly('measure'))
+    await saysIt(measure, 'turn.mjs other hold')
+    repo.write('.fake/go', '')
+    await Promise.all([other.done, measure.done])
+    assert.deepEqual(turns(), ['other in', 'other out', 'measure in', 'measure out'])
+    const inner = await lock('light', '--', 'node', 'research/delivery/tools/machine-lock.mjs', 'run', '--quiet', '--', 'node', 'turn.mjs', 'inner')
+    assert.equal(inner.code, 0)
+    assert.doesNotMatch(inner.err, /waiting/)
+  })
+
+  it('does not wait for ever for a quiet computer, and says what its figure is worth', async () => {
+    const quiet = { processor: 0.0001, memory: 100, lookSeconds: 0.05, waitMinutes: 0.001 }
+    repo.write('research/delivery/delivery.config.json', { ...CONFIG, verify: { ...CONFIG.verify, quiet } })
+    // A computer on which nothing at all happens for that moment is quiet, so there is something to do.
+    const work = repo.startTool('machine-lock', ['light', '--', 'node', '-e', 'for (const end = Date.now() + 600_000; Date.now() < end; );'])
+    const r = await quietly('measure').done
+    work.child.kill()
+    assert.equal(r.code, 0)
+    assert.match(r.err, /"notQuiet":.*counts only with these words beside it/)
+    repo.write('research/delivery/delivery.config.json', { ...CONFIG, verify: { ...CONFIG.verify, quiet: { ...quiet, processor: 100 } } })
+    await until(async () => (await lock('leftovers')).code === 0 || (await lock('run', '--', 'node', '--version')), 'the end of the work')
   })
 })
