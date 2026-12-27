@@ -1,7 +1,5 @@
 // What comes after a run that was red, stopped or killed: --after-fix, --resume and --steps.
 import assert from 'node:assert/strict'
-import { existsSync } from 'node:fs'
-import { join } from 'node:path'
 import { describe, it } from 'node:test'
 
 import { alive } from './lib/spawn.mjs'
@@ -147,7 +145,7 @@ describe('a run that is disturbed', TOGETHER, () => {
     p.repo.fake('build', { hold: true, child: true })
     const { child, done } = p.repo.startTool('verify', ['--slice', p.slice, '--check'])
     const grandchild = Number(await until(() => p.repo.has('.fake/child') && p.repo.read('.fake/child'), 'the build'))
-    await until(() => existsSync(join(p.repo.root, '.git/delivery/runs')) && p.summary('check').run.todo.includes('build'), 'the note')
+    await until(() => p.repo.noted(child, 'build') && p.summary('check').run.todo.includes('build'), 'the note')
     child.kill('SIGKILL') // nothing can be tidied up: as in a crash or a restart
     await done
     const left = await p.repo.run('machine-lock', ['leftovers'])
@@ -169,6 +167,7 @@ describe('a run that is disturbed', TOGETHER, () => {
       p.repo.fake(step, { hold: true })
       const { child, done } = p.repo.startTool('verify', ['--slice', p.slice, ...args])
       await until(() => p.repo.has('.fake/calls') && names(p.repo.calls()).includes(step), step)
+      await until(() => p.repo.noted(child, step), 'the note')
       child.kill('SIGKILL')
       await done
       p.repo.fake(step, {})

@@ -58,7 +58,7 @@ describe('the machine lock', () => {
 
   it('is taken over from a holder that was killed', async () => {
     const lost = turn('lost', 'hold')
-    await until(() => repo.read('.fake/turns').includes('lost in'), 'the first command')
+    await until(() => repo.read('.fake/turns').includes('lost in') && repo.noted(lost.child), 'the first command')
     // Not `lost.done`: on Linux its command lives on without it and holds the output open.
     const ended = once(lost.child, 'exit')
     lost.child.kill('SIGKILL')

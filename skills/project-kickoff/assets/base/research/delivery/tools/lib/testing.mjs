@@ -1,7 +1,7 @@
 // For the tests of these tools only: a small git repository of its own in the system's temporary folder, with a copy of
 // the tools and a stand-in for every program, so that no test touches the real repository or starts a real suite.
 import { execFileSync, spawn } from 'node:child_process'
-import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { delimiter, dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -83,6 +83,22 @@ export function makeRepo({ files = {}, config, tools = TOOLS } = {}) {
     run: (tool, args, options) => startTool(tool, args, options).done,
     read: (path) => readFileSync(join(root, path), 'utf8'),
     has: (path) => existsSync(join(root, path)),
+    /**
+     * Whether the tool `child` has noted a command as running. It does so just after the start, so a test that kills it
+     * waits for this and not for a sign of the command: killed in between, nobody could know what it left behind.
+     */
+    noted: (child, step = null) => {
+      const dir = join(root, '.git/delivery/runs')
+      const names = existsSync(dir) ? readdirSync(dir).filter((name) => name.endsWith('.json')) : []
+      return names.some((name) => {
+        try {
+          const note = JSON.parse(readFileSync(join(dir, name), 'utf8'))
+          return note.owner === child.pid && note.step === step
+        } catch {
+          return false // the command of this one has just ended
+        }
+      })
+    },
     fake: (name, does) => write(`.fake/${name}.json`, does),
     /** Puts a program with this name first on the PATH, as an installation would. Gives the options for `run` that find it. */
     program: (name, code) => {
