@@ -50,6 +50,8 @@ Changing a piece needs an ADR and the owner's yes. The exact versions are in `uv
 - **Every route states who may call it**: `public(reason)`, or signed in with its audience and roles. The app does not start with a route that says neither, because a forgotten
   check is the most common hole. Check access to the object as well as to the route, and answer 404 for what the caller may not know exists.
 - A POST with a cost or a side effect takes an `Idempotency-Key`. Costly routes have a limit for each caller. Every request has a deadline and a maximum body size.
+- **The server keeps an idle connection longer than its callers do**: 75 seconds, a setting (Uvicorn: `timeout_keep_alive`), and more when the proxy in front keeps one longer. Uvicorn and Gunicorn close it after 5 or less,
+  HTTP clients and most load balancers use it for up to 60, and a request sent in the moment it closes is lost: once in a while a large upload ends in an error that nobody can repeat.
 - When the product stores files, their bytes do not pass through the API, because one large upload would tie up a worker. It checks who asks, the size and the quota, signs a short-lived URL, and records the finished upload after verifying it. A signed URL is never logged.
 
 ## Database

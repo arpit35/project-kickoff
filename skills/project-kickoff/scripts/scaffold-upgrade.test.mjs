@@ -109,6 +109,21 @@ test('a file that only the project formatter touched is nobody\'s edit', (t) => 
 const codeOf = (names, isWide) =>
   lines(...names.map((name) => (isWide ? `export const ${name} = ["${name}", 1];\n` : `export const ${name} = [\n  '${name}',\n  1,\n]\n`)));
 
+test("a file that is word for word the one of the older version is nobody's edit, whatever the record holds", (t) => {
+  const { target, run } = upgrade(t);
+  // Somebody took this file over by hand, for a repair that came before its version did.
+  const record = JSON.parse(read(target, 'research/.kickoff-files.json'));
+  for (const file of ['research/tool.mjs', 'research/process.md']) record.files[file] = '0123456789abcdef';
+  writeFiles(target, {
+    'research/.kickoff-files.json': record,
+    'research/process.md': FILLED.replace('Three.', 'Three, as we do it.'),
+  });
+  const report = run();
+  assert.equal(statusOf(report, 'research/tool.mjs'), 'updated');
+  assert.ok(!report.files.find(({ path: file }) => file === 'research/tool.mjs').isFormatted);
+  assert.equal(statusOf(report, 'research/process.md'), 'beside', 'with edits nobody knows what they were made on');
+});
+
 test('an edit beside lines that only a formatter touched does not collide, whichever side ran it', (t) => {
   const names = ['a', 'b', 'c', 'd'];
   const then = { ...THEN, 'base/research/tool.mjs': codeOf(names, true) };
@@ -127,6 +142,19 @@ test('an edit beside lines that only a formatter touched does not collide, which
     assert.match(read(target, 'research/tool.mjs'), /"?'?b, and more[^]*c, and more/);
     assert.match(formatReport(report), /Your formatter had laid out 1 file of those updated or joined/);
   }
+});
+
+test('a place that the project filled in does not collide when only the hint in the form is another one', (t) => {
+  const form = (hint, ...more) => lines('# Rules', '', 'Start:', hint, ...more, '', 'End.');
+  const { target, run } = upgrade(t, {
+    then: { ...THEN, 'base/docs/a.md': form('[[FILL: when]]'), 'base/docs/b.md': form('[[FILL: when]]') },
+    now: { ...NOW, 'base/docs/a.md': form('[[FILL: when, and who]]'), 'base/docs/b.md': form('[[FILL: when]]', 'And a rule.') },
+    edits: { 'docs/a.md': form('On Mondays.'), 'docs/b.md': form('On Mondays.') },
+  });
+  const report = run();
+  assert.equal(statusOf(report, 'docs/a.md'), 'kept');
+  assert.equal(read(target, 'docs/a.md'), form('On Mondays.'));
+  assert.equal(statusOf(report, 'docs/b.md'), 'beside', 'a new line beside it is news');
 });
 
 test('what the project filled in stays as it is, and the run says that its form has news', (t) => {
@@ -156,6 +184,7 @@ test('the project is asked about once, however many files there are, and a run s
   const { root, target } = upgrade(t);
   let asked = 0;
   const { texts } = earlierTexts({
+    target,
     previous: path.join(root, 'then'),
     record: { skillVersion: null, stage: FULL, form: 'whole', answers: {}, files: { 'docs/old.md': '', 'research/tool.mjs': '' } },
     answers: { ...FIRST_ANSWERS, modules: [] },

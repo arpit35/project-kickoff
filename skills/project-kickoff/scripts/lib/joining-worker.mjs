@@ -15,11 +15,27 @@ const git = (...args) =>
     );
   });
 
+const HUNK = /^<{7} .*\n([^]*?)^\|{7} .*\n([^]*?)^={7}\n([^]*?)^>{7} .*\n/gm;
+const HINT = '[[FILL:';
+
+/** Takes the project's side where the skill changed nothing but its hints for what to write there, and that is written. */
+function withoutHints({ out, places }) {
+  let settled = 0;
+  const text = out.replaceAll(HUNK, (all, mine, then, now) => {
+    const [before, after] = [then, now].map((side) => side.split('\n'));
+    const changed = [...before.filter((line) => !after.includes(line)), ...after.filter((line) => !before.includes(line))];
+    if (mine.includes(HINT) || !changed.every((line) => line.includes(HINT))) return all;
+    settled += 1;
+    return mine;
+  });
+  return { out: text, places: places - settled };
+}
+
 /** `{ out, places }`, or null. The exit code is the number of collisions; from 128 on git could not do it. */
 async function merge(mine, then, now) {
   const names = labels.flatMap((label) => ['-L', label]);
   const { code, out } = await git('merge-file', '-p', '--diff3', ...names, mine, then, now);
-  return Number.isInteger(code) && code < 128 ? { out, places: code } : null;
+  return Number.isInteger(code) && code < 128 ? withoutHints({ out, places: code }) : null;
 }
 
 /**

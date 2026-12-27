@@ -9,7 +9,7 @@
 // @testing-library/jest-dom, and the scripts "test": "vitest run" and "test:coverage": "vitest run --coverage".
 import { defineConfig, mergeConfig } from 'vitest/config'
 
-import app from './vite.config'
+import app from './vite.config.ts'
 
 const WITHOUT_A_PAGE = 'tests/{unit,guards}/**/*.test.ts'
 

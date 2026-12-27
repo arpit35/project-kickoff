@@ -1,10 +1,12 @@
 // What an older version of the skill offered this project. The record of a project keeps only hashes, so the texts come
-// from a copy of that older version, and each one counts only when it has the hash that the record holds.
-import { existsSync } from 'node:fs';
+// from a copy of that older version, and each one counts only when it has the hash that the record holds, or when the
+// project's file is that very text: somebody took it over by hand, and there is no edit in it.
+import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { UsageError } from './cli.mjs';
 import { readText } from './files.mjs';
 import { skillVersion } from './markdown.mjs';
+import { isSameButLayout } from './layout.mjs';
 import { hashOf } from './placing.mjs';
 import { render } from './rendering.mjs';
 import { listStage } from './stages.mjs';
@@ -22,7 +24,7 @@ function assetsIn(dir) {
  * `{ version, texts }`: the older version, and a Map of project path to the text it offered. A file whose text cannot be
  * told, because an answer has changed since, is not in it. `fit` does to the templates what the scaffold does to its own.
  */
-export function earlierTexts({ previous, record, answers, current, fit }) {
+export function earlierTexts({ target, previous, record, answers, current, fit }) {
   const { assetsDir, version } = assetsIn(previous);
   if (record.skillVersion && record.skillVersion === current)
     throw new UsageError(
@@ -44,7 +46,13 @@ export function earlierTexts({ previous, record, answers, current, fit }) {
       throw error;
     }
   });
+  const isInPlace = ({ to, content }) => {
+    const place = path.join(target, to);
+    return existsSync(place) && isSameButLayout(to, readFileSync(place), content);
+  };
   // All at once: fitting asks git about the whole project.
-  const offered = fit(items).filter(({ to, content }) => content && hashOf(content) === record.files[to]);
+  const offered = fit(items).filter(
+    (item) => item.content && (hashOf(item.content) === record.files[item.to] || isInPlace(item)),
+  );
   return { version, texts: new Map(offered.map(({ to, content }) => [to, content])) };
 }

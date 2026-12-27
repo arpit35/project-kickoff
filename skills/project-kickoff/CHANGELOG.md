@@ -24,7 +24,7 @@ A first real product was set up with 1.3.0. Every file it was given was compared
 **Docker and CI come in pieces**
 
 - The new answer `pieces` names what the project needs, for example `["database", "mail"]`. Without it everything comes, as before; `[]` brings only what holds for every stack.
-- `node infra/docker/stack-try.mjs` starts a second stack from nothing beside yours, asks each app, and takes it away again. A container that cannot start gives up after three tries.
+- `node infra/docker/stack-try.mjs` starts a second stack from nothing beside yours, asks each app, and takes it away again, also after Ctrl+C. The commands you add to it run without a shell: a line with `&&` or `$NAME` goes into a script. A container that cannot start gives up after three tries.
 - CI costs less: one security job, the smallest runner for small jobs, and a new push stops the run before it unless images are published. What you decided about CI is held by a test (`ownRules`).
 - One workspace with one lockfile is supported.
 
@@ -39,8 +39,8 @@ A first real product was set up with 1.3.0. Every file it was given was compared
 **Taking over a newer version**
 
 - With `--previous` the scaffold compares three versions of each file: the one it brought then, the one it brings now, and yours. What does not collide goes into your file; for the rest it says how many places collide. `--diff <file>` shows both.
-- What only a formatter touched no longer counts as changed, whole files and single lines alike.
-- The plan, the brief and the logs that you filled in stay as they are; the run names those whose form has news.
+- What only a formatter touched no longer counts as changed, whole files and single lines alike. A file that you took over by hand is known again, and a place that you filled in no longer collides with a new hint for it.
+- The plan, the brief and the logs that you filled in stay as they are; the run names those whose form has news. Once a slice is validated, `--strict` asks nothing of a plan in the old form.
 - New files come in groups by what they are for. `--leave-out <file> --why "…"` keeps one out for good, `--until S-004` until that slice, whose brief then names it.
 - This changelog lies in the skill's folder, with a guide for the steps.
 
@@ -55,9 +55,14 @@ A first real product was set up with 1.3.0. Every file it was given was compared
 - All files have the layout that the project's own formatter wants, so its first run no longer changes them.
 - In a repository with files of its own, skills of others and Windows command files keep the line ends they need, and the run names each rule that it held back.
 - Finished drawings under `docs/` no longer make the scaffold leave out `.editorconfig`.
+- On Windows the app could be built into a blank page, with React in it twice, when the terminal spelt the drive with a small letter. The bundler now starts in the folder as the disk spells it, and a guard test holds `vite.config.ts` to that.
+- The rules for the server name how long it keeps an idle connection. One that closes it before its callers do loses a request once in a while, and a large upload with it.
+- A check that stopped early no longer says of files that no step reads them, when their step had only not run yet.
+- The skill's own CI runs static analysis over a new project, as that project's first push will.
 
 **By hand in a project that is set up**
 
+- `vite.config.ts` needs `root: APP_ROOT` from `./scripts/lib/app-root.ts`; until then the guard test is red and says so.
 - What changes by itself and what needs a setting: [references/upgrading.md](references/upgrading.md), "1.3.0 → 1.4.0".
 
 ## 1.3.0

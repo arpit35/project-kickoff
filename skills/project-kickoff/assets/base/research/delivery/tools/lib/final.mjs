@@ -139,7 +139,8 @@ export function whyNotFinal(state, { config, changed, treeNow }) {
   else if (unjudged.length) why.push(`coverage was not judged for all that the slice wrote: ${unjudged.join(', ')} (name its tests with --specs, or see "files" and "sources" of the step)`)
 
   const stands = standsIn(state)
-  const { none } = readersOf(changed, verify, stands)
+  // A step that has not run yet reads its files all the same: it is named above.
+  const { none } = readersOf(changed, verify, { ...stands, ran: (s) => stands.ran(s) || run.todo.includes(s.id) })
   if (none.length) why.push(`no step reads ${some(none)}: add a step that does, or a reason under verify.notChecked`)
   const unrun = runByNone(changed, verify)
   if (unrun.length) why.push(`no step runs the test ${some(unrun)} at the milestone: give one a pattern for it in "tests", or a reason under verify.notChecked`)

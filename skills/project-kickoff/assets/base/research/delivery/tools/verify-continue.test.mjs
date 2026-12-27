@@ -26,6 +26,16 @@ describe('after a red run', TOGETHER, () => {
     assert.deepEqual(names(p.repo.calls()).sort(), ['build', 'e2e', 'guards', 'lint', 'types', 'unit'])
   })
 
+  it('says what has not run yet when it stops early, and not that no step reads those files', async (t) => {
+    const p = sampleProject(t)
+    p.repo.write('web/src/features/team/team.ts', 'export const team = 2\n')
+    p.repo.write('api/app.py', 'x = 2\n')
+    p.repo.fake('types', { red: true })
+    const why = (await p.verify('--check')).last.notFinal.join('\n')
+    assert.match(why, /not run yet: .*api/)
+    assert.doesNotMatch(why, /no step reads/)
+  })
+
   it('goes on past a red cheap check with --resume, to collect the other failures', async (t) => {
     const p = sampleProject(t)
     p.repo.write('web/src/features/team/team.ts', 'export const team = 2\n')

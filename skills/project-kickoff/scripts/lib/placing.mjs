@@ -88,7 +88,8 @@ function decide(target, item, record, { grows, earlier }) {
   const current = readFileSync(place);
   const currentHash = hashOf(current);
   if (currentHash === hash || isSameButLayout(item.to, current, item.content)) return { status: 'unchanged', hash };
-  if (currentHash === recorded) return { status: 'updated', hash, write: item.to, replaces: true };
+  if (currentHash === recorded || (earlier && currentHash === hashOf(earlier)))
+    return { status: 'updated', hash, write: item.to, replaces: true };
   // The project's formatter ran over it, and nobody changed a word.
   const layout = earlier ? layoutHashOf(item.to, earlier) : record.layouts?.[item.to];
   if (layout && layout === layoutHashOf(item.to, current))
@@ -127,6 +128,9 @@ export function decideAll(target, items, record, { grows = false, earlier = new 
     if (!joined) return plain;
     const { collisions, content, isRelaid } = joined;
     if (collisions.length > 0) return { ...plain, collides: collisions.length };
+    // Only a hint for what the project has written there long ago is another one.
+    if (isSameButLayout(plain.item.to, content, join.mine))
+      return { item: plain.item, status: 'kept', hash: plain.hash };
     return { ...plain, status: 'joined', write: plain.item.to, replaces: true, content, ...(isRelaid ? { isFormatted: true } : {}) };
   });
 }

@@ -40,7 +40,7 @@ project needs, not because there is one.
 | updated | Nobody had changed the file, or only the formatter had | nothing; it is replaced |
 | joined | Both changed it, in different places | it gets the skill's change; read the difference afterwards |
 | beside, with a number | Both changed the same lines, so many times | a person or an agent decides |
-| beside, without a number | The project had a file of its own there, or an answer in it has changed, so the older text cannot be told | compare the two yourself |
+| beside, without a number | The older text cannot be told: the project had a file of its own there, took it over by hand between two versions, or changed an answer in it | compare the two yourself, with the older text beside them (step 3) |
 | kept | The project changed it, the skill did not | nothing |
 | kept, but the form has news | It holds what is yours: the plan, the brief, the logs. An empty form is nothing to merge | the table of your version, below, says what the form has gained |
 | created, in groups | New files, by the piece or the folder they belong to | decide for each group whether the project wants it |
@@ -72,10 +72,18 @@ its slice is through.
 1. The same command without `--dry-run`. It deletes nothing and overwrites no file with edits of yours; where both sides
    changed the same lines, the new version lies beside the file as `<name>.kickoff-new`.
 2. Merge those, in this order: the tools and their settings, then the rules and agents, then the rest. For each one:
-   the skill's change (`--diff` is gone now, so keep its output, or compare `<old>` with `<skill>`), your own change, and one
-   file that holds both. Then delete the `.kickoff-new`. If your formatter lays files out in another way than the skill,
-   run it over the `.kickoff-new` first, so that you compare words and not lines
-   (`prettier --stdin-filepath <name> < <name>.kickoff-new`).
+   the skill's change, your own change, and one file that holds both. Then delete the `.kickoff-new`. `--diff` is gone now,
+   so get the older text as it was written for this project, in an empty folder:
+
+   ```bash
+   mkdir -p <then>/research && cp research/kickoff.json <then>/research/
+   node <old>/scripts/scaffold.mjs --target <then>
+   git merge-file -p --diff3 <file> <then>/<file> <file>.kickoff-new > <merged>
+   ```
+
+   Only what both changed stands in it between marks, with the older text in the middle. If your formatter lays files out in
+   another way than the skill, run it over the older text and the `.kickoff-new` first, so that you compare words and not
+   lines (`prettier --stdin-filepath <name> < <name>.kickoff-new`).
 3. **Take nothing away without saying so.** A file that is thinned out, such as a linter's settings or a list of tests, may
    hold a protection that no other file names. The report lists each rule, check and test of the skill that did not come
    along, with the reason.
@@ -119,7 +127,10 @@ Everything of 1.3.0 is still read. What changes by itself, and what it needs:
 | A `plan.sizing.limit` that was lowered because agents were compacted | It stays | The owner may raise it: compaction costs nothing worth a smaller slice |
 | `research/00-vision-brief.md` | It stays as it is | A section "Words we use" with a table `\| Word \| Meaning \|`: the review page shows the words |
 | `research/plan/recommended-flow.json` | It stays as it is | `ownerFlow`, the order the owner had in mind, and `changes`, what the plan does otherwise and why |
-| Drawings on the review page | Areas in the old form stay valid; the page lists their parts and draws nothing | `system` (the parts that run by themselves) and `screens` in `areas.json`, `drawings` in the slices still planned, the design's `screens.json`, and `"design": { "record": null, "pictureLimitMB": 10 }` in `delivery.config.json`. With that group in the settings a screen without a drawing or a reason fails `--strict` |
+| Drawings on the review page | Areas in the old form stay valid once a slice is validated: a note names them, the page lists their parts and draws nothing. While nothing is built yet, `--strict` asks every area with an address for its `screens` | `system` (the parts that run by themselves) and `screens` in `areas.json`, `drawings` in the slices still planned and the design's `screens.json`. From the first area with `screens` on, `--strict` asks for all of them, and for a drawing or a reason |
+| The folder that the bundler starts in | The guard test `app-root.test.ts` is red, because on Windows a drive with a small letter gives a blank page | `root: APP_ROOT` from `./scripts/lib/app-root.ts` in `vite.config.ts`, and the alias `@/` from there |
+| The keyboard check of the app's frames | The browser tests that open every screen are red until the list names a frame, and say so | `frame: '<what it is>'` in `frontend/e2e/screens.ts`, on one screen for each frame: the one before a sign-in is another than the one behind it |
+| Commands of your own under `stack.prepare` and `stack.after` | CI runs them as before. The new `stack-try.mjs`, the step `stack-starts`, uses no shell and refuses a line with `&&`, `$NAME` or `*`, before it starts anything | Put such a line into a script and name that |
 | Pieces of Docker and CI | All of them, as before | `pieces` in `research/kickoff.json` |
 | The alert about sign-in | It comes as `sign-in.yaml` beside your `rules.yaml`. If you changed that one, the rule is there twice, and `infra/observability/check.mjs` says so | Take the rule out of your `rules.yaml` |
 | One Node for all | `compose-lint.mjs` is red when an image's Node is not that of `.nvmrc` | Set both to one version |

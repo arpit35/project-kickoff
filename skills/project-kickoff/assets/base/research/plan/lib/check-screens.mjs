@@ -151,8 +151,10 @@ function* namedIn(plan) {
 
 function checkForm(ctx, screens) {
   const { plan } = ctx
-  // A plan from before there were screens stays sound. Settings with "design" say that this one has them.
-  const wanted = Boolean(plan.config.design) || plan.areas.some((area) => 'screens' in area)
+  // A plan from before there were screens stays sound. Settings with "design" ask a new one for them; an upgrade
+  // brings those settings too, so they ask nothing of a plan that something was built from.
+  const built = plan.slices.some((slice) => slice.status === 'validated')
+  const wanted = (Boolean(plan.config.design) && !built) || plan.areas.some((area) => 'screens' in area)
   const withInterface = new Set(plan.slices.filter((s) => s.uiTooling).flatMap((s) => list(s.featureIds).map((id) => String(id).slice(0, 3))))
   const old = []
   for (const area of plan.areas) {

@@ -1,4 +1,4 @@
-// Docker and the shell are played by one function here, so these tests need neither. What the real ones say is tried
+// Docker and the programs are played by one function here, so these tests need none of them. What the real ones say is tried
 // by `node infra/docker/stack-try.mjs` itself.
 import assert from 'node:assert/strict'
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
@@ -7,7 +7,7 @@ import { dirname, join } from 'node:path'
 import { after, describe, it } from 'node:test'
 
 import { SETTINGS } from './common.mjs'
-import { main, movedUrl, sharedWith } from './stack-try.mjs'
+import { main, movedUrl, sharedWith, wordsOf } from './stack-try.mjs'
 
 const made = []
 after(() => made.forEach((dir) => rmSync(dir, { recursive: true, force: true })))
@@ -47,10 +47,11 @@ function repo(files = {}) {
   return root
 }
 
-/** Docker and the shell: `fails` is a pattern for the command that goes wrong, `model` changes what Compose resolves. */
+/** Docker and the programs: `fails` is a pattern for the command that goes wrong, `model` changes what Compose resolves. */
 function machine({ fails = /^$/, model = (one) => one, rows } = {}) {
   const calls = []
-  const run = (command, args, { env } = {}) => {
+  const run = (program, args, { env } = {}) => {
+    const command = program === process.execPath ? 'node' : program
     const line = [command, ...args.filter((arg, i) => arg !== '--env-file' && args[i - 1] !== '--env-file')].join(' ')
     calls.push({ line, env, files: args.filter((_, i) => args[i - 1] === '--env-file') })
     const ok = !fails.test(line)
@@ -172,6 +173,27 @@ describe('a stack that does not start', () => {
     assert.ok(it.did().includes('docker compose --profile * logs --tail 50 --no-color api'))
   })
 
+  for (const [when, at] of [
+    ['while the services start', / core up /],
+    ['while a command of the running stack goes on', /^node smoke/],
+  ])
+    it(`is taken away after Ctrl+C ${when}, and says that it was stopped`, async () => {
+      const it = machine({ fails: at })
+      // The program that runs ends by the same Ctrl+C, and the script hears of it only when it waits for something.
+      const run = (command, args, options) => {
+        const answer = it.run(command, args, options)
+        if (!answer.ok) setImmediate(() => process.emit('SIGINT'))
+        return answer
+      }
+      const settings = JSON.stringify({ stack: { ...STACK, after: ['node smoke.mjs', 'node more.mjs'] } })
+      const { code, said } = await tryIt(repo({ [SETTINGS]: settings }), { run })
+      assert.equal(code, 1)
+      assert.match(said, /^stack-try: it was stopped$/m)
+      assert.equal(it.did().at(-1), DOWN)
+      assert.ok(!it.did().includes('node more.mjs'), 'nothing more is started')
+      assert.equal(process.listenerCount('SIGINT'), 0)
+    })
+
   it('is red when nothing runs at all, instead of green for ever', async () => {
     const { code, said } = await tryIt(repo(), machine({ rows: [] }))
     assert.equal(code, 1)
@@ -222,6 +244,27 @@ describe('what is in the way', () => {
     const { code, said } = await tryIt(repo(), machine({ fails: /docker version/ }))
     assert.deepEqual([code, /does not answer: start it/.test(said)], [1, true])
     assert.equal((await tryIt(repo(), machine(), { argv: ['--keep'] })).code, 2)
+  })
+
+  it('a command that only a shell could read is one of them, because each system has another shell', async () => {
+    const it = machine()
+    const settings = JSON.stringify({ stack: { ...STACK, after: ['cd backend && node smoke.mjs'] } })
+    const { code, said } = await tryIt(repo({ [SETTINGS]: settings }), it)
+    assert.equal(code, 2)
+    assert.match(said, /"cd backend && node smoke\.mjs" .*needs a shell/)
+    assert.deepEqual(it.did(), [], 'nothing was started')
+  })
+
+  it('a command is a program and its words, and quotes hold words together', () => {
+    assert.deepEqual(wordsOf('node --test "infra/a b/*.mjs" --name=\'x "y" $z\' --to="a b"'), [
+      'node',
+      '--test',
+      'infra/a b/*.mjs',
+      '--name=x "y" $z',
+      '--to=a b',
+    ])
+    for (const line of ['a | b', 'a > b', 'a; b', 'a $HOME', 'a "$HOME"', 'a `b`', 'a *.mjs', 'KEY=1 a', '"a', ''])
+      assert.equal(wordsOf(line), null, line)
   })
 
   it('an address without a variable for its port stays as it is', () => {

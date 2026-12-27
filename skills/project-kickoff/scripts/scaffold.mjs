@@ -292,7 +292,7 @@ export function scaffold({
 
   const fit = (items) => fitToProject(target, items, record, record.stage).items;
   if (previous) tell(`Comparing ${diff ?? 'every file'} in three versions: ${record.skillVersion ?? 'the older one'}, ${version} and yours ...`);
-  const older = previous ? earlierTexts({ previous, record, answers, current: version, fit }) : null;
+  const older = previous ? earlierTexts({ target, previous, record, answers, current: version, fit }) : null;
   const shared = { target, missing, record, stage, dryRun, assetsDir, earlier: older?.texts, only: diff };
   const planFor = (form) => planRun({ ...shared, answers: { ...answers, form } });
   const plan = planFor(answers.form);

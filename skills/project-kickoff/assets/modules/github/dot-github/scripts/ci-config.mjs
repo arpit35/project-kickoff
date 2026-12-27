@@ -49,7 +49,8 @@
 //   stack                    the local stack that compose-smoke.yml starts: `prepare` (commands in the root), the
 //                            profiles of the services, then each app that exists, with an address that answers once it
 //                            is ready. An app's `changes` start the stack too. `after` are commands in the root for the
-//                            running stack: what only shows there, for example a sign-in, or a database that goes away
+//                            running stack: what only shows there, for example a sign-in, or a database that goes away.
+//                            stack-try.mjs runs both without a shell: `&&` or `$NAME` belong into a script
 //   images                   the registry, what every image depends on, and the images. `serves` tries a web image: the
 //                            port, a path that answers, and a header its pages must carry. `release`, and `services` and
 //                            `migrate` of an image, are for the script that puts a version on a host

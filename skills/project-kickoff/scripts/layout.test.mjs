@@ -12,12 +12,16 @@ test('what a formatter changes in code is no change', () => {
       "export const f = x => {\n  return [\n    'a',\n    'it\\'s',\n  ]\n}\nconst o = { a: 1, b: 2 }\n",
     ),
   );
+  // Around a choice after an arrow the brackets go as soon as the line is broken there.
+  assert.ok(same('a.mjs', 'const f = (x) => (x.a() ? b(x) : c)\n', 'const f = (x) =>\n  x.a() ? b(x) : c\n'));
   assert.ok(same('a.json', '{ "a": [1, 2] }\n', '{\n  "a": [\n    1,\n    2\n  ]\n}\n'));
   assert.ok(same('a.css', 'a{color:red}', 'a {\n  color: red;\n}\n'));
 });
 
 test('a word, a number or a sign that is another one is a change', () => {
   assert.equal(same('a.mjs', 'if (a > 1) run()', 'if (a >= 1) run()'), false);
+  assert.equal(same('a.mjs', 'run((x) => (x ? a : b, c))', 'run((x) => x ? a : b, c)'), false);
+  assert.equal(same('a.mjs', 'run((x) => (x ? a : b).c)', 'run((x) => x ? a : b.c)'), false);
   assert.equal(same('a.mjs', "run('a', 'b')", "run('ab')"), false);
   assert.equal(same('a.mjs', "say('not able')", "say('notable')"), false);
   assert.equal(same('a.json', '{ "limit": 90 }', '{ "limit": 9 }'), false);
@@ -45,6 +49,7 @@ test('a page counts as the same when only its table, its list signs or its lines
 
 test('in YAML the depth of a line counts, and in kinds that no formatter touches everything does', () => {
   assert.ok(same('a.yml', "name: 'x'\n\non: push   # each time\n", 'name: "x"\non: push # each time\n'));
+  assert.ok(same('a.yml', 'x: &one\n  # why\n  a: 1\n', 'x: &one # why\n  a: 1\n'));
   assert.equal(same('a.yml', 'a:\n  b: 1\nc: 2\n', 'a:\n  b: 1\n  c: 2\n'), false);
   assert.equal(same('a.py', 'if a:\n    b()\nc()\n', 'if a:\n    b()\n    c()\n'), false);
   assert.ok(same('a.sh', 'run\r\n', 'run\n'), 'the end of a line is a setting of git');

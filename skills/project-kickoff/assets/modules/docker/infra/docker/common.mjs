@@ -62,15 +62,18 @@ export function readSettings(root) {
 }
 
 /**
- * Runs a program: `{ ok, missing, out, err }`, and never throws. With `show` its output goes to the terminal instead,
- * and with `shell` the command is one line for the shell, as the settings write it. The tests hand in one of their
- * own.
+ * Runs a program: `{ ok, missing, out, err }`, and never throws. With `show` its output goes to the terminal instead.
+ * The tests hand in one of their own.
  */
-export function runProgram(command, args, { cwd, input, show = false, shell = false, env, timeoutMs } = {}) {
+export function runProgram(
+  command,
+  args,
+  { cwd, input, show = false, windowsVerbatimArguments = false, env, timeoutMs } = {},
+) {
   const { status, stdout, stderr, error } = spawnSync(command, args, {
     cwd,
     input,
-    shell,
+    windowsVerbatimArguments,
     encoding: 'utf8',
     windowsHide: true,
     timeout: timeoutMs,

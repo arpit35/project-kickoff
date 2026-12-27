@@ -90,13 +90,21 @@ test('a plan from before there were screens stays sound, and is told once what i
   const { errors, gaps, notes } = checkPlan(loadPlan(projectWith(t, old)))
   assert.deepEqual([errors, gaps], [[], []])
   assert.match(notes.join('\n'), /areas\.json: ONE has no "screens"/)
-  const set = loadPlan(
-    projectWith(t, (docs) => {
-      old(docs)
-      docs['research/delivery/delivery.config.json'].design = { record: null }
-    }),
-  )
-  assert.match(checkPlan(set).gaps.join('\n'), /areas\.json ONE: has an address and no "screens"/)
+  const withSettings = (status) =>
+    checkPlan(
+      loadPlan(
+        projectWith(t, (docs) => {
+          old(docs)
+          docs['research/delivery/delivery.config.json'].design = { record: null }
+          for (const slice of file(docs, 'slices.json').slices) slice.status = status
+        }),
+      ),
+    )
+  assert.match(withSettings('planned').gaps.join('\n'), /areas\.json ONE: has an address and no "screens"/, 'a new plan is asked for them')
+  // An upgrade brings the settings of the new version into a plan that slices were built from.
+  const built = withSettings('validated')
+  assert.deepEqual([built.errors, built.gaps], [[], []])
+  assert.match(built.notes.join('\n'), /areas\.json: ONE has no "screens"/)
 })
 
 test('before a design is chosen, the plan is not asked for drawings', (t) => {

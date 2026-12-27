@@ -7,12 +7,13 @@
 // Expects the package vite, and in vite.config.ts what the web image does, for the preview server too: the security
 // headers and /config/runtime.json. Otherwise a policy that breaks the app shows only in the container.
 import { existsSync, readdirSync, rmSync } from 'node:fs'
-import { join, resolve } from 'node:path'
+import { join } from 'node:path'
 
 import { build, preview } from 'vite'
 
-const root = resolve(import.meta.dirname, '..')
-const folders = join(root, 'node_modules', '.cache', 'e2e')
+import { APP_ROOT } from './lib/app-root.ts'
+
+const folders = join(APP_ROOT, 'node_modules', '.cache', 'e2e')
 
 function isAlive(pid: number): boolean {
   try {
@@ -29,10 +30,10 @@ for (const name of existsSync(folders) ? readdirSync(folders) : [])
   if (!isAlive(Number(name))) rmSync(join(folders, name), { recursive: true, force: true, maxRetries: 5 })
 
 const outDir = join(folders, String(process.pid))
-await build({ root, logLevel: 'warn', build: { outDir, emptyOutDir: true } })
+await build({ root: APP_ROOT, logLevel: 'warn', build: { outDir, emptyOutDir: true } })
 // The address by number: `localhost` can be ::1 on Windows, and Playwright looks at 127.0.0.1.
 await preview({
-  root,
+  root: APP_ROOT,
   build: { outDir },
   preview: { host: '127.0.0.1', port: Number(process.argv[2]), strictPort: true },
 })

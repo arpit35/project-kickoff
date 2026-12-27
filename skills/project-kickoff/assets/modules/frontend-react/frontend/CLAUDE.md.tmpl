@@ -134,4 +134,5 @@ Run them in `frontend/`, or from the root with `pnpm -C frontend <script>`: `dev
 `test:visual:update`, `gen:api`, and `test:all` for all the checks in turn. Agents check a slice with `verify.mjs` (root `CLAUDE.md`), not with `test:all`.
 
 - Format only the files you changed: another agent's work may be in the same tree. Prettier skips what `.prettierignore` names, among it the delivery records, the skills and the worktrees of other slices.
+- The bundler starts in the folder that `scripts/lib/app-root.ts` names (`root: APP_ROOT` in `vite.config.ts`), never in the terminal's: on Windows the small letter of a drive is enough to build a blank page.
 - Two worktrees never share a server: the ports come from `DEV_PORT`, `PREVIEW_PORT` and `E2E_PORT` (`ports.ts`).

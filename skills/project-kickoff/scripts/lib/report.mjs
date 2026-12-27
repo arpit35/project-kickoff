@@ -130,7 +130,9 @@ export function formatReport(report) {
   if (report.previous) {
     const joined = withStatus('joined').map((file) => `  ${file.path}`);
     if (joined.length > 0) lines.push('', 'Both changed, and nothing collides:', ...joined);
-    lines.push('', 'One file at a time: --diff <path> shows what the skill changed in it and where that collides.');
+    // Afterwards the record holds the new version, and there is nothing left to compare with.
+    if (dryRun)
+      lines.push('', 'One file at a time, and only before the run: --diff <path> shows what the skill changed in it and where that collides.');
   }
   if (rows.length === 1 && counts.unchanged > 0) lines.push('', 'Nothing changed: the project already has all of it.');
   for (const warning of warnings) lines.push('', `Note: ${warning}`);
