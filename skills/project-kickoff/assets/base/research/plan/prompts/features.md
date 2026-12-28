@@ -75,7 +75,8 @@ The owner judges the plan by its screens, a designer draws them, and each slice 
 - **One screen is what stands in the window at one time.** Go through the area as its user and write one down whenever the
   address or the whole view changes. "The settings" with five pages are five screens. What opens above a screen for a moment
   is a part of it, with `at: "drawer"` or `"modal"`.
-- **`regions` are the parts a user would point at**, a few for each screen, named in the user's words. `at` says where each
+- **`regions` are the parts a user would point at**, a few for each screen, named in the user's words, in about 40 letters
+  at most, because the page also draws them small. `at` says where each
   stands on a wide screen. A decision of the designer may move it later; without a place nothing can be drawn.
 - **Every feature stands in a region**, on each screen where people use it. If one fits nowhere, a screen is missing, or it
   is no feature of this area. One that works unseen stands where people notice what it does, or in a region with

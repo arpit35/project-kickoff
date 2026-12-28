@@ -114,11 +114,11 @@ function releasesSection() {
   )
 }
 
-/** A look at the product: a few of its screens, the drawn ones first. */
+/** A look at the product: its drawn screens, two rows of them at most; while there are few, also some that are only planned. */
 function screensSection() {
   if (!SCREENS.length) return ''
   const drawn = SCREENS.filter(isDrawn)
-  const some = [...drawn, ...SCREENS.filter((s) => !isDrawn(s))].slice(0, 4)
+  const some = [...drawn, ...SCREENS.filter((s) => !isDrawn(s))].slice(0, Math.min(10, Math.max(4, drawn.length)))
   return section('overview-screens', 'How it will look', `<a href="#screens">Every screen (${SCREENS.length})</a>`, screenCards(some))
 }
 
@@ -176,13 +176,17 @@ function releaseBars() {
 
 function builtSection() {
   const groups = REC.whatsNew.filter((g) => g.items.length)
+  const built = countOf(SLICES).validated
   const body = groups.length
     ? `<div class="xps">${groups
         .map((g, i) =>
           xp(esc(g.title), g.items.length, `<ul class="lines">${g.items.map((t) => `<li><span>${inl(t)}</span></li>`).join('')}</ul>`, i === 0),
         )
         .join('')}</div>`
-    : empty('Nothing built yet.', 'Each piece of work that changes what a user can do adds a line here, in plain words.')
+    : empty(
+        built ? 'Nothing yet that a user would notice.' : 'Nothing built yet.',
+        `${built ? `${plural(built, 'slice')} ${built === 1 ? 'is' : 'are'} built: <a href="#roadmap">see the roadmap</a>. ` : ''}Each piece of work that changes what a user can do adds a line here, in plain words.`,
+      )
   return section('overview-built', 'What’s been built', '', body)
 }
 

@@ -2,7 +2,7 @@
 import path from 'node:path';
 import { checkAnswers } from './answers.mjs';
 import { checkConfig, checkGates, checkLedger } from './checks-delivery.mjs';
-import { checkLeftovers, checkLinter, checkMemory, checkServers } from './checks-setup.mjs';
+import { checkImports, checkLeftovers, checkLinter, checkMemory, checkServers } from './checks-setup.mjs';
 import { checkPrograms, checkScans, checkSteps, wrongNames } from './checks-steps.mjs';
 import { count } from './cli.mjs';
 import { countLines, lineAt } from './files.mjs';
@@ -296,6 +296,7 @@ export const CHECKS = [
   { id: 'merge', title: 'Merged', run: checkMerged },
   { id: 'placeholders', title: 'Filled in', run: checkPlaceholders },
   { id: 'links', title: 'Links', run: checkLinks },
+  { id: 'imports', title: 'Imports', run: checkImports },
   { id: 'leftovers', title: 'Left over', afterGate: true, run: checkLeftovers },
   { id: 'agents', title: 'Agents', run: checkAgents },
   { id: 'servers', title: 'Servers', afterGate: true, run: checkServers },

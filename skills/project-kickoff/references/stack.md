@@ -221,7 +221,7 @@ When it is already connected in the owner's Claude, there is nothing to install.
 ```
 
 Each developer signs in once with `/mcp` in Claude Code; no key is needed. Where nobody can sign in, for example in a script, add `"headers": { "x-api-key": "${API_KEY_21ST}" }` and keep the key in the environment, never in the file.
-Check both against <https://help.21st.dev/ai/mcp.md> on the day you add it. Without 21st.dev everything still works: the agents design from the skill and the design of record, and an agent definition that names its tools does no harm.
+Check the address and the sign-in against <https://21st.dev/mcp.md> on the day you add it; if that page has gone, look for "MCP" in their documentation. Without 21st.dev everything still works: the agents design from the skill and the design of record, and an agent definition that names its tools does no harm.
 
 **Other servers and skills**: only for a job the plan really has (a documentation server for a fast-moving library, a design tool the owner uses). Each one adds text to every agent's context and one more party to trust.
 

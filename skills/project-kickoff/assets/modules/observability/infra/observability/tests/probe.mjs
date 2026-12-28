@@ -24,6 +24,8 @@ const now = `${Date.now()}000000`
 
 const text = (value) => ({ stringValue: value })
 const fields = (prefix) => TEXTS.map((value, n) => ({ key: `${prefix}${n}`, value: text(value) }))
+const inParts = (list, size) =>
+  Array.from({ length: Math.ceil(list.length / size) }, (_, n) => list.slice(n * size, (n + 1) * size))
 const service = { attributes: [{ key: 'service.name', value: text(`probe-${run}`) }] }
 const span = (name, more) => ({
   traceId,
@@ -62,7 +64,12 @@ const SENT = {
           {
             logRecords: [
               ...TEXTS.map((value) => ({ timeUnixNano: now, body: text(value) })),
-              { timeUnixNano: now, body: text('fields'), attributes: fields('log') },
+              // The store takes at most 128 fields for a line.
+              ...inParts(fields('log'), 50).map((attributes) => ({
+                timeUnixNano: now,
+                body: text('fields'),
+                attributes,
+              })),
               { timeUnixNano: now, body: { kvlistValue: { values: fields('body') } } },
             ],
           },
@@ -146,9 +153,11 @@ const placesOf = (found, secret) =>
     .map((each) => each.slice(Math.max(0, each.indexOf(secret) - 50), each.indexOf(secret) + secret.length))
 
 for (const [signal, body] of Object.entries(SENT)) await call(`${OTLP}/v1/${signal}`, body)
-for (const message of WEB ? TEXTS : []) {
-  const log = { message, level: 'info', timestamp: new Date().toISOString(), context: { run } }
-  await call(`${BROWSER}/collect`, { meta: { app: { name: 'web' } }, logs: [log] }, { origin: ORIGIN })
+if (WEB) {
+  // In one request, as Faro sends them too: the collector takes only so many requests in a second.
+  const timestamp = new Date().toISOString()
+  const logs = TEXTS.map((message) => ({ message, level: 'info', timestamp, context: { run } }))
+  await call(`${BROWSER}/collect`, { meta: { app: { name: 'web' } }, logs }, { origin: ORIGIN })
 }
 
 let failed = false

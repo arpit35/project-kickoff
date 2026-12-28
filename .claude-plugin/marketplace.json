@@ -14,7 +14,7 @@
       "keywords": ["idea-validation", "market-research", "project-planning", "roadmap", "scaffolding", "multi-agent", "spec-driven-development"],
       "strict": false,
       "skills": ["./"],
-      "version": "1.4.1",
+      "version": "1.4.2",
       "author": {
         "name": "arpit35",
         "url": "https://github.com/arpit35"

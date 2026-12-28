@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { join } from 'node:path'
 import { describe, it } from 'node:test'
 
-import { ROOT } from '../init-env.mjs'
+import { ROOT } from '../common.mjs'
 import { main as backup } from './backup.mjs'
 import { main } from './restore.mjs'
 import { playDocker, playStore, runIn, SECRETS } from './testing.mjs'

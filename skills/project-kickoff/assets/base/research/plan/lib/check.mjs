@@ -130,6 +130,8 @@ function checkParked(ctx, name, parked) {
   for (const item of parked) {
     if (ctx.features.has(item.id)) ctx.error(`${name} ${item.id}`, 'stands under "features" and under "parked"')
     needText(ctx, `${name} ${item.id}`, item, ['title', 'why'])
+    if (item.asPlanned !== undefined && (typeof item.asPlanned !== 'object' || !item.asPlanned || Array.isArray(item.asPlanned)))
+      ctx.error(`${name} ${item.id}`, '"asPlanned" must be the feature as it stood under "features"')
   }
 }
 

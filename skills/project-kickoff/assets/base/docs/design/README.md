@@ -34,8 +34,8 @@ One folder with one name, `docs/design/<name>/`:
 | `README.md`    | The idea, the audience, the element people remember, layout and density, motion, words; what was turned down; how to build the next screen                                                                                                                                                       |
 | `tokens.md`    | Every token with its value, its role and its measured contrast. A test compares it with the app's stylesheet, so the two cannot drift apart. The web module brings its form, `docs/design/tokens-template.md`: move it into the folder and fill it in; the test reads its two tables             |
 | `screens.json` | Every screen of the plan, with its pictures or with the reason why it has none yet. The form is in `research/plan/README.md`, under "Drawing"                                                                                                                                                    |
-| `screens/`     | The pictures it names, and no other: wide and on a phone, one for each state                                                                                                                                                                                                                     |
-| `drafts/`      | What the pictures were taken from: for a web page plain HTML, one file for a screen, whose address opens each state (`price.html?state=waits`), all telling the same invented example                                                                                                            |
+| `screens/`     | The pictures it names, and no other: a folder for each screen, wide and on a phone, one for each state (`aaa-price/waits-1440.webp`)                                                                                                                                                             |
+| `drafts/`      | What the pictures were taken from: for a web page plain HTML, one file for a screen, whose address opens each state (`aaa-price.html?state=waits`), all telling the same invented example                                                                                                        |
 | `surfaces/`    | Optional, for a product with many screens: one picture for each surface and size of the real build, and where there is none, why, made before a gate. The owner looks at one page instead of clicking through the product. The slice that wants it writes the script; none comes with the set-up |
 
 What it should settle, so that no agent has to guess:
@@ -58,7 +58,7 @@ nothing else; other actions are plain text. Status is a filled pill with a word 
 
 ## A screen that has no drawing
 
-The first slice that builds it draws it before it writes code: in the look of the record, with the parts and states that `research/plan/areas.json` names, at both widths. It puts draft, pictures and the entry in `screens.json` into the record, looks at them beside the criteria, and then builds. So the owner sees on the review page what is coming, the validator has
+The first slice that builds it draws it before it writes code: in the look of the record, with the parts and states that `research/plan/areas.json` names, at both widths. It puts the draft (`drafts/<area>-<screen>.html`), the pictures (`screens/<area>-<screen>/`) and the entry in `screens.json` into the record, looks at them beside the criteria, and then builds. So the owner sees on the review page what is coming, the validator has
 something to compare with, and the next slice finds the screen. `node research/plan/build-roadmap.mjs --strict` says it when a screen, a picture or the slice for it is missing.
 
 What was built is photographed too, by the slice, into `research/delivery/reports/`. The review page shows it beside the drawing when its name says what it is: slice, screen, state if it is not the normal one, width of the window: `S-004-AAA-price-waits-1440.webp`.

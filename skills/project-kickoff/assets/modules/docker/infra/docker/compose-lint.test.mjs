@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { after, describe, it } from 'node:test'
 
-import { documentedIn, lintModel, main, unpinnedIn, variablesOf } from './compose-lint.mjs'
+import { documentedIn, lintModel, main, portNames, unpinnedIn, variablesOf } from './compose-lint.mjs'
 
 const DIGEST = `sha256:${'0123456789abcdef'.repeat(4)}`
 
@@ -63,7 +63,7 @@ describe('a service', () => {
     const open = model({ ports: [{ published: '5432', target: 5432 }] })
     assert.deepEqual(found(open), ['ports db: 5432 to 5432 is open on every interface'])
     const fixed = model({ ports: [{ host_ip: '127.0.0.1', published: '6379', target: 6379 }] })
-    assert.deepEqual(found(fixed), ['ports db: 6379 to 6379 is not the default of a *_HOST_PORT variable'])
+    assert.deepEqual(found(fixed), ['ports db: 6379 to 6379 is not the default of a variable, so nothing can move it'])
   })
 
   it('fails on the network of the machine itself, where every port is open', () => {
@@ -192,6 +192,31 @@ describe('the variables', () => {
         ['DB_PASSWORD', null],
       ],
     )
+  })
+
+  it('move a port when they stand for the one of this machine, in every form that Compose knows', () => {
+    const text = `services:
+  one:
+    ports:
+      - 127.0.0.1:\${ONE:-80}:80
+      # - "\${OLD:-1}:1"
+
+      - "\${ADDRESS:-127.0.0.1}:\${TWO:-81}:\${INSIDE:-81}/tcp" # the second
+    environment:
+      - LINK=http://localhost:\${THREE:-82}:x
+  two:
+    ports:
+    - target: \${INSIDE}
+      published: "\${FOUR:-83}"
+      host_ip: \${ADDRESS}
+  three: { ports: ["\${FIVE:-84}:84", { target: 85, published: "\${SIX:-85}" }], image: x }
+x-ports: ["\${DB_HOST_PORT:-5432}"]
+`
+    assert.deepEqual([...portNames([text])].sort(), ['DB_HOST_PORT', 'FIVE', 'FOUR', 'ONE', 'SIX', 'TWO'])
+    assert.deepEqual([...portNames([text.replaceAll('\n', '\r\n')])].length, 6)
+    const web = { published: '80', target: 80, host_ip: '127.0.0.1' }
+    const read = { variables: new Map([['ONE', '80']]), moving: new Set(['ONE']) }
+    assert.deepEqual(found(model({ ports: [web] }), read), [])
   })
 
   it('may not give a secret a default, which would then be the password of everybody', () => {

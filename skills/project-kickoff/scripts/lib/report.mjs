@@ -128,8 +128,10 @@ export function formatReport(report) {
       ...(report.previous ? toMerge.map(besideLine) : shortList(toMerge.map(besideLine))),
     );
   if (report.previous) {
-    const joined = withStatus('joined').map((file) => `  ${file.path}`);
-    if (joined.length > 0) lines.push('', 'Both changed, and nothing collides:', ...joined);
+    const joined = withStatus('joined');
+    if (joined.length > 0) lines.push('', 'Both changed, and nothing collides:', ...joined.map((file) => `  ${file.path}`));
+    const twice = joined.flatMap(({ path: file, twice: own = [] }) => own.map((line) => `  ${file}: ${line}`));
+    if (twice.length > 0) lines.push('', 'Both had added the same line, in two places, so it stands there twice now. Take one of them away:', ...shortList(twice));
     // Afterwards the record holds the new version, and there is nothing left to compare with.
     if (dryRun)
       lines.push('', 'One file at a time, and only before the run: --diff <path> shows what the skill changed in it and where that collides.');

@@ -108,6 +108,27 @@ run is the proof.
 Then one line in the decisions log with both versions, and a commit of its own. The first slice after an upgrade is worth
 a closer look: its brief is the first one that the new rules wrote.
 
+## 1.4.1 → 1.4.2
+
+Nothing has to be done first. A plan, a report or a setting of 1.4.1 stays valid.
+
+| What | Without doing anything | To use it |
+| --- | --- | --- |
+| Slices that draw screens | They keep their write sets, and two of them wait for each other when both name the whole folder; a note says so | `<design of record>/drafts/<area>-<screen>.html` and `<design of record>/screens/<area>-<screen>/**` in the write set of each open one. Drawings that exist keep their names |
+| `screens.json` of the design of record | It is always a record that only grows, also with an `appendOnly` of your own | nothing |
+| Screenshots of what is built | The build of the review page names those whose name it cannot place; before, they were missing without a word | Rename them: `S-001-<AREA>-<screen>[-<state>]-<width>.png` |
+| Parked features | They show as they are | `asPlanned`: the feature as it stood under `features` |
+| "Words we use" in the vision brief | "Means" counts as "Meaning" | A third column "Not" |
+| The tests of the review page | They bring settings of their own; one reads yours | nothing |
+| Scripts of your own that import `ROOT`, `isMain`, `valuesOf`, `examplesOf`, `merge` or `PLACEHOLDER` from `infra/docker/init-env.mjs` | They work as before | Take the names from `infra/docker/common.mjs` before you delete `init-env.mjs` |
+| Ports in the Compose files | Every variable in the place of the machine's port counts, whatever its name | Names given only for these scripts can go back to your own |
+| A stack without secrets | It works as before | Delete `init-env.mjs`, its test and the example files, and name them under `leftOut` in `research/kickoff.json` |
+| Filters for secrets that you have changed (`alloy/*.alloy`, `tests/cases.mjs`) | They keep their gaps | Take over the new address and field masks, and put names of your own into `NAMES` in `cases.mjs`: the tests then try them in every form |
+| The web server's log (`web/default.conf`) | A query that an app escaped once more stays in it, until you take the new file | The `map` with `without_query` |
+| `PYTHON…` variables of your shell | `verify.mjs` and `prove.mjs` no longer hand them on | `"verify": { "env": { "PYTHONUTF8": "1" } }` in `delivery.config.json` for one that the project needs |
+| The Python image | It asks for no plugins of Pydantic | Name the ones you do not want in `PYDANTIC_DISABLE_PLUGINS`, in place of `__all__`, when you use one |
+| The alert `RefusalsSpike` | It comes with `rules.yaml` and `service-down.md` when you have not changed them | Otherwise take over the rule, its section in the runbook and the two rows of the README. Compare its 30% with your own usual share, then try it once |
+
 ## 1.4.0 → 1.4.1
 
 Take it over while no run of `verify.mjs` goes on. Without `"sliceTests": "reached"` a slice runs what it ran before.
@@ -146,7 +167,7 @@ Everything of 1.3.0 is still read. What changes by itself, and what it needs:
 | `research/00-vision-brief.md` | It stays as it is | A section "Words we use" with a table `\| Word \| Meaning \|`: the review page shows the words |
 | `research/plan/recommended-flow.json` | It stays as it is | `ownerFlow`, the order the owner had in mind, and `changes`, what the plan does otherwise and why |
 | Drawings on the review page | Areas in the old form stay valid once a slice is validated: a note names them, the page lists their parts and draws nothing. While nothing is built yet, `--strict` asks every area with an address for its `screens` | `system` (the parts that run by themselves) and `screens` in `areas.json`, `drawings` in the slices still planned and the design's `screens.json`. From the first area with `screens` on, `--strict` asks for all of them, and for a drawing or a reason |
-| The folder that the bundler starts in | The guard test `app-root.test.ts` is red, because on Windows a drive with a small letter gives a blank page | `root: APP_ROOT` from `./scripts/lib/app-root.ts` in `vite.config.ts`, and the alias `@/` from there |
+| The folder that the bundler starts in | The guard test `app-root.test.ts` is red, because on Windows a drive with a small letter gives a blank page | Three lines in `vite.config.ts`: `import { APP_ROOT } from './scripts/lib/app-root.ts'`, `root: APP_ROOT,` and the alias `` '@': `${APP_ROOT}/src` `` |
 | The keyboard check of the app's frames | The browser tests that open every screen are red until the list names a frame, and say so | `frame: '<what it is>'` in `frontend/e2e/screens.ts`, on one screen for each frame: the one before a sign-in is another than the one behind it |
 | Commands of your own under `stack.prepare` and `stack.after` | CI runs them as before. The new `stack-try.mjs`, the step `stack-starts`, uses no shell and refuses a line with `&&`, `$NAME` or `*`, before it starts anything | Put such a line into a script and name that |
 | Pieces of Docker and CI | All of them, as before | `pieces` in `research/kickoff.json` |

@@ -1,10 +1,12 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
-import { designRecord, drawingsFor } from './check-screens.mjs'
+import { designRecord } from '../../delivery/tools/lib/growing.mjs'
+import { drawingsFor } from './check-screens.mjs'
 import { checkPlan } from './check.mjs'
-import { loadPlan } from './plan.mjs'
+import { loadConfig, loadPlan } from './plan.mjs'
 import { file, projectWith, script } from './testing.mjs'
+import { conflict } from './write-sets.mjs'
 
 const RECORD = 'docs/design/harbour'
 const PRICE = { id: 'price', name: 'Kelder', route: '/one/:id', states: ['waits'], regions: [{ name: 'Zorv', at: 'top', featureIds: ['ONE-01'] }, { name: 'Mip', at: 'drawer', featureIds: ['ONE-02'], opens: 'done' }] }
@@ -64,7 +66,7 @@ const wrong = {
     'gaps',
     /ONE\/done: is not drawn, and no slice names it in "drawings"/,
   ],
-  'a slice that has to draw and may not write there': [(docs) => file(docs, 'slices.json').slices[2].writeSet.pop(), 'gaps', /S-003: is the first to build ONE\/done, which is not drawn: it draws it, so its write set needs docs\/design\/harbour\/\*\*/],
+  'a slice that has to draw and may not write there': [(docs) => file(docs, 'slices.json').slices[2].writeSet.pop(), 'gaps', /S-003: is the first to build ONE\/done, which is not drawn: it draws it, so its write set needs docs\/design\/harbour\/drafts\/one-done\.html and docs\/design\/harbour\/screens\/one-done\/\*\*$/m],
   'a screen that was built and has no picture': [(docs) => (file(docs, 'slices.json').slices[2].status = 'validated'), 'gaps', /ONE\/done: was built by S-003 and has no picture/],
   'a picture that is not there': [(docs) => delete docs[`${RECORD}/screens/price-390.webp`], 'errors', /ONE\/price: names the picture docs\/design\/harbour\/screens\/price-390\.webp, which is not there/],
   'a picture that nothing names': [(docs) => (docs[`${RECORD}/screens/old/price.png`] = 'picture'), 'errors', /screens\/old\/price\.png: is a picture that no screen in screens\.json names/],
@@ -105,6 +107,33 @@ test('a plan from before there were screens stays sound, and is told once what i
   const built = withSettings('validated')
   assert.deepEqual([built.errors, built.gaps], [[], []])
   assert.match(built.notes.join('\n'), /areas\.json: ONE has no "screens"/)
+})
+
+test('two slices that draw can run side by side when each names the places of its own screens', (t) => {
+  const drawing = (writeSet) =>
+    plan(t, (docs) => {
+      screens(docs)[1].regions[0].featureIds = ['ONE-02']
+      const [, second, third] = file(docs, 'slices.json').slices
+      drawings(docs).splice(0, 2, { screen: 'ONE/price', drawn: false, why: 'It waits.' })
+      for (const name of Object.keys(docs)) if (/harbour\/(screens|drafts)\//.test(name)) delete docs[name]
+      second.writeSet.push(...writeSet('one-price'))
+      Object.assign(third, { drawings: ['ONE/done'], writeSet: ['src/three/**', ...writeSet('one-done')] })
+    })
+  const narrow = drawing((name) => [`${RECORD}/drafts/${name}.html`, `${RECORD}/screens/${name}/**`, `${RECORD}/screens.json`])
+  const found = checkPlan(narrow)
+  assert.deepEqual([found.errors, found.gaps], [[], []])
+  assert.doesNotMatch(found.notes.join('\n'), /side by side/)
+  assert.equal(conflict(narrow.slices[1], narrow.slices[2], narrow.config.plan), null, 'the list of screens is a record that both add to')
+  const wide = drawing(() => [`${RECORD}/**`])
+  assert.match(checkPlan(wide).notes.join('\n'), /slices\.json: 2 slices may write all of docs\/design\/harbour \(S-002, S-003\), so no two of them can run side by side: name the paths of their screens instead, such as docs\/design\/harbour\/drafts\/one-price\.html and /)
+  assert.match(conflict(wide.slices[1], wide.slices[2], wide.config.plan), /writes docs\/design\/harbour\/\*\*/)
+})
+
+test('the records that every slice adds to: the usual ones that are there, or those of the settings, and always the list of screens', (t) => {
+  const records = (change) => loadConfig(projectWith(t, change)).plan.appendOnly
+  assert.deepEqual(records((docs) => (docs['CHANGELOG.md'] = '# Changes\n')), ['CHANGELOG.md'])
+  assert.deepEqual(records((docs) => (screened(docs), (docs['CHANGELOG.md'] = '# Changes\n'))), ['CHANGELOG.md', `${RECORD}/screens.json`])
+  assert.deepEqual(records((docs) => (screened(docs), (docs['research/delivery/delivery.config.json'].plan = { appendOnly: ['NEWS.md'] }))), ['NEWS.md', `${RECORD}/screens.json`])
 })
 
 test('before a design is chosen, the plan is not asked for drawings', (t) => {
@@ -151,6 +180,8 @@ test('what is not built now stands in the plan with its reason, and counts nowhe
   assert.match(stdout, /2 features/)
   assert.match(checkPlan(loadPlan(projectWith(t, park({ why: '' })))).gaps.join('\n'), /ONE\.json ONE-03: "why" is empty/)
   assert.match(checkPlan(loadPlan(projectWith(t, park({ id: 'ONE-02' })))).errors.join('\n'), /ONE-02: stands under "features" and under "parked"/)
+  assert.deepEqual(checkPlan(loadPlan(projectWith(t, park({ asPlanned: { id: 'ONE-03', title: 'A second thing' } })))).errors, [])
+  assert.match(checkPlan(loadPlan(projectWith(t, park({ asPlanned: 'see the old file' })))).errors.join('\n'), /ONE\.json ONE-03: "asPlanned" must be the feature as it stood/)
   const only = loadPlan(
     projectWith(t, (docs) => {
       file(docs, 'areas.json').areas.push({ id: 'TWO', name: 'Two', order: 2, purpose: 'Later.', whoUsesIt: 'Nobody yet.', route: null, regions: [] })

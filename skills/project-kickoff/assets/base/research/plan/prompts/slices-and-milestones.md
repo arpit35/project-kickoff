@@ -47,7 +47,8 @@ below.
      naturally, and complete: tests, migrations, `README.md` where the set-up or the running changes;
    - `scope.out` with the slice that brings what is left out;
    - for a slice with an interface `drawings`: the screens of `areas.json` it builds or changes, `[]` when it changes none.
-     The first slice that names a screen draws it if the design has not, so what people decide, pay or sign on is named by
+     The first slice that names a screen draws it if the design has not, and its `writeSet` names the places of that
+     drawing, so what people decide, pay or sign on is named by
      the slice that really builds it, and not by one that only adds a link to it;
    - the decisions it has to know in `decisionRefs`, and the slice in the `impact` of each: go through all decisions once
      for this. Whatever else its builder needs (a limit, a list, a table of values) stands in its features or its scope,

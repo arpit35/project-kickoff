@@ -17,7 +17,8 @@ import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { after, describe, it } from 'node:test'
 
-import { examplesOf, main, merge, valuesOf } from './init-env.mjs'
+import { examplesOf, merge, valuesOf } from './common.mjs'
+import { main } from './init-env.mjs'
 
 const made = []
 after(() => made.forEach((dir) => rmSync(dir, { recursive: true, force: true })))
@@ -114,7 +115,8 @@ describe('the command', () => {
   it('works when the project is reached through a link', () => {
     const root = repo({ 'project/.env.example': EXAMPLE, 'project/infra/docker/x': '' })
     const script = join('infra', 'docker', 'init-env.mjs')
-    copyFileSync(fileURLToPath(new URL('init-env.mjs', import.meta.url)), join(root, 'project', script))
+    for (const name of ['common.mjs', 'init-env.mjs'])
+      copyFileSync(fileURLToPath(new URL(name, import.meta.url)), join(root, 'project', 'infra', 'docker', name))
     symlinkSync(join(root, 'project'), join(root, 'link'), 'junction')
     const { status, stdout } = spawnSync(process.execPath, [join(root, 'link', script)], { encoding: 'utf8' })
     assert.equal(status, 0)

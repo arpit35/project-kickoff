@@ -67,6 +67,15 @@ describe('the validator’s check', TOGETHER, () => {
     assert.equal(argsOf(p.repo.calls(), 'unit')[0][0], '--all')
   })
 
+  it('keeps the variables of Python out of a run, but for those that the settings name', async (t) => {
+    const p = sampleProject(t, (verify) => (verify.env = { PYTHONUTF8: '1' }))
+    p.repo.write('api/app.py', 'x = 2\n')
+    const r = await p.verifyWith({ PYTHONOPTIMIZE: '2', PYTHONUTF8: '0' }, '--check')
+    assert.equal(r.code, 0, r.out + r.err)
+    const [call] = p.repo.calls().filter((c) => c.name === 'api')
+    assert.deepEqual([call.python, call.utf8], [undefined, '1'], 'with PYTHONOPTIMIZE no assert would have run')
+  })
+
   it('says when it knows no test for a changed file', async (t) => {
     const p = sampleProject(t)
     p.repo.write('web/src/other.ts', '2\n')

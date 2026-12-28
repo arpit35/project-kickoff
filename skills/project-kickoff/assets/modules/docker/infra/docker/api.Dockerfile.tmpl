@@ -41,7 +41,10 @@ RUN --mount=type=cache,target=/root/.cache/uv \
     uv sync --frozen --no-dev --no-editable --package "${APP}" && ln -s "/app/.venv/bin/${APP}" /app/start
 
 FROM python AS runtime
+# Pydantic looks for plugins in every installed package, each time a program starts, and a plugin sees every value that
+# is checked. Whoever wants one names the others here instead of __all__. Without Pydantic the line does nothing.
 ENV PATH=/app/.venv/bin:${PATH} \
+    PYDANTIC_DISABLE_PLUGINS=__all__ \
     PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1
 # What Debian has repaired since Python's image was built: weeks can pass until that one is built again, and until then

@@ -86,8 +86,8 @@ build.
   names (`vision`) and those left for later (`visionDeferred` in `areas.json`); `screens`: every screen of `areas.json` with
   its pictures from the design's `screens.json` and those of what was built; what stands beside the plan: `parked`,
   `ownerFlow`, `changes`, `system`, the notes that a topic or a competitor names in `notesFile`, and the project's words, from
-  the table `| Word | Meaning |` in the vision brief; and `process`: the sections of `delivery-process.md` and the settings of
-  `delivery.config.json`.
+  the table `| Word | Meaning |` in the vision brief, which may have a third column, `Not`, for the word nobody should
+  use; and `process`: the sections of `delivery-process.md` and the settings of `delivery.config.json`.
 - **`dist/screens/`**: the pictures, copied. The one-file page takes them inside up to `design.pictureLimitMB`, one wide
   picture of every screen first, and says on the page which it left out.
 - **`progress.js`, `window.PROGRESS`**: what changes while building. Without this file the page shows everything as

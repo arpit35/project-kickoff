@@ -90,14 +90,16 @@ export function readScreens(plan, problems, notes) {
     }
   })
   const unknown = built.filter((picture) => !picture.screen).map((picture) => picture.file)
-  if (unknown.length) notes.push(`${unknown.join(', ')}: the name fits no screen and state of areas.json, so the page does not show it`)
+  if (unknown.length)
+    notes.push(`${unknown.slice(0, 5).join(', ')}${unknown.length > 5 ? ` and ${unknown.length - 5} more` : ''}: the name fits no screen and state of areas.json, so the page does not show it. A picture of what was built is called S-001-AAA-price-1440.png, or with a state S-001-AAA-price-waits-1440.png`)
   return { screens, pictures }
 }
 
 const REPORTS = 'research/delivery/reports'
 /**
  * The screenshots of what was built, found by their name in the folder of the reports:
- * <slice>-<AREA>-<screen>[-<state>]-<width>.webp, such as S-012-AAA-price-waits-1440.webp.
+ * <slice>-<AREA>-<screen>[-<state>]-<width>.webp, such as S-012-AAA-price-waits-1440.webp. One that begins with a slice
+ * and is called otherwise comes along without a screen, so that somebody hears of it.
  */
 function readBuilt(plan) {
   let names
@@ -109,8 +111,9 @@ function readBuilt(plan) {
   const screens = screensOf(plan.areas)
   const found = []
   for (const name of names) {
-    const [, slice, area, words, width] = /^(S-\d{3,})-([A-Z]{3})-([\w-]+)-(\d+)\.(?:webp|png|jpe?g)$/i.exec(name) ?? []
+    const [, slice, rest] = /^(S-\d{3,})-(.+)\.(?:webp|png|jpe?g)$/i.exec(name) ?? []
     if (!slice) continue
+    const [, area = '', words, width] = /^([A-Z]{3})-([\w-]+)-(\d+)$/i.exec(rest) ?? []
     const fits = (screen) => [null, ...(screen.states ?? [])].find((state) => slug(`${screen.id} ${state ?? ''}`) === slug(words))
     const screen = screens.find((one) => one.area === area.toUpperCase() && fits(one) !== undefined)
     found.push({ slice: slice.toUpperCase(), screen: screen?.ref ?? null, state: screen ? fits(screen) : null, width, file: `${REPORTS}/${name}` })

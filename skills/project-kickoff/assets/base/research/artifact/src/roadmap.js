@@ -108,8 +108,20 @@ function laterSection() {
     return s ? `Comes with <a href="#slice-${slug(s.id)}">${esc(s.id)}</a>${m ? `, ${w('milestone')} <a href="#milestone-${slug(m.id)}">${esc(m.id)}, ${esc(m.title)}</a>` : ''}` : ''
   }
   const row = (f) => `<li><span><a href="#feature-${slug(f.id)}"><b>${esc(f.title)}</b></a></span><span>${f.until ? `Until then: ${inl(f.until)}` : inl(f.simple || f.oneLiner)}</span><span class="small muted">${comes(f)}</span></li>`
-  const byArea = AREAS.map((a) => [a, all.filter((f) => f.area === a.id)]).filter(([, own]) => own.length)
-  return section('roadmap-later', 'What comes later, and why', plural(all.length, 'feature'), `<div class="xps">${byArea.map(([a, own], i) => xp(esc(a.name), own.length, `<ul class="lines">${own.map(row).join('')}</ul>`, i === 0)).join('')}</div>`)
+  const byArea = (rows, open) =>
+    `<div class="xps">${AREAS.map((a) => [a, rows.filter((f) => f.area === a.id)])
+      .filter(([, own]) => own.length)
+      .map(([a, own], i) => xp(esc(a.name), own.length, `<ul class="lines">${own.map(row).join('')}</ul>`, open && i === 0))
+      .join('')}</div>`
+  // "until" says what people do meanwhile. Those features are missed in the first release, so the owner asks for them first.
+  const [missed, others] = [all.filter((f) => f.until), all.filter((f) => !f.until)]
+  const group = (title, rows, open) => `<div class="sheetbox pad stack"><h3 class="h3">${title} <span class="k">${rows.length}</span></h3>${byArea(rows, open)}</div>`
+  return section(
+    'roadmap-later',
+    'What comes later, and why',
+    plural(all.length, 'feature'),
+    missed.length && others.length ? group('Done in another way until then', missed, true) + group('Comes on top later', others) : byArea(all, true),
+  )
 }
 
 // ------------------------------------------------------------------ slices

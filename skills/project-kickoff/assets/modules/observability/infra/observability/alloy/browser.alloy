@@ -55,19 +55,19 @@ loki.process "browser" {
 
 	// password=…, "token": …
 	stage.replace {
-		expression = `(?i)(?:pass(?:word|wd|phrase|code)(?:[ _-]?hash)?|pwd|token|secret|credentials?|(?:api|access|private|secret|signing|encryption)[ _-]?key(?:[ _-]?id)?)[^A-Za-z0-9 ]{0,4} *[:=] *["'\\([]{0,4}((?:[^[:space:],;&"'<>{}\\]|[,;\\][^[:space:]"'\\])+)`
+		expression = `(?i)(?:pass(?:word|wd|phrase|code)(?:[ _-]?hash)?|pwd|token|secret|credentials?|(?:api|access|private|secret|signing|encryption)[ _-]?key(?:[ _-]?id)?)[^A-Za-z0-9 ]{0,4} *(?:[:=]|\\u003d) *["'\\([]{0,4}((?:[^[:space:],;&"'<>{}\\]|[,;\\][^[:space:]"'\\])+)`
 		replace    = "[REDACTED]"
 	}
 
 	// The same in quotation marks, where a value can have blanks.
 	stage.replace {
-		expression = `(?i)(?:pass(?:word|wd|phrase|code)(?:[ _-]?hash)?|pwd|token|secret|credentials?|(?:api|access|private|secret|signing|encryption)[ _-]?key(?:[ _-]?id)?)[^A-Za-z0-9 ]{0,4} *[:=] *[\\([]{0,4}["']((?:[^"']|["'][A-Za-z0-9])*[^"'\\])`
+		expression = `(?i)(?:pass(?:word|wd|phrase|code)(?:[ _-]?hash)?|pwd|token|secret|credentials?|(?:api|access|private|secret|signing|encryption)[ _-]?key(?:[ _-]?id)?)[^A-Za-z0-9 ]{0,4} *(?:[:=]|\\u003d) *[\\([]{0,4}["']((?:[^"']|["'][A-Za-z0-9])*[^"'\\])`
 		replace    = "[REDACTED]"
 	}
 
 	// In the query of an address.
 	stage.replace {
-		expression = `(?i)(?:[?&;]|%3f|%26|\\u0026)(?:[a-z0-9_-]*(?:token|secret|password|signature|credential|key)|sig|code)(?:=|%3d)([^&# "'<>\\]+)`
+		expression = `(?i)(?:[?&;#]|%(?:25)*(?:3f|26|23)|\\u0026)(?:[a-z0-9_-]*(?:token|secret|password|signature|credential|key(?:[_-]?id)?)|sig|code)(?:=|%(?:25)*3d|\\+u003d)([^&# "'<>\\]+)`
 		replace    = "[REDACTED]"
 	}
 
@@ -83,9 +83,9 @@ loki.process "browser" {
 		replace    = "[REDACTED]"
 	}
 
-	// What Faro itself adds to a line: the query of the page's address, and who is signed in.
+	// What Faro itself adds to a line: the query of the page's address, escaped or not, and who is signed in.
 	stage.replace {
-		expression = ` page_url="?[^ "?#]*[?#]([^ "]+)`
+		expression = `(?i) page_url="?[^ "?#]*?(?:[?#]|%(?:25)*(?:3f|23))([^ "]+)`
 		replace    = "[REDACTED]"
 	}
 

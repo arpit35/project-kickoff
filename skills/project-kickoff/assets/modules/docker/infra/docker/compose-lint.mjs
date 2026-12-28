@@ -3,7 +3,7 @@
 // so that a private setting cannot hide a finding.
 //
 //   ports     each published port is bound to 127.0.0.1 (anything else is open to the whole network you are on), and
-//             comes from a *_HOST_PORT variable, so that a second stack can move it. No `network_mode: host`
+//             comes from a variable, so that a second stack can move it. No `network_mode: host`
 //   names     no fixed container, volume or network name: the project name keeps two stacks apart
 //   images    a pulled image has a digest, and so has everything that the Dockerfile of a built one pulls. One that is
 //             built on Node has the version of .nvmrc, or what is tested is not what is delivered
@@ -18,7 +18,7 @@ import { spawnSync } from 'node:child_process'
 import { existsSync, readFileSync } from 'node:fs'
 import { basename, isAbsolute, join } from 'node:path'
 
-import { examplesOf, isMain, PLACEHOLDER, ROOT } from './init-env.mjs'
+import { examplesOf, isMain, PLACEHOLDER, ROOT } from './common.mjs'
 
 const HELP = `
 node infra/docker/compose-lint.mjs                   checks the stack and what it includes (needs Docker Compose)
@@ -45,6 +45,32 @@ export function variablesOf(texts) {
     const code = text.replace(/^\s*#.*$/gm, '').replaceAll('$$', '')
     for (const [, name, fallback] of code.matchAll(/\$\{([A-Za-z_]\w*)(?::?-([^}]*))?/g)) {
       if (!found.get(name)) found.set(name, fallback ?? null)
+    }
+  }
+  return found
+}
+
+const hostPorts = (names) => new Set([...names].filter((name) => name.endsWith('_HOST_PORT')))
+
+/**
+ * The variables that move a published port: every one that stands for the machine's port in a `ports:` entry, and
+ * each *_HOST_PORT, wherever it is written.
+ */
+export function portNames(texts) {
+  const found = hostPorts(variablesOf(texts).keys())
+  for (const text of texts) {
+    // `<NAME>` for a variable, so that the colons and commas of its default do not count.
+    const code = text.replace(/(^|[ \t])#.*$/gm, '$1').replace(/\$\{([A-Za-z_]\w*)[^}]*\}/g, '<$1>')
+    const entries =
+      /^([ \t]*)(?:.*?[\s{,])?ports:[ \t]*(?:!\w+[ \t]*)?(?:\[([^\]]*)\]|\r?\n((?:\1(?:[ \t]+\S|- ).*(?:\r?\n|$)|[ \t]*\r?\n)*))/gm
+    for (const [, , list, block] of code.matchAll(entries)) {
+      for (const line of list === undefined ? block.split('\n') : list.split(',')) {
+        const entry = line.replace(/^\s*-?\s*/, '')
+        const published = /\bpublished:\s*([^,}]*)/.exec(entry)?.[1]
+        // The short form is [address:]port:port in the container; in the long one every line has a key.
+        const host = published ?? (/^\w+:\s/.test(entry) ? '' : (entry.split(':').at(-2) ?? ''))
+        for (const [, name] of host.matchAll(/<(\w+)>/g)) found.add(name)
+      }
     }
   }
   return found
@@ -119,14 +145,15 @@ function pinnedNode(root, text) {
 }
 
 /**
- * Every finding in a resolved model: `[{ rule, where, message }]`. `variables` and `documented` come from the two
+ * Every finding in a resolved model: `[{ rule, where, message }]`. `variables`, `moving` and `documented` come from the
  * functions above, `readDockerfile(path)` returns the text of a built service's Dockerfile, `nodeFor(text)` the version of
  * Node that the project pins for it. What is not given is not checked.
  */
-export function lintModel(model, { variables, documented, readDockerfile, nodeFor } = {}) {
+export function lintModel(model, { variables, moving, documented, readDockerfile, nodeFor } = {}) {
   const findings = []
   const add = (rule, where, message) => findings.push({ rule, where, message })
 
+  const movers = moving ?? hostPorts(variables?.keys() ?? [])
   const movable = new Set()
   for (const [name, fallback] of variables ?? []) {
     if (documented && !COMPOSE_OWN.test(name) && !documented.has(name)) {
@@ -139,7 +166,7 @@ export function lintModel(model, { variables, documented, readDockerfile, nodeFo
         `has a default in a Compose file; write \${${name}:?…} and ${PLACEHOLDER} in the example file`,
       )
     }
-    if (!name.endsWith('_HOST_PORT') || !fallback) continue
+    if (!movers.has(name) || !fallback) continue
     if (movable.has(fallback)) add('ports', name, `has the default ${fallback}, which another variable has too`)
     movable.add(fallback)
   }
@@ -152,7 +179,7 @@ export function lintModel(model, { variables, documented, readDockerfile, nodeFo
       const where = `${port.published || 'a random port'} to ${port.target}`
       if (port.host_ip !== '127.0.0.1') add('ports', name, `${where} is open on ${port.host_ip || 'every interface'}`)
       if (variables && !movable.has(String(port.published))) {
-        add('ports', name, `${where} is not the default of a *_HOST_PORT variable`)
+        add('ports', name, `${where} is not the default of a variable, so nothing can move it`)
       }
     }
     if (service.build) {
@@ -252,8 +279,10 @@ function check(argv, root) {
     throw new UsageError(`cannot read the model: ${error.message}`)
   }
   const read = (path) => readFileSync(path, 'utf8')
+  const texts = stack.map((path) => read(join(root, path)))
   const findings = lintModel(model, {
-    variables: variablesOf(stack.map((path) => read(join(root, path)))),
+    variables: variablesOf(texts),
+    moving: portNames(texts),
     documented: new Set(examplesOf(root).flatMap((file) => [...documentedIn(read(file))])),
     readDockerfile: (path) => (existsSync(path) ? read(path) : null),
     nodeFor: (text) => pinnedNode(root, text),

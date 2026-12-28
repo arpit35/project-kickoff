@@ -43,6 +43,35 @@ test('a .gitkeep in a filled folder is named, and one that holds an empty folder
   assert.deepEqual(only(root, 'leftovers').items, ['docs/adr/.gitkeep: the folder has files now, so nothing needs it']);
 });
 
+test('a script that imports a file the project does without cannot start, and is named', (t) => {
+  const script = (text) => ({
+    'research/.kickoff-files.json': { files: { 'infra/try.mjs': 'x', 'infra/gone.mjs': 'x', 'infra/lib/one.mjs': 'x' } },
+    'infra/try.mjs': text,
+    'infra/lib/one.mjs': "export * from '../two.mjs'\n",
+    'infra/two.mjs': '',
+    // What the project wrote itself is its own business.
+    'own.mjs': "import './nowhere.mjs'\n",
+  });
+  const whole = "import path from 'node:path'\nimport { one } from './lib/one.mjs'\nconst sample = `\n  import './no.mjs'`\n";
+  assert.equal(only(healthy(t, script(whole)), 'imports').status, 'ok');
+  const root = healthy(t, {
+    ...script(`${whole}import {\n  a,\n  b,\n} from "./common.mjs"\nimport '../setup.mjs'\n`),
+    'research/kickoff.json': { ...ANSWERS, leftOut: ['infra/common.mjs'] },
+  });
+  const check = only(root, 'imports');
+  assert.deepEqual(
+    [check.status, check.summary, check.items],
+    [
+      'fail',
+      '1 script that cannot start',
+      [
+        'infra/try.mjs imports infra/common.mjs, which this project does without',
+        'infra/try.mjs imports setup.mjs, which is not there',
+      ],
+    ],
+  );
+});
+
 test('a server that the agents use and nobody connected is named', (t) => {
   const file = '.claude/agents/slice-implementer.md';
   const uses = { [file]: agent('slice-implementer', 'tools: Read, mcp__21st__find, mcp__21st__check, mcp__my_db__query\n') };

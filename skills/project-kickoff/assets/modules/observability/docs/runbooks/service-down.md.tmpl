@@ -81,6 +81,29 @@ The alert resolves within a minute. Write down why nothing caught it before.
 
 The share is below the limit again. An error that people could cause themselves (a wrong value) should have been a 4xx: correct that too, or it wakes you again.
 
+## RefusalsSpike
+
+**Alert:** more than 30% of a service's answers were 401 (not signed in) or 403 (not allowed), at least a hundred of them in five minutes, for five minutes.
+
+**Impact:** one of two. People who are signed in are refused: for them the product is down, and ServerErrorsHigh does not see it. Or somebody tries tokens and addresses, and nobody notices anything.
+
+### First checks
+
+1. Sign in yourself and open a page with your own data. Refused? Then it is ours, and as urgent as ServiceDown.
+2. "Errors by route and status" on the dashboard "Services": 401 or 403, one route or all of them, since when? All routes since a release: a setting. One route with 403: a permission. Many addresses that nobody links to: somebody tries.
+3. One of the refused requests in the logs of that service: the line says why (issuer, audience, expired, role), never the token.
+
+### What to do
+
+- **401 for everybody:** the API does not accept the tokens it gets. Compare its issuer and its audience with what sign-in puts into a token, see whether it can fetch the keys of sign-in, and look at the clocks of both machines. Put the old value back.
+- **403 on one route:** a role or a permission changed. Go back, and add the test for that role which was missing.
+- **An app that asks again and again** after its sign-in has ended: a fault in the app. It has to stop after the first 401 and send the person to sign in.
+- **Somebody tries:** refusing is right. Block the address in front of the product, where it is known, and lower the limit for requests without sign-in. An answer with 200 among them is a case of its own: end those sessions, and call the owner.
+
+### When it is over
+
+The share is where it was. When it was a release, add a request with a real sign-in to what is checked after each one.
+
 ## SlowAnswers
 
 **Alert:** one answer in twenty took longer than a second, for ten minutes, with at least twenty requests in five minutes.

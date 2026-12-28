@@ -13,6 +13,35 @@ const JWT = ['eyJhbGciOiJIUzI1NiJ9', 'eyJzdWIiOiJ1c2VyLTEifQ', 'c2lnbmF0dXJlLXZh
 const EMAIL = join('ada.lovelace', '@', 'example.com')
 const HEX = '9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08'
 
+/** What a secret in an address is called, and how the signs around it are written once that address stands in another text. */
+const NAMES = [
+  ...['access_token', 'id_token', 'refresh_token', 'token', 'code', 'client_secret', 'secret', 'password'],
+  ...['api_key', 'apikey', 'key', 'signature', 'sig', 'AWSAccessKeyId', 'X-Amz-Signature', 'X-Amz-Credential'],
+  ...['X-Amz-Security-Token', 'X-Goog-Signature', 'X-Goog-Credential'],
+]
+const BEFORE = [
+  '?',
+  '&',
+  ';',
+  '#',
+  '&amp;',
+  '\\u0026',
+  '\\\\u0026',
+  '%3F',
+  '%3f',
+  '%26',
+  '%23',
+  '%253F',
+  '%2526',
+  '%25253F',
+]
+const EQUALS = ['=', '%3D', '%3d', '%253D', '\\u003d']
+const inAddress = (name, before, equals) => `GET /back${before}${name}${equals}${TOKEN} took 12 ms`
+/** Every name with every way to write the signs around it: `[the text, its secret]`. */
+export const ADDRESSES = NAMES.flatMap((name) =>
+  BEFORE.flatMap((before) => EQUALS.map((equals) => [inAddress(name, before, equals), TOKEN])),
+)
+
 /** `[what it is, the text, what may never come out of it]` */
 export const MASKED = [
   ['a password in a sentence', `sign-in failed with password=${WORD} for the user`, WORD],
@@ -51,6 +80,13 @@ export const MASKED = [
     String.raw`{"url":"/auth/callback?state=1\u0026code=${TOKEN}"}`,
     TOKEN,
   ],
+  // Each name, each sign before it and each one after it, for the running collector. The tests take all of ADDRESSES.
+  ...NAMES.map((name, n) => [
+    `${name} in an address`,
+    inAddress(name, BEFORE[n % BEFORE.length], EQUALS[n % EQUALS.length]),
+    TOKEN,
+  ]),
+  ['a password whose sign JSON has escaped', String.raw`{"line":"password\u003d${WORD}","n":7}`, WORD],
   ['a signed token', `the token ${JWT} has expired`, JWT],
   ['an email address', `no account for ${EMAIL}`, EMAIL],
   ['an email address in the query of an address', `/search?q=${EMAIL.replace('@', '%40')}`, 'lovelace'],
@@ -75,6 +111,8 @@ export const KEPT = [
   'image postgres:18.6@sha256:e3d24f6906d0760bf4da0dae872415391ededefad23fd471c47dc53b0ddf3c42',
   '{"route":"/orders","took":12,"password":"","user":7}',
   'File "/app/orders/service.py", line 42, in create',
+  String.raw`/files?page=2&sort=name\u0026dir=asc%26size%3D10%2526view%253Dlist`,
+  String.raw`a share of 100%25, R\u0026D, and 50%26 more`,
 ]
 
 /** Fields that go because of their name, whatever is in them. */

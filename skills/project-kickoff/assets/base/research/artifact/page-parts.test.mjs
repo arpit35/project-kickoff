@@ -79,6 +79,7 @@ test('every screen is in the gallery, and what is not drawn says why and who dra
   assert.match(html, /Not drawn yet<\/h2>[\s\S]*href="#screen-aaa-ulmo"><b>Ulmo<\/b>[\s\S]*It is &lt;one&gt; sentence\.[\s\S]*Slice <a href="#slice-s-002">S-002<\/a> draws it/)
   assert.match(html, /class="thumb"><img src="screens\/k-1440\.webp"/)
   assert.match(html, /thumb-plan" aria-hidden="true"/, 'the other one is a plan')
+  assert.match(html, /<span class="tag">Slice S-002 draws it<\/span>/, 'it does not read as if it were drawn')
   assert.match(p.open('#overview'), /Screens<\/span><span class="v">2<\/span><span class="s">1 drawn, in 2 areas/)
   p.open('#screen-aaa-ulmo')
   assert.match(p.text('area-body'), /Not drawn yet\.[\s\S]*Slice <a href="#slice-s-002">/)
@@ -98,6 +99,34 @@ test('the pictures come before the list of what is missing, and a line on top le
   const all = load(samplePlan(), PROGRESS, { sources: { screens } }).open('#screens')
   assert.match(all, /1 of 1 screen drawn\.</)
   assert.doesNotMatch(all, /screens-undrawn/)
+})
+
+test('a card shows a picture by the window it was taken in, not by how long the page is', () => {
+  const { screens } = withPictures()
+  screens[0].shots[0].sizes = [size('screens/k-1440.webp', 1440, 4200)]
+  Object.assign(screens[1], { drawn: true, by: null, shots: [{ state: null, shows: '', sizes: [size('screens/u-390.webp', 390, 300)] }] })
+  const html = load(samplePlan(), null, { sources: { screens } }).open('#screens')
+  assert.match(html, /class="thumb"><img src="screens\/k-1440\.webp"/)
+  assert.match(html, /class="thumb thumb-s"><img src="screens\/u-390\.webp"/)
+})
+
+test('the Overview shows every drawn screen, up to ten; four when fewer are drawn', () => {
+  const cards = (all, drawn) => {
+    const [one] = withPictures().screens
+    const screens = Array.from({ length: all }, (_, i) => ({ ...one, id: `AAA/n${i}`, ...(i >= drawn && { drawn: false, shots: [] }) }))
+    return load(samplePlan(), null, { sources: { screens } }).open('#overview').match(/class="sheetbox scr-card"/g).length
+  }
+  assert.deepEqual([cards(12, 7), cards(12, 12), cards(12, 1), cards(2, 1)], [7, 10, 4, 2])
+})
+
+test('a plan with nothing in its middle says so, and its last part takes the room', () => {
+  const plan = samplePlan()
+  plan.areas[0].screens[1].regions = [{ name: 'Brask', at: 'top', featureIds: ['AAA-02'] }, { name: 'Tuv', at: 'bottom', featureIds: [] }]
+  const p = load(plan, null)
+  p.open('#screen-aaa-ulmo')
+  assert.match(p.text('area-body'), /<div class="pl-body pl-open"><div class="pl-row pl-top">/)
+  p.open('#screen-aaa-kelder')
+  assert.match(p.text('area-body'), /<div class="pl-body">/)
 })
 
 test('a group of screens says how many cards it holds, so that small groups can share a row, in the order of the plan', () => {
@@ -150,15 +179,24 @@ test('what is parked, the owner’s own order and the project’s words are on t
     ownerFlow: [{ n: 1, title: 'Pay first', what: 'People pay before they see it.' }],
     changes: [{ from: 'Pay first', to: 'Try first', why: 'People leave at a wall.' }],
   }
-  const plan = { ...samplePlan(), words: [{ word: 'Kelder', meaning: 'Where things lie' }] }
+  const plan = { ...samplePlan(), words: [{ word: 'Kelder', meaning: 'Where things lie', not: 'cellar' }, { word: 'Ulmo', meaning: 'A tree' }] }
   const p = load(plan, null, { sources: { own } })
-  assert.match(p.open('#product'), /Words we use[\s\S]*<dt>Kelder<\/dt><dd>Where things lie/)
+  assert.match(p.open('#product'), /Words we use[\s\S]*<dt>Kelder<\/dt><dd>Where things lie <span class="muted small">Not: cellar<\/span><\/dd><dt>Ulmo<\/dt><dd>A tree<\/dd>/)
   p.open('#area-aaa')
   assert.match(p.text('area-body'), /<summary>Not part of this build <span class="k">1<\/span>[\s\S]*A third thing[\s\S]*Why not: Nobody asked for it\./)
   assert.match(p.text('area-body'), />2 features</)
   p.open('#area-bbb')
   assert.doesNotMatch(p.text('area-body'), /Not part of this build/)
+  assert.match(p.text('area-body'), /No features in this area yet/)
   assert.match(p.open('#flow'), /You had:<\/span> Pay first[\s\S]*<b>Try first<\/b>[\s\S]*People leave at a wall\.[\s\S]*The order you had in mind/)
+})
+
+test('an area of which nothing is built says so and opens what was thought of', () => {
+  const own = { parked: [{ id: 'BBB-09', title: 'A third thing', why: 'It is another product.', area: 'BBB' }] }
+  const p = load(samplePlan(), null, { sources: { own } })
+  p.open('#area-bbb')
+  assert.match(p.text('area-body'), /Nothing of this area is part of this build\.[\s\S]*<details class="xp" open><summary>Not part of this build[\s\S]*A third thing/)
+  assert.doesNotMatch(p.text('area-body'), /They arrive with the plan/)
 })
 
 /** The sample with a second version: one feature with what is done until then, and one that nobody builds yet. */
@@ -199,6 +237,18 @@ test('what comes later says what is done until then, and when it comes', () => {
   assert.match(roadmap, /Feature AAA-03<\/b><\/a><\/span><span>Until then: The team sends the list by email\.<\/span><span class="small muted">Comes with <a href="#slice-s-003">S-003<\/a>, milestone <a href="#milestone-m1">M1, Sharing/)
   assert.doesNotMatch(roadmap, /Feature BBB-01/, 'what no slice builds is not promised')
   assert.doesNotMatch(load(samplePlan(), PROGRESS).open('#roadmap'), /roadmap-later/)
+})
+
+test('what people do in another way until it comes stands apart from what is only added later', () => {
+  const plan = later()
+  plan.slices[2].featureIds.push('BBB-01')
+  const html = load(plan, PROGRESS).open('#roadmap-later')
+  assert.equal(badTag(html), null)
+  const [, missed, others] = html.slice(html.indexOf('id="roadmap-later"')).split('sheetbox pad stack')
+  assert.match(missed, /Done in another way until then <span class="k">1<[\s\S]*Feature AAA-03<\/b>/)
+  assert.match(others, /Comes on top later <span class="k">1<[\s\S]*Feature BBB-01<\/b>/)
+  assert.doesNotMatch(others.split('</section>')[0], /Until then/)
+  assert.doesNotMatch(load(later(), PROGRESS).open('#roadmap-later'), /Comes on top later/, 'one kind needs no heading')
 })
 
 test('every slice stands under the name of its milestone', () => {

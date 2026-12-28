@@ -243,7 +243,7 @@ and write the reason into the decisions log.
 | `wideFailure` | 3 | After this many failed main flows in a slice its last line asks for one checkpoint, once their common cause is repaired |
 | `hubLimit` | 12 | A file that more tests than this depend on counts as shared code |
 | `records` | the ledger, the lists beside it, reports, briefs, milestones | Files that may change while a check runs. The plan's files are not among them, because tests may read them |
-| `env` | `{}` | Environment variables for every command |
+| `env` | `{}` | Environment variables for every command. Those of Python (`PYTHON…`) never come from your shell, because `PYTHONOPTIMIZE` there would switch off every `assert`: one that the project needs stands here, for everybody |
 | `parallel` | 2 | Steps at once within one `group` |
 | `lock` | 1, 300 | `lookSeconds` between two looks at the lock; `goneAfterSeconds` without a sign of life, after which a holder counts as gone |
 | `quiet` | 40, 90, 5, 10 | When the computer counts as quiet: at most `processor` percent and `memory` percent in use, over `lookSeconds`. An editor and an open browser stay below 40 percent of the processor; above it something else is at work, and above 90 percent of the memory the system begins to swap. A measurement waits `waitMinutes` for it, then runs and says that it was not quiet. On macOS only the processor counts |

@@ -2,7 +2,7 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 
-import { ROOT } from './init-env.mjs'
+import { ROOT } from './common.mjs'
 
 /**
  * The text of a file, by its path from the root. At the source of the templates it ends in .tmpl and has marks around

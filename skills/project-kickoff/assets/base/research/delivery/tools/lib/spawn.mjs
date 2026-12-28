@@ -13,6 +13,13 @@ const isFile = (path) => {
 }
 const envKey = (env, name) => Object.keys(env).find((k) => k.toUpperCase() === name)
 
+/**
+ * An environment without Python's own variables (PYTHON…): with PYTHONOPTIMIZE no `assert` runs, and tests are green that
+ * checked nothing; PYTHONPATH finds other code than the project's. What a project needs of them is in `verify.env`.
+ */
+export const withoutPython = (env = process.env) =>
+  Object.fromEntries(Object.entries(env).filter(([name]) => !/^PYTHON/i.test(name)))
+
 /** The file a program's name starts, or null: a bare name is looked up in PATH, as the system would. */
 export function findProgram(
   command,

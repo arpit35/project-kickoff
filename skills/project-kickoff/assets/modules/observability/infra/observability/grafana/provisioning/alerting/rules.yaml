@@ -50,6 +50,46 @@ groups:
             People see failures now. The label service_name says where.
           runbook_url: docs/runbooks/service-down.md#servererrorshigh
 
+      - uid: refusals-spike
+        title: RefusalsSpike
+        condition: limit
+        data:
+          - refId: share
+            relativeTimeRange: { from: 600, to: 0 }
+            datasourceUid: prometheus
+            model:
+              refId: share
+              instant: true
+              range: false
+              # The share of answers that say "sign in first" (401) or "not for you" (403), for each service. Below a hundred
+              # of them in five minutes it is a few people, or one page that was left open.
+              expr: >-
+                sum by (service_name) (rate(http_server_request_duration_seconds_count{http_response_status_code=~"401|403"}[5m]))
+                / sum by (service_name) (rate(http_server_request_duration_seconds_count[5m]))
+                and on (service_name)
+                sum by (service_name) (increase(http_server_request_duration_seconds_count{http_response_status_code=~"401|403"}[5m])) >= 100
+          - refId: limit
+            relativeTimeRange: { from: 0, to: 0 }
+            datasourceUid: __expr__
+            model:
+              refId: limit
+              type: threshold
+              expression: share
+              conditions:
+                # 30% to begin with. An app that asks once to learn whether it is signed in has some always: go above that.
+                - evaluator: { type: gt, params: [0.3] }
+        for: 5m
+        # Nobody was refused, or nobody asked.
+        noDataState: OK
+        execErrState: Error
+        labels: { severity: ticket }
+        annotations:
+          summary: A service refuses far more requests than usual (401, 403)
+          description: >-
+            Either people who are signed in are refused, or somebody tries addresses and tokens. No other alert sees it,
+            because the service itself is well. The label service_name says where.
+          runbook_url: docs/runbooks/service-down.md#refusalsspike
+
       - uid: slow-answers
         title: SlowAnswers
         condition: limit

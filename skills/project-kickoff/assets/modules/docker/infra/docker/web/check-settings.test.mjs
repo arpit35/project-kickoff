@@ -36,6 +36,15 @@ function start(values) {
   return { status, said: (stdout + stderr).trim() }
 }
 
+it('the log keeps the path of an address and nothing behind it, also when an app escaped the address once more', () => {
+  const text = readFileSync(join(HERE, 'default.conf'), 'utf8')
+  const [, pattern] = /"~[*](.*without_query.*)" [$]without_query;/.exec(text)
+  const logged = (address) => new RegExp(pattern, 'i').exec(address).groups.without_query
+  for (const sign of ['?', '%3F', '%3f', '%253F', '%23', '%2523'])
+    assert.equal(logged(`/back${sign}code=x`), '/back', sign)
+  for (const path of ['/', '/a%20b/50%25.txt']) assert.equal(logged(path), path)
+})
+
 describe('the settings of the web container', { skip: !shell && 'there is no POSIX shell here' }, () => {
   it('that the image brings are good', () => {
     assert.equal(Object.keys(DEFAULTS).length, 7)

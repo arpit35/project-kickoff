@@ -5,14 +5,14 @@
 import { readdirSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 
-import { readText } from './cli.mjs'
+import { designRecord } from '../../delivery/tools/lib/growing.mjs'
+import { count, readText } from './cli.mjs'
 import { CLOSED_SLICE, inPlanOrder, isLive } from './plan.mjs'
 import { pathsMeet } from './write-sets.mjs'
 
 /** Where a part of a screen can stand. "full" is the whole screen, or what works behind it and has no place. */
 export const PLACES = ['top', 'left', 'center', 'right', 'bottom', 'drawer', 'modal', 'full']
 
-const DESIGN = 'docs/design'
 const PICTURE = /\.(webp|png|jpe?g)$/i
 const SCREEN_ID = /^[a-z0-9]+(-[a-z0-9]+)*$/
 
@@ -30,18 +30,12 @@ export const screensOf = (areas) =>
 export const refOf = (name, area) => (String(name).includes('/') ? String(name) : `${area}/${name}`)
 
 /**
- * The folder of the design of record, such as docs/design/harbour, or null while there is none: from
- * `design.record` in delivery.config.json, else from the line "Design of record" on the index page of docs/design/,
- * else the only folder there that holds a screens.json.
+ * Where a slice puts the drawing of one screen: the draft, and a folder for its pictures. With paths of its own two
+ * slices can draw at the same time; the list screens.json is a record that both may add to.
  */
-export function designRecord(root, config = {}) {
-  const given = config.design?.record
-  if (filled(given)) return given.replace(/^\.\//, '').replace(/\/+$/, '')
-  const line = /^\*{0,2}Design of record:?\*{0,2}:?(.*)$/im.exec(readText(join(root, DESIGN, 'README.md')) ?? '')?.[1] ?? ''
-  const named = /(?:docs\/design\/|\.\/)?([\w.-]+)\/(?:README\.md)?/.exec(line)?.[1]
-  if (named) return `${DESIGN}/${named}`
-  const folders = foldersIn(join(root, DESIGN)).filter((name) => readText(join(root, DESIGN, name, 'screens.json')) !== null)
-  return folders.length === 1 ? `${DESIGN}/${folders[0]}` : null
+export function placesOf(ref, record) {
+  const name = ref.toLowerCase().replace('/', '-')
+  return [`${record}/drafts/${name}.html`, `${record}/screens/${name}/**`]
 }
 
 /**
@@ -111,16 +105,6 @@ export const drawingsFor = (slice, plan, drawings = readDrawings(plan)) =>
   drawingsOf(plan, drawings)
     .filter(({ screen }) => list(slice.drawings).includes(screen))
     .map((entry) => ({ ...entry, draws: entry.by === slice.id }))
-
-function foldersIn(path) {
-  try {
-    return readdirSync(path, { withFileTypes: true })
-      .filter((entry) => entry.isDirectory())
-      .map((entry) => entry.name)
-  } catch {
-    return []
-  }
-}
 
 const isFile = (path) => statSync(path, { throwIfNoEntry: false })?.isFile() ?? false
 
@@ -244,6 +228,16 @@ function checkDrawings(ctx, screens, { record, file, entries, problem }) {
       if (left.length) ctx.note(where, `no picture shows it in the state ${left.map((state) => `"${state}"`).join(', ')}`)
     } else if (drawn === false) checkDrawer(ctx, where, screen, by, order.get(screen), record)
   }
+  checkWide(ctx, record)
+}
+
+/** Two slices that may both write the whole folder of the design cannot run side by side, though each draws its own screens. */
+function checkWide({ plan, note }, record) {
+  const isWhole = (path) => `${record}/`.startsWith(`${String(path).replace(/\/\*{1,2}$/, '')}/`)
+  const wide = plan.slices.filter((slice) => !CLOSED_SLICE.includes(slice.status) && list(slice.drawings).length && list(slice.writeSet).some(isWhole))
+  if (wide.length < 2) return
+  const names = wide.slice(0, 5).map((slice) => slice.id).join(', ')
+  note('slices.json', `${count(wide.length, 'slice')} may write all of ${record} (${names}${wide.length > 5 ? ', …' : ''}), so no two of them can run side by side: name the paths of their screens instead, such as ${placesOf(wide[0].drawings[0], record).join(' and ')}`)
 }
 
 /** A screen without a picture needs the slice that draws it, and that slice needs the right to write there. */
@@ -251,8 +245,8 @@ function checkDrawer(ctx, where, screen, by, builders, record) {
   const done = list(builders).filter((slice) => CLOSED_SLICE.includes(slice.status))
   if (done.length) ctx.gap(where, `was built by ${done.map((slice) => slice.id).join(', ')} and has no picture: add the pictures of what was built`)
   else if (by) {
-    if (!list(list(builders).find((slice) => slice.id === by).writeSet).some((path) => pathsMeet(path, record)))
-      ctx.gap(`slices.json ${by}`, `is the first to build ${screen}, which is not drawn: it draws it, so its write set needs ${record}/**`)
+    if (!list(list(builders).find((slice) => slice.id === by).writeSet).some((path) => pathsMeet(path, `${record}/screens`)))
+      ctx.gap(`slices.json ${by}`, `is the first to build ${screen}, which is not drawn: it draws it, so its write set needs ${placesOf(screen, record).join(' and ')}`)
   } else if (cutFeatures(ctx, screen)) ctx.gap(where, 'is not drawn, and no slice names it in "drawings", so nobody draws it')
 }
 

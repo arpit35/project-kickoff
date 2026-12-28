@@ -7,7 +7,7 @@ import { test } from 'node:test'
 import { fileURLToPath } from 'node:url'
 
 import { splitSections } from './lib/process.mjs'
-import { PROGRESS, badTag, emptyPlan, largePlan, load, page, samplePlan, withSettings } from './lib/testing.mjs'
+import { PROGRESS, badTag, emptyPlan, largePlan, load, own, page, samplePlan, withSettings } from './lib/testing.mjs'
 
 const here = dirname(fileURLToPath(import.meta.url))
 const PROCESS = `# How we work
@@ -37,14 +37,15 @@ run <all>
 `
 const SHEETS = ['#overview', '#research', '#product', '#product-all', '#screens', '#examples', '#flow', '#decisions', '#decisions-log', '#roadmap', '#process']
 
-for (const [name, plan, progress] of [
+for (const [name, plan, progress, options] of [
   ['a full plan', samplePlan(), PROGRESS],
+  ['the page with this project’s own settings', samplePlan(), PROGRESS, { page: own }],
   ['a plan without progress', samplePlan(), null],
   ['an empty plan', emptyPlan(), null],
   ['a large plan with words of its own', largePlan(), PROGRESS],
 ])
   test(`${name}: every sheet is drawn, well formed and without holes`, () => {
-    const p = load(plan, progress)
+    const p = load(plan, progress, options)
     for (const hash of SHEETS) {
       assert.ok(p.open(hash).length > 200, `${hash} is empty`)
       const all = p.all()
@@ -52,6 +53,20 @@ for (const [name, plan, progress] of [
       for (const id of ['view', 'area-body', 'dlist', 'sl-table', 'hh-table']) assert.equal(badTag(p.text(id)), null, `${hash}, #${id}`)
     }
   })
+
+test('the settings on <html> are ones the page knows, and the other tests do not depend on them', () => {
+  const [html] = /<html [^>]*>/.exec(own)
+  assert.match(html, /data-words="(project|plain)"/, 'theme.md says what the two mean')
+  assert.match(html, /^<html lang="[\w-]+"/)
+  const plain = load(samplePlan(), PROGRESS, { page: page.replace('data-words="project"', 'data-words="plain"') })
+  assert.notEqual(plain.open('#roadmap'), load(samplePlan(), PROGRESS).open('#roadmap'))
+})
+
+test('the Overview does not say that nothing is built when slices are, and no user notices them yet', () => {
+  const text = (progress) => load(samplePlan(), { ...progress, whatsNew: [] }).open('#overview')
+  assert.match(text(PROGRESS), /Nothing yet that a user would notice\.[\s\S]*1 slice is built: <a href="#roadmap">/)
+  assert.match(text({ ...PROGRESS, status: { ...PROGRESS.status, slices: {} } }), /Nothing built yet\./)
+})
 
 test('the process is told in the words of the project’s own file, with its settings', () => {
   const plan = { ...samplePlan(), process: { file: 'process.md', config: 'config.json', settings: [['maxAgents', 7], ['ownSetting', 'yes']], ...splitSections(PROCESS) } }

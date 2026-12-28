@@ -64,6 +64,7 @@ export function sampleProject(t, change = () => {}) {
   return {
     repo, slice,
     verify: (...args) => repo.run('verify', ['--slice', slice, ...args]),
+    verifyWith: (more, ...args) => repo.run('verify', ['--slice', slice, ...args], { more }),
     summary: (mode) => JSON.parse(repo.read(`research/delivery/logs/${slice}/summary-${mode}.json`)),
   }
 }

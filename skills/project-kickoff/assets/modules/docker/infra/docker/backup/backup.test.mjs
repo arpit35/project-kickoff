@@ -3,7 +3,7 @@ import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, it } from 'node:test'
 
-import { ROOT } from '../init-env.mjs'
+import { ROOT } from '../common.mjs'
 import { main } from './backup.mjs'
 import { copiesIn, idOf, outdated, readPolicy } from './setup.mjs'
 import { shipped } from '../testing.mjs'

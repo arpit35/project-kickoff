@@ -1,11 +1,80 @@
 // What the scripts of the stack share: where a setting comes from, how a program is started, and what a message may
 // say. A secret is never an argument of a program, because every user of a machine can list those, and never printed.
 import { spawn, spawnSync } from 'node:child_process'
-import { existsSync, readFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { randomBytes } from 'node:crypto'
+import { existsSync, readdirSync, readFileSync, realpathSync } from 'node:fs'
+import { join, resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
 
-import { isMain, ROOT, valuesOf } from './init-env.mjs'
+/** The repository's root, two folders above this one. */
+export const ROOT = resolve(fileURLToPath(new URL('../../', import.meta.url)))
+/** What an example file says for a secret. */
+export const PLACEHOLDER = 'CHANGE_ME'
+const LINE = /^[ \t]*(?:export[ \t]+)?([A-Za-z_]\w*)[ \t]*=(.*)$/
+
+/** What a .env file sets, as Docker Compose reads it: `{ name: value }`, without quotes and comments behind a value. */
+export function valuesOf(text) {
+  const values = {}
+  for (const line of text.split(/\r?\n/)) {
+    const [, name, raw] = LINE.exec(line) ?? []
+    if (!name) continue
+    const quoted = /^\s*(["'])(.*?)\1/.exec(raw)
+    values[name] = quoted ? quoted[2] : raw.replace(/(^|\s)#.*$/, '').trim()
+  }
+  return values
+}
+
+/** The example files, the root's first. */
+export function examplesOf(root) {
+  const files = [join(root, '.env.example')]
+  const infra = join(root, 'infra')
+  if (existsSync(infra)) {
+    const names = readdirSync(infra, { recursive: true }).filter((name) => /(^|[\\/])env\.example$/.test(name))
+    files.push(...names.sort().map((name) => join(infra, name)))
+  }
+  return files.filter((file) => existsSync(file))
+}
+
+/**
+ * The new text of .env: `{ text, added: [names], secrets: [names] }`. A comment travels with the variable below it.
+ * Hexadecimal digits, because they need no quoting in a shell, a URL or this file.
+ */
+export function merge(current, examples, random = () => randomBytes(32).toString('hex')) {
+  const added = []
+  const secrets = []
+  const fill = (name, value) => {
+    if (!value.includes(PLACEHOLDER)) return value
+    secrets.push(name)
+    return value.replaceAll(PLACEHOLDER, random())
+  }
+  const known = new Set()
+  // A copy of the example may still hold the placeholder, which is not a value.
+  const lines = current.split(/\r?\n/).map((line) => {
+    const [, name, value] = LINE.exec(line) ?? []
+    if (!name) return line
+    known.add(name)
+    return value.includes(PLACEHOLDER) ? `${name}=${fill(name, value)}` : line
+  })
+  while (lines.at(-1) === '') lines.pop()
+  for (const example of examples) {
+    let comment = []
+    for (const line of example.split(/\r?\n/)) {
+      const [, name, value] = LINE.exec(line) ?? []
+      if (!name) {
+        comment = /^\s*#/.test(line) ? [...comment, line] : []
+        continue
+      }
+      if (!known.has(name)) {
+        known.add(name)
+        added.push(name)
+        lines.push(...comment, `${name}=${fill(name, value)}`)
+      }
+      comment = []
+    }
+  }
+  return { text: `${lines.join('\n')}\n`, added, secrets }
+}
 
 /** What CI and the scripts here know about the stack besides its Compose files. */
 export const SETTINGS = 'research/delivery/steps/docker.ci.json'
@@ -136,6 +205,12 @@ export function optionsOf(argv, options) {
     throw new Refusal(`${error.message.split('. ')[0]}; see --help`, 2)
   }
 }
+
+/** Whether the script at `url` is the one that was started, also through a linked folder. */
+export const isMain = (url) =>
+  Boolean(process.argv[1]) &&
+  existsSync(process.argv[1]) &&
+  realpathSync.native(process.argv[1]) === realpathSync.native(fileURLToPath(url))
 
 /** Runs `main(argv)` when the script at `url` was started, and turns a refusal into one line and its exit code. */
 export async function runMain(url, help, main) {

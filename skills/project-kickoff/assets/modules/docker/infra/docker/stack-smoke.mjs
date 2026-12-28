@@ -15,8 +15,7 @@ import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { setTimeout as pause } from 'node:timers/promises'
 
-import { complaint, finish, optionsOf, Refusal, runMain, startProgram } from './common.mjs'
-import { ROOT } from './init-env.mjs'
+import { complaint, finish, optionsOf, Refusal, ROOT, runMain, startProgram } from './common.mjs'
 
 const HELP = `
 node infra/docker/stack-smoke.mjs    tries every app of stack.smoke in research/delivery/steps/docker.ci.json

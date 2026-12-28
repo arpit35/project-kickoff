@@ -17,6 +17,7 @@ const NEXT = { leftOut: [{ id: 'S-004', reason: 'waits for S-002 (planned)' }], 
 const FILES = {
   '.gitignore': '.env\n.fake/\n.claude/worktrees/\nresearch/delivery/logs/\n',
   'CHANGELOG.md': '# Changelog\n', 'src/habits.txt': 'one\n', 'src/team.txt': 'one\n', 'src/other.txt': 'one\n',
+  'docs/design/calm/screens.json': { screens: [] },
   'research/plan/slices.json': { slices: [{ id: 'S-002', writeSet: ['src/team*'] }, { id: 'S-003', writeSet: ['src/other.txt'] }, { id: 'S-004' }, { id: 'S-005' }] },
   'research/delivery/briefs/S-002.md': '# S-002\n\n## Write set\n\n- `src/extra/**`\n\n## Notes\n\n`src/not-in-it.txt`\n',
   // The real one needs a whole plan; here only its exit code and its lines matter.
@@ -83,11 +84,12 @@ describe('lanes, from open to close', () => {
     write('src/extra/new.txt', 'x\n')
     write('src/habits.txt', 'from the lane\n')
     write('CHANGELOG.md', 'x\n')
+    write('docs/design/calm/screens.json', '{ "screens": [{ "screen": "ONE/list" }] }\n')
     write('incomplete', '')
     commitLane()
     const r = await worktree('check', 'S-002')
     assert.deepEqual(r.json.problems, ['the report: no evidence for AC-2', 'outside its write set and not explained in the report: incomplete, src/habits.txt'])
-    assert.deepEqual(r.json.outsideWriteSet, ['incomplete', 'src/habits.txt'], 'every slice may add its line to the changelog')
+    assert.deepEqual(r.json.outsideWriteSet, ['incomplete', 'src/habits.txt'], 'every slice may add to the changelog, and to the list of the drawn screens')
     git('rm', '-q', 'incomplete')
     write(REPORT, 'Status: implemented\n\n`src/habits.txt`: the list had to name the team.\n')
     commitLane()

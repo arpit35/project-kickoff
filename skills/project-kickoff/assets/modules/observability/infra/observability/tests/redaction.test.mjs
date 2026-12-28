@@ -5,7 +5,7 @@ import { existsSync } from 'node:fs'
 import { test } from 'node:test'
 
 import { exportsOf, parseAlloy, parseFile, regexOf, runStages, runStatements, statementsOf } from './alloy.mjs'
-import { DELETED, FIELDS_KEPT, KEPT, MASKED } from './cases.mjs'
+import { ADDRESSES, DELETED, FIELDS_KEPT, KEPT, MASKED } from './cases.mjs'
 
 const pipeline = parseFile(new URL('../alloy/pipeline.alloy', import.meta.url))
 const statements = statementsOf(pipeline)
@@ -49,6 +49,15 @@ for (const [place, clean] of Object.entries(PLACES)) {
       for (const secret of [secrets].flat()) ok(!left.includes(secret), `${what} came through: ${left}`)
       match(left, /\[REDACTED\]/, what)
     }
+  })
+
+  test(`a secret of an address is masked in ${place}, however the address is escaped`, () => {
+    // All in one text, because each text goes through every mask of the file.
+    const left = clean(ADDRESSES.map(([text]) => text).join(' and ')).split(' and ')
+    deepEqual(
+      left.filter((text, n) => text.includes(ADDRESSES[n][1]) || !text.endsWith('[REDACTED] took 12 ms')),
+      [],
+    )
   })
 
   test(`ordinary texts are left alone in ${place}`, () => {
@@ -101,6 +110,27 @@ test('the message of an exception goes, its type and the lines of code stay', ()
     const { attributes } = through(what, { attributes: { 'exception.message': 'Ada', 'exception.stacktrace': stack } })
     equal('exception.message' in attributes, false)
     equal(attributes['exception.stacktrace'], '\n  File "/app/a.py", line 4, in create\n')
+  }
+})
+
+test('what follows an escaped ? or # in an address goes as well', () => {
+  for (const [sent, kept] of [
+    ['/back%3Fnote%3Dada', '/back'],
+    ['/share%2523eyJhIjoxfQ', '/share'],
+    ['/a%20b/c?x=1', '/a%20b/c'],
+    ['/files/50%25.txt', '/files/50%25.txt'],
+  ]) {
+    const names = ['url.path', 'url.full', 'http.url', 'http.target']
+    const { attributes } = through('trace span', {
+      kind: 'client',
+      attributes: Object.fromEntries(names.map((name) => [name, sent])),
+    })
+    deepEqual(attributes, Object.fromEntries(names.map((name) => [name, kept])))
+    if (browser) {
+      const line = runStages(browser, 'browser', `kind=event page_url=https://example.com${sent} view_name=x`)
+      const rest = sent === kept ? '' : /[?#]|%(25)*(3F|23)/.exec(sent)[0] + '[REDACTED]'
+      equal(line, `kind=event page_url=https://example.com${kept}${rest} view_name=x`)
+    }
   }
 })
 

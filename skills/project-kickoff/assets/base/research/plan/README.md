@@ -85,15 +85,17 @@ stands there, with its pictures or with the reason why it has none yet.
 { "screens": [
   { "screen": "AAA/price", "state": "waits",        // no state: the normal case
     "shows": "…",                                   // one sentence, also for somebody who cannot see the picture
-    "pictures": { "1440": "screens/price-1440.webp", "390": "screens/price-390.webp" },   // width of the window: file
-    "source": "drafts/price.html?state=waits",      // what it was taken from; may be left out
+    "pictures": { "1440": "screens/aaa-price/waits-1440.webp", "390": "screens/aaa-price/waits-390.webp" },   // width of the window: file
+    "source": "drafts/aaa-price.html?state=waits",  // what it was taken from; may be left out
     "keep": "…" },                                  // what a builder may not lose; may be left out
   { "screen": "AAA/payment", "drawn": false, "why": "…" }] }
 ```
 
-Who draws a screen that has no picture is not written down: it is the first open slice that names it in `drawings`. The
-check says it when that slice may not write into the folder of the design, when no slice draws a screen, when a picture is
-missing, and when one lies in `screens/` that nothing names. The page finds pictures of what was really built by their
+Who draws a screen that has no picture is not written down: it is the first open slice that names it in `drawings`. Its
+write set holds the places of that screen alone, `drafts/aaa-price.html` and `screens/aaa-price/**`, so that several slices
+can draw at the same time. `screens.json` needs no line there: it is one of the records in `appendOnly`, and in a merge
+each screen keeps the entry of the slice that drew it. The check says it when that slice may not write pictures, when no
+slice draws a screen, when a picture is missing, and when one lies in `screens/` that nothing names. The page finds pictures of what was really built by their
 name, in `research/delivery/reports/`: `S-001-AAA-price-1440.webp`, or with a state `S-001-AAA-price-waits-1440.webp`. A
 state with several words is written with hyphens.
 
@@ -118,7 +120,9 @@ state with several words is written with hyphens.
 ```
 
 `parked` holds what this project does not build now and nobody wants to forget: `[{ "id": "AAA-09", "title": "…",
-"simple": "…", "why": "…" }]`. It is in no count, no slice and no release, and its id stays its own when it comes back.
+"simple": "…", "why": "…" }]`. It is in no count, no slice and no release, and its id stays its own when it comes back. For a
+feature that was planned completely before it was parked, `asPlanned` keeps it whole, criteria and all, as it stood under
+`features`; the page leaves that out.
 
 `changeLog` gets `{ "date": "…", "id": "AAA-01", "change": "…", "why": "…" }` for every change after the plan was
 approved.
@@ -231,7 +235,7 @@ Under `plan` in `research/delivery/delivery.config.json`. Every one has a defaul
 | `design`, beside `plan` | `{ "record": null, "pictureLimitMB": 10 }` | `record` is the folder of the design of record; `null` finds it through the line "Design of record" of the design's README. `pictureLimitMB` is how much of the pictures the review page takes into its one file; the page beside it has them all |
 | `kinds` | `infra`, `frontend`, `backend`, `fullstack`, `product`, `docs`, `tooling` | What a slice mostly is. `product` fits a tool, a library or a game. `docs` needs no tests, and `fix` always exists |
 | `language` | `en` | The language of the plan's texts. Another one switches off the checks for "Given … when … then …" and for vague words, which know English only |
-| `appendOnly` | those of `CHANGELOG.md`, `docs/whats-new.md` and `docs/data-map.md` that are there | Records every slice adds a line to. They do not keep two slices from running together |
+| `appendOnly` | those of `CHANGELOG.md`, `docs/whats-new.md` and `docs/data-map.md` that are there | Records every slice adds a line to. They do not keep two slices from running together. The `screens.json` of the design of record is always one of them |
 | `migrationFolders` | `migrations`, `migration`, `migrate`, `alembic` | Folder names of database migrations; add the one your tool uses. Two slices with one each never run together |
 | `sizing` | in `context-budget.mjs`, with reasons | What a slice costs in context, and its limits. Two of them are yours to set. `scale` moves all costs to your kind of project ([how to judge it](prompts/slicing.md#how-large)). `limit` is about 0.7 of the agents' context window; the default is for 1M tokens |
 
@@ -239,7 +243,8 @@ Under `plan` in `research/delivery/delivery.config.json`. Every one has a defaul
 
 1. Change the JSON files. New things get the next free id. What is no longer wanted stays: a slice gets the status
    `dropped`, a decision `overridden`, a point of the vision is struck through. A feature that is given up, or that waits
-   for a time nobody has planned, moves from `features` to `parked` of its file, with the reason. When a feature gets another
+   for a time nobody has planned, moves from `features` to `parked` of its file, with the reason and its whole text under
+   `asPlanned`. When a feature gets another
    place, its region in `areas.json` and the `drawings` of the slices move with it.
 2. After approval, a changed feature gets a line in its file's `changeLog`, and a changed decision one in
    `../delivery/decisions-log.md`.

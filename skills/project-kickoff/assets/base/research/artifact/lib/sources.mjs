@@ -3,7 +3,7 @@
 import { join } from 'node:path'
 
 import { readText } from '../../plan/lib/cli.mjs'
-import { tableRows, unlink } from './records.mjs'
+import { cellsOf, tableRows, unlink } from './records.mjs'
 
 const list = (value) => (Array.isArray(value) ? value : [])
 
@@ -11,7 +11,8 @@ const list = (value) => (Array.isArray(value) ? value : [])
 export function readOwn(plan, read) {
   const flow = read('research/plan/recommended-flow.json') ?? {}
   return {
-    parked: plan.featureDocs.flatMap(({ code, doc }) => list(doc.parked).map((item) => ({ ...item, area: code }))),
+    // `asPlanned`, the whole text of a feature that was planned once, is for whoever takes it up again.
+    parked: plan.featureDocs.flatMap(({ code, doc }) => list(doc.parked).map(({ asPlanned: _, ...item }) => ({ ...item, area: code }))),
     ownerFlow: flow.ownerFlow ?? [],
     changes: flow.changes ?? [],
     system: read('research/plan/areas.json')?.system ?? [],
@@ -30,10 +31,16 @@ export function readNotes(root, digest, notes) {
   return found
 }
 
-/** The words of the project with their meaning: the table "Word | Meaning" of the vision brief, when it has one. */
+/**
+ * The words of the project with their meaning: the table "Word | Meaning" of the vision brief, when it has one. The second
+ * column may be called "Means"; a third one, "Not", names the words that are not used for it.
+ */
 export function readWords(root, problems) {
   const file = 'research/00-vision-brief.md'
   const text = readText(join(root, file))
-  if (!/^\|\s*Word\s*\|\s*Meaning\s*\|/im.test(text ?? '')) return []
-  return tableRows(text, file, ['Word', 'Meaning'], problems).map(({ cells: [word, meaning] }) => ({ word, meaning }))
+  const [head] = /^\|\s*Word\s*\|\s*(?:Meaning|Means)\s*\|.*$/im.exec(text ?? '') ?? []
+  if (!head) return []
+  const columns = cellsOf(head)
+  const at = columns.findIndex((column) => /^not$/i.test(column))
+  return tableRows(text, file, columns, problems).map(({ cells }) => ({ word: cells[0], meaning: cells[1], ...(cells[at] && { not: cells[at] }) }))
 }

@@ -4,8 +4,7 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { basename, join } from 'node:path'
 
-import { lastLine, linesOf, Refusal, upperDrive } from './common.mjs'
-import { examplesOf } from './init-env.mjs'
+import { examplesOf, lastLine, linesOf, Refusal, upperDrive } from './common.mjs'
 
 /** The first that know `start_interval` in a health check. */
 const OLDEST = { engine: [25, 0], compose: [2, 24] }

@@ -7,7 +7,7 @@ import { dirname, join } from 'node:path'
 import { after, describe, it } from 'node:test'
 
 import { SETTINGS } from './common.mjs'
-import { addressLines, main } from './stack.mjs'
+import { addressLines, holderOf, main, planPorts } from './stack.mjs'
 
 const made = []
 after(() => made.forEach((dir) => rmSync(dir, { recursive: true, force: true })))
@@ -143,6 +143,63 @@ describe('what is in the way', () => {
     const root = repo({ '.env': 'DB_PASSWORD=x\n' })
     const mine = docker({ rows: [{ Service: 'db', State: 'running', Publishers: [{ PublishedPort: 5432 }] }] })
     assert.equal((await ask(['check'], root, mine, { taken: [5432, 8080] })).code, 0)
+  })
+})
+
+describe('ports', () => {
+  const plan = (more) =>
+    planPorts({
+      ports: [
+        { service: 'db', port: 5432 },
+        { service: 'web', port: 5433 },
+      ],
+      own: new Set(),
+      starting: new Set(['db', 'web']),
+      variables: new Map([
+        [5432, 'DB_HOST_PORT'],
+        [5433, 'WEB_HOST_PORT'],
+      ]),
+      mayMove: true,
+      holder: () => 'somebody',
+      isFree: async (port) => ![5432, 5434].includes(port),
+      ...more,
+    })
+
+  it('move to the next one that is free and that no other service wants', async () => {
+    const { moved, problems } = await plan()
+    assert.deepEqual([[...moved], problems], [[['DB_HOST_PORT', 5435]], []])
+  })
+
+  it('stay a problem when nothing can move them', async () => {
+    const { moved, problems } = await plan({ variables: new Map() })
+    assert.equal(moved.size, 0)
+    assert.match(problems[0], /it comes from no variable/)
+  })
+
+  it('name the program that holds them on each system', () => {
+    const answers = (known) => (command, args) => ({ ok: true, out: known[command] ?? '', args })
+    assert.equal(
+      holderOf(
+        5432,
+        'win32',
+        answers({
+          netstat: '  TCP  0.0.0.0:5432  0.0.0.0:0  LISTENING  71\n',
+          tasklist: '"postgres.exe","71","Services","0","9 K"',
+        }),
+      ),
+      'postgres.exe',
+    )
+    assert.match(holderOf(5432, 'win32', answers({})), /Windows itself/)
+    assert.equal(holderOf(5432, 'darwin', answers({ lsof: 'p71\ncpostgres\n' })), 'postgres')
+    assert.equal(
+      holderOf(
+        5432,
+        'linux',
+        answers({ ss: 'LISTEN 0 244 127.0.0.1:5432 0.0.0.0:* users:(("postgres",pid=71,fd=5))' }),
+      ),
+      'postgres',
+    )
+    assert.equal(holderOf(5432, 'linux', answers({})), 'a program of another user')
   })
 })
 

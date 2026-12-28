@@ -15,8 +15,7 @@
 // all other telemetry falls silent together with the product. It only reads, and needs no key.
 import { connect } from 'node:tls'
 
-import { Refusal } from './common.mjs'
-import { isMain } from './init-env.mjs'
+import { isMain, Refusal } from './common.mjs'
 
 const HELP = `
 node infra/docker/check-live.mjs --url https://app.example.com

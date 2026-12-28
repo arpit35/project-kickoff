@@ -21,7 +21,7 @@ import {
 } from './lib/repo.mjs'
 import { endRunning } from './lib/runner.mjs'
 import { makeSelector, namedFiles } from './lib/select.mjs'
-import { shownCommand } from './lib/spawn.mjs'
+import { shownCommand, withoutPython } from './lib/spawn.mjs'
 import { checkVersions } from './lib/versions.mjs'
 import {
   ALONE, factsOf, freshState, isInstalled, keepTrees, loadState, loadTree, logsOf, newRun, newestState, relativeLogs,
@@ -385,7 +385,7 @@ export async function main(argv) {
   onSignal(told)
   await execute({
     state, config, map: plan.map, folder: join(logsOf(args.slice), plan.folder), say,
-    env: { ...process.env, ...config.verify.env, ...laneEnv(lane) },
+    env: { ...withoutPython(), ...config.verify.env, ...laneEnv(lane) },
   })
   return finish(args, state, config)
 }

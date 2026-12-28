@@ -122,6 +122,10 @@ function oneArea(a) {
   const link = (x, words) =>
     x ? `<a href="#area-${slug(x.id)}"><span class="label">${words}</span><span>${esc(x.name)}</span></a>` : ''
   const screens = arr(screensOfArea.get(a.id))
+  const parked = arr(R.parked).filter((x) => x.area === a.id)
+  const none = parked.length
+    ? empty('Nothing of this area is part of this build.', 'What was thought of stands below, each with its reason.')
+    : empty('No features in this area yet.', 'They arrive with the plan.')
   const placed = new Set(screens.flatMap(featuresOn))
   const loose = ['On no screen', all.filter((f) => !placed.has(f.id)).map((f) => f.id)]
   // An area with one screen is that screen; with several, each has a card, and the features stand under its name.
@@ -137,21 +141,21 @@ function oneArea(a) {
       ${kv([['Who uses it', inl(a.whoUsesIt)], ['Address', a.route ? `<code>${esc(a.route)}</code>` : '']], 'kv-s')}
       ${screens.length === 1 ? screenBody(screens[0]) : screens.length ? screenCards(screens) : madeOf(a)}</div>
     <p class="muted small" style="margin-top: 18px">${plural(all.length, 'feature')}${shown.length !== all.length ? `, ${shown.length} shown` : ''}</p>
-    ${shown.length ? cards() : all.length ? noMatch() : empty('No features in this area yet.', 'They arrive with the plan.')}
-    ${parkedFold(arr(R.parked).filter((x) => x.area === a.id))}
+    ${shown.length ? cards() : all.length ? noMatch() : none}
+    ${parkedFold(parked, !all.length)}
     <nav class="pager" aria-label="Area by area">${link(AREAS[i - 1], '← Previous area')}${link(AREAS[i + 1], 'Next area →')}</nav>`
 }
 /** The parts of an area whose screens nobody described: a command, a library, or a plan from before there were screens. */
 const madeOf = (a) =>
   arr(a.regions).length ? `<div class="sheetbox pad stack" style="--gap: 6px"><span class="label">What it is made of</span>${list(a.regions)}</div>` : ''
-/** What the plan names and does not build. It is in no count. */
-const parkedFold = (rows) =>
+/** What the plan names and does not build. It is in no count. Where there is nothing else, the list is open. */
+const parkedFold = (rows, open) =>
   rows.length
-    ? `<div class="xps" style="margin-top: 22px">${xp('Not part of this build', rows.length, `<ul class="lines">${rows.map((x) => `<li><span><span class="k">${esc(x.id)}</span> <b>${esc(x.title)}</b></span>${x.simple ? `<span>${inl(x.simple)}</span>` : ''}<span class="muted">Why not: ${inl(x.why)}</span></li>`).join('')}</ul>`)}</div>`
+    ? `<div class="xps" style="margin-top: 22px">${xp('Not part of this build', rows.length, `<ul class="lines">${rows.map((x) => `<li><span><span class="k">${esc(x.id)}</span> <b>${esc(x.title)}</b></span>${x.simple ? `<span>${inl(x.simple)}</span>` : ''}<span class="muted">Why not: ${inl(x.why)}</span></li>`).join('')}</ul>`, open)}</div>`
     : ''
 /** The words of this project, from the table in the vision brief. */
 const wordsSection = () =>
-  arr(R.words).length ? section('product-words', 'Words we use', '', `<div class="sheetbox pad">${`<dl class="kv kv-s">${R.words.map((x) => `<dt>${esc(x.word)}</dt><dd>${inl(x.meaning)}</dd>`).join('')}</dl>`}</div>`) : ''
+  arr(R.words).length ? section('product-words', 'Words we use', '', `<div class="sheetbox pad">${`<dl class="kv kv-s">${R.words.map((x) => `<dt>${esc(x.word)}</dt><dd>${inl(x.meaning)}${x.not ? ` <span class="muted small">Not: ${inl(x.not)}</span>` : ''}</dd>`).join('')}</dl>`}</div>`) : ''
 
 function featureCard(f) {
   const open = PV.open.has(f.id)

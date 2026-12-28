@@ -322,7 +322,7 @@ test('both agents get the drawings of their screens, and the one that has to dra
     assert.match(brief, /- \*\*ONE\/list\*\* The list, `\/list`\. States: empty\. Drawn: .*`docs\/design\/calm\/screens\/list-1440\.png` \(1440 wide\)/)
     assert.match(brief, /Draft: `docs\/design\/calm\/drafts\/list\.html`\. Keep: The total stays in view\./)
   }
-  assert.match(builder, /\*\*ONE\/one\*\*.*Not drawn yet \(It follows the list\.\): draw it first/)
+  assert.match(builder, /\*\*ONE\/one\*\*.*Not drawn yet \(It follows the list\.\): draw it first.* \(draft and pictures: `docs\/design\/calm\/drafts\/one-one\.html`, `docs\/design\/calm\/screens\/one-one\/\*\*`\), name the pictures in/)
   assert.match(builder, /`research\/delivery\/reports\/S-002-<AREA>-<screen>\[-<state>\]-<width>\.png`/)
   assert.match(checker, /You did not build these screens, so you judge them/)
 })

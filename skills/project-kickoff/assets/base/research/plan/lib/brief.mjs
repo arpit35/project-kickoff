@@ -5,7 +5,7 @@ import { existsSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
 
 import { UsageError, readText } from './cli.mjs'
-import { drawingsFor, readDrawings } from './check-screens.mjs'
+import { drawingsFor, placesOf, readDrawings } from './check-screens.mjs'
 import { bullets } from './markdown.mjs'
 import { appliedOf, byId } from './plan.mjs'
 
@@ -162,7 +162,7 @@ export function screenLines(slice, plan) {
       const drawn = [`Drawn: ${pictures.join(', ')}.`, s.sources.length && `Draft: ${s.sources.map((path) => `\`${path}\``).join(', ')}.`, s.keep.length && `Keep: ${s.keep.join(' ')}`]
       const why = s.why ? ` (${s.why})` : ''
       const missing = s.draws
-        ? `Not drawn yet${why}: draw it first, in the look of the other pictures and in every state, wide and on a phone, name the pictures in \`${drawings.file}\`, then build it.`
+        ? `Not drawn yet${why}: draw it first, in the look of the other pictures and in every state, wide and on a phone${drawings.record ? ` (draft and pictures: ${placesOf(s.screen, drawings.record).map((path) => `\`${path}\``).join(', ')})` : ''}, name the pictures in \`${drawings.file}\`, then build it.`
         : `Not drawn yet${why}${s.by ? `; ${s.by} draws it` : ''}.`
       return [...about, ...(s.drawn ? drawn : [missing])].filter(Boolean).join(' ')
     }),

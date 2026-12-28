@@ -126,12 +126,13 @@ export function decideAll(target, items, record, { grows = false, earlier = new 
     const { join, ...plain } = file;
     const joined = join && results[open.indexOf(file)];
     if (!joined) return plain;
-    const { collisions, content, isRelaid } = joined;
+    const { collisions, content, isRelaid, twice } = joined;
     if (collisions.length > 0) return { ...plain, collides: collisions.length };
     // Only a hint for what the project has written there long ago is another one.
     if (isSameButLayout(plain.item.to, content, join.mine))
       return { item: plain.item, status: 'kept', hash: plain.hash };
-    return { ...plain, status: 'joined', write: plain.item.to, replaces: true, content, ...(isRelaid ? { isFormatted: true } : {}) };
+    const more = { ...(isRelaid ? { isFormatted: true } : {}), ...(twice.length > 0 ? { twice } : {}) };
+    return { ...plain, status: 'joined', write: plain.item.to, replaces: true, content, ...more };
   });
 }
 

@@ -1,10 +1,11 @@
 // The doctor's checks of what a choice or a merge leaves behind: files the project does without and still speaks of,
-// outside servers that nobody connected, protections that went with a replaced linter, and the memory nobody offered.
-// All of them are warnings: each may be meant that way.
+// scripts that need one of them, outside servers that nobody connected, protections that went with a replaced linter, and
+// the memory nobody offered. All but the scripts are warnings: each may be meant that way.
 import path from 'node:path';
 import { readLedger } from '../../assets/base/research/plan/lib/ledger.mjs';
 import { count } from './cli.mjs';
 import { lineAt } from './files.mjs';
+import { missingImports } from './imports.mjs';
 import { ok, skip, verdict } from './verdict.mjs';
 
 /** What was true when it was written stays as it is. */
@@ -60,6 +61,25 @@ export function checkLeftovers(project) {
       'Correct the sentence. A file whose time has come: take it out of "later" in research/kickoff.json and run ' +
       'scaffold.mjs, or give the reason for doing without it with --leave-out <path> --why "…".',
   });
+}
+
+/** Scripts of the skill that cannot start, because a file that they import did not come or went. */
+export function checkImports(project) {
+  const there = project.scaffolded.filter((file) => project.has(file));
+  const missing = missingImports(there, { textOf: (file) => project.text(file), has: (file) => project.has(file) });
+  return verdict(
+    missing.map(
+      ({ file, needs }) =>
+        `${file} imports ${needs}, which ${project.doesWithout(needs) ? 'this project does without' : 'is not there'}`,
+    ),
+    {
+      good: 'every script finds what it imports',
+      bad: `${count(new Set(missing.map(({ file }) => file)).size, 'script')} that cannot start`,
+      fix:
+        'Take the missing file out of "leftOut" or "later" in research/kickoff.json and run scaffold.mjs, or do without ' +
+        'the script that needs it too.',
+    },
+  );
 }
 
 /** `mcp__<server>__<tool>`, as agents name the tools of a server. */

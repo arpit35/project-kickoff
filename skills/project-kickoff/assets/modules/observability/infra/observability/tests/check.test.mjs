@@ -79,6 +79,12 @@ test('the alerts and dashboards of this project are in order', () => {
   equal(rules.length > 0 && dashboards.length > 0, true)
 })
 
+test('a wave of refusals has an alert, because no other one sees a 401 or a 403', () => {
+  const rule = gather(undefined, roots).rules.find((r) => r.title === 'RefusalsSpike')
+  match(rule.expr, /http_response_status_code=~"401[|]403"/)
+  match(rule.runbook_url, /#refusalsspike$/)
+})
+
 test('a rule is read with its texts over several lines', () => {
   equal(good.expr, 'sum(errors) / sum(all)')
   equal(good.description, 'People see failures.')

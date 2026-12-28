@@ -17,6 +17,7 @@ import { isSameProof, saveProofs, waitingProofs } from './lib/proofs.mjs'
 import { ROOT, UsageError, slashes, treeMap } from './lib/repo.mjs'
 import { endRunning, failingLines, runLogged } from './lib/runner.mjs'
 import { namedFiles } from './lib/select.mjs'
+import { withoutPython } from './lib/spawn.mjs'
 import { logsOf, openLogs } from './lib/state.mjs'
 
 export const HELP = `usage: node research/delivery/tools/prove.mjs --slice <S-001> --cause "<why it failed>" "<test file>::<title>" [more tests]
@@ -229,7 +230,7 @@ export async function main(argv) {
     label: `prove ${args.slice} ${wanted.map((t) => t.file).join(' ')}`, slice: args.slice, timing: verify.lock,
     onWait: (o) => say({ waiting: 'the machine lock', heldBy: describeOwner(o) }),
   })
-  const env = { ...lockEnv(lock.token), ...verify.env, ...laneEnv(laneOf(ROOT)) }
+  const env = { ...lockEnv(lock.token, withoutPython()), ...verify.env, ...laneEnv(laneOf(ROOT)) }
   const ran = new Map()
   const failures = []
   const proven = []

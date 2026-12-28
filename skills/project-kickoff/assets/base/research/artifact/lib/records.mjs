@@ -13,7 +13,7 @@ const MILESTONE_ORDER = ['planned', 'in_progress', 'testing', 'done']
 const further = (order, a, b) => (order.indexOf(b) > order.indexOf(a) ? b : a)
 
 /** The cells of a table row. A pipe inside a cell is written `\|`. */
-const cellsOf = (line) =>
+export const cellsOf = (line) =>
   line
     .trim()
     .replace(/^\|/, '')

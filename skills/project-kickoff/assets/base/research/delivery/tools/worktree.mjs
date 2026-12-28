@@ -9,6 +9,7 @@ import { runAsProgram, short } from './lib/cli.mjs'
 import { CONFIG_FILE, loadConfig } from './lib/config.mjs'
 import { howToEndProject, projectContainers } from './lib/containers.mjs'
 import { matcher } from './lib/globs.mjs'
+import { appendOnlyOf } from './lib/growing.mjs'
 import { branchOf, laneFile, lanePorts, lanesDir, openLanes } from './lib/lanes.mjs'
 import { readJson, runsIn, writeJson } from './lib/processes.mjs'
 import { ROOT, UsageError, changedSince, commitOf, git, isWorktree, listTrees, slashes, trueCase } from './lib/repo.mjs'
@@ -34,8 +35,6 @@ const slicesIn = (tree) => readJson(join(tree, 'research/plan/slices.json'))?.sl
 /** Uncommitted changes of a tree, new files too, without other worktrees. */
 const dirty = (tree) => changedSince('HEAD', tree).map((c) => c.path)
 const some = (list) => short(list, 5).join(', ')
-/** What every slice may add a line to; `plan.appendOnly` of the settings, with the default of the plan's scripts: the ones that are there. */
-const APPEND_ONLY = ['CHANGELOG.md', 'docs/whats-new.md', 'docs/data-map.md'].filter((file) => existsSync(join(ROOT, file)))
 
 /** Refuses wherever the lane is not one that git and our own note agree on. */
 function laneNamed(id) {
@@ -194,7 +193,7 @@ function check(id, config) {
   const writeSet = writeSetOf(id, lane.path)
   const reportFile = join(lane.path, `research/delivery/reports/${id}-implementation.md`)
   const report = existsSync(reportFile) ? readFileSync(reportFile, 'utf8') : ''
-  const { outside, unexplained } = writeSet.length ? outsideWriteSet(mine, { writeSet, appendOnly: config.plan?.appendOnly ?? APPEND_ONLY, report }) : { outside: [], unexplained: [] }
+  const { outside, unexplained } = writeSet.length ? outsideWriteSet(mine, { writeSet, appendOnly: appendOnlyOf(ROOT, config), report }) : { outside: [], unexplained: [] }
   if (unexplained.length) problems.push(`outside its write set and not explained in the report: ${some(unexplained)}`)
   const behind = count(`${lane.branch}..${defaultBranch}`)
   const conflicting = conflicts(defaultBranch, lane.branch)

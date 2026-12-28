@@ -36,6 +36,7 @@
     "docs/runbooks/sign-in-failures.md": "sign-in",
     "infra/observability/grafana/provisioning/alerting/sign-in.yaml": "sign-in",
     "infra/docker/backup/": "backups",
+    "infra/docker/testing.mjs": "backups|api-image",
     "docs/runbooks/backup-and-restore.md": "backups",
     "infra/docker/api.Dockerfile": "api-image",
     "infra/docker/stack-smoke.mjs": "api-image",

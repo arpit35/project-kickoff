@@ -15,8 +15,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { setTimeout as pause } from 'node:timers/promises'
 
-import { optionsOf, Refusal, runMain, settingsOf } from '../common.mjs'
-import { ROOT } from '../init-env.mjs'
+import { optionsOf, Refusal, ROOT, runMain, settingsOf } from '../common.mjs'
 
 const HELP = `
 node infra/docker/keycloak/sign-in-check.mjs [--wait <seconds>]    tries the sign-in of the local stack

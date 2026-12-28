@@ -15,7 +15,7 @@ const at = (name) => new URL('.fake/' + name, import.meta.url)
 const [name, ...args] = process.argv.slice(2)
 mkdirSync(at(''), { recursive: true })
 const calls = existsSync(at('calls')) ? readFileSync(at('calls'), 'utf8').split('\\n').filter((l) => l.startsWith('{"name":"' + name + '"')).length : 0
-appendFileSync(at('calls'), JSON.stringify({ name, args, cwd: process.cwd(), port: process.env.WEB_PORT, compose: process.env.COMPOSE_PROJECT_NAME }) + '\\n')
+appendFileSync(at('calls'), JSON.stringify({ name, args, cwd: process.cwd(), port: process.env.WEB_PORT, compose: process.env.COMPOSE_PROJECT_NAME, python: process.env.PYTHONOPTIMIZE, utf8: process.env.PYTHONUTF8 }) + '\\n')
 const does = existsSync(at(name + '.json')) ? JSON.parse(readFileSync(at(name + '.json'), 'utf8')) : {}
 if (does.write) writeFileSync(new URL(does.write, import.meta.url), String(Math.random()))
 if (does.stays) spawn(process.execPath, ['-e', 'setTimeout(() => {}, 600000)'], { stdio: 'inherit', detached: true })

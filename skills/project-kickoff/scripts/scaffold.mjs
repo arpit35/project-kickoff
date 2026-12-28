@@ -328,12 +328,13 @@ export function scaffold({
     ...(older ? { previous: { version: older.version, told: older.texts.size } } : {}),
     groups,
     ...(sizes ? { sizes } : {}),
-    files: files.map(({ item, status, write, added, why: reason, isAnswered, isFormatted, hasNews, collides }) => ({
+    files: files.map(({ item, status, write, added, why: reason, isAnswered, isFormatted, hasNews, collides, twice }) => ({
       path: item.to,
       status,
       ...(reason ? { why: reason } : {}),
       ...(isAnswered ? { isAnswered } : {}),
       ...(isFormatted ? { isFormatted } : {}),
+      ...(twice ? { twice } : {}),
       ...(hasNews ? { hasNews } : {}),
       ...(collides ? { collides } : {}),
       ...(write && write !== item.to ? { written: write } : {}),

@@ -41,6 +41,15 @@ describe('a proof', () => {
     assert.deepEqual(calls[0].args.slice(0, 2), ['tests/day.test.ts', 'counts \\(today\\)'])
   })
 
+  it('keeps the variables of Python out of its runs', async () => {
+    repo.calls()
+    repo.fake('unit', { cases: COUNTS })
+    const args = ['--slice', 'S-001', '--cause', 'x', 'tests/day.test.ts::counts (today)', '--times', '1']
+    const r = await repo.run('prove', args, { more: { PYTHONOPTIMIZE: '2' } })
+    assert.equal(r.code, 0, r.out + r.err)
+    assert.equal(repo.calls().at(-1).python, undefined)
+  })
+
   it('runs as often as the settings say for a slice and for a milestone, and says when it was asked for less', async () => {
     repo.fake('unit', { cases: COUNTS })
     const times = async (slice, ...more) => (await repo.run('prove', ['--slice', slice, '--cause', 'x', 'tests/day.test.ts::counts (today)', ...more])).last

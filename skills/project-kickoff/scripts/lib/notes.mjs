@@ -1,10 +1,33 @@
 // What the owner has to know about a run of the scaffold besides the files.
+import { existsSync } from 'node:fs';
+import path from 'node:path';
 import { NO_OWNER } from './answers.mjs';
+import { readText } from './files.mjs';
 import { hardlyNeeded } from './forms.mjs';
 import { branchProblem, hasRemote } from './git.mjs';
+import { missingImports } from './imports.mjs';
 import { caseName, productOf } from './parts.mjs';
 import { GITIGNORE } from './placing.mjs';
 import { FULL, RESEARCH } from './stages.mjs';
+
+const SHOWN = 8;
+
+/** Scripts that would not start after this run, because a file that they import does not come: one note, or none. */
+function lackedByScripts(target, files) {
+  const placed = new Map(files.filter(({ status }) => status !== 'left out').map((file) => [file.item.to, file]));
+  const textOf = (to) => {
+    const { item, write, content = item.content } = placed.get(to);
+    return write === to ? content.toString('utf8') : readText(path.join(target, to));
+  };
+  const has = (to) => placed.has(to) || existsSync(path.join(target, to));
+  const lacking = missingImports([...placed.keys()], { textOf, has }).map(({ file, needs }) => `${file} imports ${needs}`);
+  if (lacking.length === 0) return null;
+  const more = lacking.length > SHOWN ? `; and ${lacking.length - SHOWN} more` : '';
+  return (
+    `these scripts cannot start, because the answers leave out what they import: ${lacking.slice(0, SHOWN).join('; ')}${more}. ` +
+    'Take the file out of "leftOut" or "later", or name the script there too'
+  );
+}
 
 export function notesOn({ target, answers, files, stage, dryRun, isFirst, isDerived, lacking }) {
   const { modules, parts, form } = answers;
@@ -49,6 +72,7 @@ export function notesOn({ target, answers, files, stage, dryRun, isFirst, isDeri
       `some answers are still missing, and the real run asks for them. ${lacking.join('. ')}` +
         `${parts ? '' : '. Until then every text is counted, those for screens and for a server too'}`,
     );
+  notes.push(lackedByScripts(target, files));
   const placed = files.filter(({ status }) => status !== 'left out').map(({ item }) => item.to);
   const unused = dryRun && stage === FULL && parts && form === 'whole' ? hardlyNeeded(placed, answers) : [];
   if (unused.length > 0)

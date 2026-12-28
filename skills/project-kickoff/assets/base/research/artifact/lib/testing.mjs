@@ -216,9 +216,13 @@ export const PROGRESS = {
   quality: { overall: { found: 2, fixed: 1, deferred: 1 }, bySlice: { 'S-001': { found: 2, fixed: 1, deferred: 1, verdict: 'PASS' } }, byMilestone: {} },
 }
 
-/** The page itself, and the same with other settings on <html>. */
-export const page = buildPage(join(dirname(fileURLToPath(import.meta.url)), '..'), { name: 'Sample & Co', summary: 'A sample.' })
-export const withSettings = (settings) => page.replace(/<html [^>]*>/, `<html lang="en" ${settings}>`)
+/**
+ * The page with the settings that this project gave it on <html>, the same with others, and the one the tests read: what
+ * they expect in words may not depend on what a project chose.
+ */
+export const own = buildPage(join(dirname(fileURLToPath(import.meta.url)), '..'), { name: 'Sample & Co', summary: 'A sample.' })
+export const withSettings = (settings) => own.replace(/<html [^>]*>/, `<html lang="en" ${settings}>`)
+export const page = withSettings('data-words="project"')
 
 /** The page of one file with a plan and its progress, opened. */
 export function load(plan, progress, options) {

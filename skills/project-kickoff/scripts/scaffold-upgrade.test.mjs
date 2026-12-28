@@ -73,6 +73,19 @@ test('what does not collide goes into the file of the project, and what collides
   assert.match(said, /research\/process\.md\.kickoff-new {2}\(1 place where both changed the same lines\)/);
 });
 
+test('a line that both sides had added in two places is named, because nothing collides there', (t) => {
+  const line = 'Every slice has a report, also a small one.';
+  const { target, run } = upgrade(t, {
+    now: { ...NOW, 'base/CLAUDE.md.tmpl': lines(...RULES).replace('Four.', `Four.\n\n${line}`) },
+    edits: { 'CLAUDE.md': FILLED.replace('One.', `One.\n\n${line}`) },
+  });
+  const report = run();
+  assert.equal(statusOf(report, 'CLAUDE.md'), 'joined');
+  assert.equal(read(target, 'CLAUDE.md').split(line).length, 3);
+  assert.deepEqual(report.files.find(({ path: file }) => file === 'CLAUDE.md').twice, [line]);
+  assert.match(formatReport(report), new RegExp(`it stands there twice now\\. Take one of them away:\\n {2}CLAUDE\\.md: ${line}`));
+});
+
 test('without the older version nothing is joined, and the run says how to get more out of it', (t) => {
   const { target, run } = upgrade(t, { edits: { 'CLAUDE.md': FILLED.replace('One.', 'One, as we do it.') } });
   const report = run({ previous: undefined });

@@ -20,6 +20,8 @@ const screenHref = (s) => '#screen-' + slug(s.id)
 // The page of one file holds its pictures in PICTURES; the page beside its files loads them from there.
 const urlOf = (file) => (window.PICTURES ? window.PICTURES[file] || '' : file || '')
 const img = (size, alt) => `<img src="${urlOf(size.file)}" alt="${esc(alt)}" width="${size.w}" height="${size.h}" loading="lazy" decoding="async">`
+/** By the window it was taken in: a long page makes a tall picture of a wide window too. */
+const isPhone = (size) => size.width < 700
 const whoDraws = (s) =>
   s.by ? `${w('Slice')} <a href="#slice-${slug(s.by)}">${esc(s.by)}</a> draws it. ${statusPill(SLI.get(s.by)?.status)}` : w('No slice draws it yet.')
 
@@ -40,19 +42,20 @@ function planOf(s, small = false) {
   const col = (place) => (at(place) ? `<div class="pl-col pl-${place}">${at(place)}</div>` : '')
   const row = (place) => (at(place) ? `<div class="pl-row pl-${place}">${at(place)}</div>` : '')
   const mid = ['left', 'center', 'right', 'drawer'].map(col).join('')
+  // With nothing in the middle the last part takes the room that is left, so that no hole gapes there.
   const inside = `${row('top')}${mid ? `<div class="pl-mid">${mid}</div>` : ''}${row('modal')}${row('bottom')}`
   const bar = s.route ? `<i></i><i></i><i></i><span>${esc(s.route)}</span>` : `<span>${esc(s.name)}</span>`
-  return `<div class="plan"><div class="pl-bar">${bar}</div><div class="pl-body">${inside}${row('full')}</div></div>`
+  return `<div class="plan"><div class="pl-bar">${bar}</div><div class="pl-body${mid ? '' : ' pl-open'}">${inside}${row('full')}</div></div>`
 }
 function thumb(s) {
   const size = s.shots[0]?.sizes[0]
   return size && urlOf(size.file)
-    ? `<span class="thumb${size.w < size.h ? ' thumb-s' : ''}">${img(size, '')}</span>`
+    ? `<span class="thumb${isPhone(size) ? ' thumb-s' : ''}">${img(size, '')}</span>`
     : `<div class="thumb thumb-plan" aria-hidden="true">${planOf(s, true)}</div>`
 }
 const screenCard = (s) =>
   `<a class="sheetbox scr-card" href="${screenHref(s)}">${thumb(s)}<span class="scr-words"><b>${esc(s.name)}</b><span class="small muted">${s.route ? esc(s.route) : 'no address of its own'}</span><span class="row" style="--gap: 6px">${
-    isDrawn(s) ? tag('Drawn', 't-good') : KNOWS_DRAWINGS ? tag(s.by ? w(`Drawn by slice ${s.by}`) : 'Not drawn yet', s.by ? '' : 't-warn') : ''
+    isDrawn(s) ? tag('Drawn', 't-good') : KNOWS_DRAWINGS ? tag(s.by ? w(`Slice ${s.by} draws it`) : 'Not drawn yet', s.by ? '' : 't-warn') : ''
   }${s.built.length ? tag('Built', 't-good') : ''}</span></span></a>`
 const screenCards = (screens) => `<div class="scr-cards">${screens.map(screenCard).join('')}</div>`
 /** A small picture beside a step of an example or of the flow. */
@@ -65,7 +68,7 @@ function stepScreen(step) {
 const NOT_INSIDE = 'This picture is not in this one file, which it would make too large. The page in the folder <code>dist</code> shows it.'
 const stateOf = (shot) => shot.state || 'As usual'
 function pictureButton(s, shot, size) {
-  const small = size.width < 700 ? ' shot-s' : ''
+  const small = isPhone(size) ? ' shot-s' : ''
   if (!urlOf(size.file)) return `<p class="shot shot-none${small}">${NOT_INSIDE}</p>`
   return `<button type="button" class="shot${small}" data-act="zoom" data-id="${esc(s.id)}" data-file="${esc(size.file)}">${img(size, shot.shows || s.name)}<span class="sr">Open it large, ${size.width} pixels wide</span></button>`
 }

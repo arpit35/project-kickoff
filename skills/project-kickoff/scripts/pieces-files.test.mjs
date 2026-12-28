@@ -5,6 +5,7 @@ import { posix } from 'node:path';
 import { test } from 'node:test';
 import { parseYaml } from '../assets/modules/github/dot-github/scripts/workflow-yaml.mjs';
 import { isLeftOut } from './lib/forms.mjs';
+import { missingImports } from './lib/imports.mjs';
 import { PIECES, PIECE_FILES, holdingOf, isWithoutPiece, pieceProblems } from './lib/pieces.mjs';
 import { render } from './lib/rendering.mjs';
 import { listTemplates } from './lib/templates.mjs';
@@ -39,6 +40,8 @@ const CASES = [
   ...EVERY.map((name) => [`${name} alone`, sortedNeeds(name), MODULES]),
   ...EVERY.map((name) => [`all but ${name}`, without(name), MODULES]),
 ];
+
+const BASE = new Set(listTemplates([]).map(({ to }) => to));
 
 /** The files of the modules in a project: Map of path → text. */
 function filesFor(pieces, modules) {
@@ -109,6 +112,10 @@ for (const [what, pieces, modules] of CASES) {
         if (called && !files.has(called)) problems.push(`${file}: ${id} calls ${called}`);
       }
     }
+
+    const has = (file) => files.has(file) || BASE.has(file);
+    for (const { file, needs } of missingImports([...files.keys()], { textOf: (file) => files.get(file), has }))
+      problems.push(`${file} imports ${needs}`);
 
     // A file that did not come may not be named, so that nobody looks for it.
     const gone = listTemplates(modules).filter(({ to }) => isWithoutPiece(to, { pieces, modules }));

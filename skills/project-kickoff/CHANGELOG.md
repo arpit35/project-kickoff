@@ -2,6 +2,31 @@
 
 What is new in the skill, and what a project that is already set up has to do by hand. How such a project takes over a newer version: [references/upgrading.md](references/upgrading.md).
 
+## 1.4.2
+
+**The review page says what is there, and what is not**
+
+- Every drawn screen shows on the first page, up to ten of them, and a screen that nobody has drawn yet names the slice that draws it.
+- An area outside this build says so and shows its list. A feature that was cut and is done in another way until then stands apart from one that only comes on top later.
+- A feature that was parked can keep its first form (`asPlanned`), and the table of words can say what a word does not mean ("Not").
+- Long names, phone pictures of any width under 700, and the two verdicts of a slice fit on a phone.
+- The build names a screenshot whose name nobody can place, with the right form.
+- Slices that draw different screens can run at the same time: each names its own draft and its own folder of pictures, and the list of screens is a record that both may add to.
+
+**Secrets stay out of telemetry, however an address is escaped**
+
+- One list of forms (`tests/cases.mjs`) holds every way to write the signs around a secret: escaped once or twice in another address, or in JSON. The collector's two filters and their tests all use it, and the running stack is asked with an example of each. The web server's log ends at an escaped `?` or `#` too.
+- New alert `RefusalsSpike` with its runbook: a service that refuses everybody (401, 403) is well by every other measure.
+
+**The set-up scripts fit more projects**
+
+- A port may be moved by a variable of any name, and a stack without secrets needs neither `init-env.mjs` nor example files.
+- The doctor and the scaffold name a script whose import leads to a file that the project does not have.
+- An upgrade names a line that both sides had added, when it stands in the file twice afterwards.
+- A test run is started without the `PYTHON…` variables of the shell: one of them switches off every `assert`. The Python image no longer looks for plugins of Pydantic at each start.
+- The Docker reference says how a lowest version for one system package is kept, and when it goes.
+- What a project has to do by hand: [references/upgrading.md](references/upgrading.md), "1.4.1 → 1.4.2".
+
 ## 1.4.1
 
 **A slice can run the tests of the code it touches, and still be quick**

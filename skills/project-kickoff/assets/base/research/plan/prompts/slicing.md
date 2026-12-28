@@ -135,8 +135,9 @@ validator what was not asked for. `next-slices.mjs` works out from it which slic
 there without one, in words for the owner, who reads it in the outline of the plan. `drawings` names the screens of
 `areas.json` that the slice builds or changes, and its brief shows their pictures. A screen that has none is drawn by
 the first slice that names it, before it is built: in the look of the design of record, in every state, wide and on a
-phone. For that its `writeSet` holds the folder of the design, `docs/design/<name>/**`, as soon as there is one, and it
-is a reason to give the slice less of the rest. `tests` say on which level each criterion is proven. A risk in words
+phone. For that its `writeSet` holds the places of that screen, `docs/design/<name>/drafts/<area>-<screen>.html` and
+`docs/design/<name>/screens/<area>-<screen>/**`, as soon as there is a design, and never the whole folder, or no two
+slices that draw could run side by side. Drawing is also a reason to give the slice less of the rest. `tests` say on which level each criterion is proven. A risk in words
 protects nothing: each trap you name has a criterion, a test, or a fault built in on purpose that a test must notice.
 `acceptance` holds only what no feature says. `validationTier` is `light` for pure documents and configuration and
 `full` for everything else. No hours, no sizes in words: a builder who sees an estimate works to fill it.

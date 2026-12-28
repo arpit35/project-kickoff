@@ -20,8 +20,7 @@
 // Which images, and whether they may, is in release-images.mjs. Everything that speaks to the host is in release-host.mjs:
 // a managed host needs that file anew, and nothing else.
 import { checkLive } from './check-live.mjs'
-import { lastLine, Refusal, runProgram, seconds, SETTINGS, wrongUse } from './common.mjs'
-import { isMain, ROOT } from './init-env.mjs'
+import { isMain, lastLine, Refusal, ROOT, runProgram, seconds, SETTINGS, wrongUse } from './common.mjs'
 import { composeHost } from './release-host.mjs'
 import { chosen, isFixed, isPublished, settingsAt } from './release-images.mjs'
 

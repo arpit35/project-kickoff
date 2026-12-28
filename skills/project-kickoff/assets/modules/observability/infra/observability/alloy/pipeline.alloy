@@ -46,8 +46,11 @@ declare "clean" {
 		value = [
 			`delete_matching_keys(attributes, "(?i)(pass(word|wd|phrase|code)|pwd|token|secret|authorization|cookies?|credentials?|(api|access|private|secret|signing|encryption)[._-]?key([._-]?id)?|e[_-]?mail([._-]?address)?)$")`,
 			`delete_matching_keys(attributes, "^(client|network[.]peer|net[.]peer|net[.]sock[.]peer)[.](address|addr|ip|port)$|^(http[.]client_ip|enduser[.]id|user[.](name|full_name)|url[.]query)$")`,
-			`replace_pattern(attributes["url.full"], "[?#].*$", "")`,
-			`replace_pattern(attributes["http.url"], "[?#].*$", "")`,
+			// What stands behind the ? or the # of an address, also of one that was escaped once more.
+			`replace_pattern(attributes["url.full"], "(?i)([?#]|%(25)*(3f|23)).*$", "")`,
+			`replace_pattern(attributes["url.path"], "(?i)([?#]|%(25)*(3f|23)).*$", "")`,
+			`replace_pattern(attributes["http.url"], "(?i)([?#]|%(25)*(3f|23)).*$", "")`,
+			`replace_pattern(attributes["http.target"], "(?i)([?#]|%(25)*(3f|23)).*$", "")`,
 		]
 	}
 
@@ -60,12 +63,13 @@ declare "clean" {
 			// After "Bearer" or "Basic". An ordinary word there stays: "basic authentication failed".
 			argument.on.value + `, "(bearer|Bearer|BEARER|basic|Basic|BASIC) +([a-z._~-]*[A-Z0-9+/=][A-Za-z0-9._~+/=-]{5,}|[a-z._~-]{24,})", "${1} [REDACTED]")`,
 			// password=…, "token": …, SECRET_KEY: …
-			argument.on.value + `, "(?i)((pass(word|wd|phrase|code)([ _-]?hash)?|pwd|token|secret|credentials?|(api|access|private|secret|signing|encryption)[ _-]?key([ _-]?id)?)[^A-Za-z0-9 ]{0,4} *[:=] *[\"'\\\\([]{0,4})([^[:space:],;&\"'<>{}\\\\]|[,;\\\\][^[:space:]\"'\\\\])+", "${1}[REDACTED]")`,
+			argument.on.value + `, "(?i)((pass(word|wd|phrase|code)([ _-]?hash)?|pwd|token|secret|credentials?|(api|access|private|secret|signing|encryption)[ _-]?key([ _-]?id)?)[^A-Za-z0-9 ]{0,4} *([:=]|\\\\u003d) *[\"'\\\\([]{0,4})([^[:space:],;&\"'<>{}\\\\]|[,;\\\\][^[:space:]\"'\\\\])+", "${1}[REDACTED]")`,
 			// The same in quotation marks, where a value can have blanks.
-			argument.on.value + `, "(?i)((pass(word|wd|phrase|code)([ _-]?hash)?|pwd|token|secret|credentials?|(api|access|private|secret|signing|encryption)[ _-]?key([ _-]?id)?)[^A-Za-z0-9 ]{0,4} *[:=] *[\\\\([]{0,4}[\"'])([^\"']|[\"'][A-Za-z0-9])*[^\"'\\\\]", "${1}[REDACTED]")`,
-			// In the query of an address, also of one that is written into another address or into JSON: Go and others write
-			// the & there as \u0026, and so does this collector with a line that was sent as a group of fields.
-			argument.on.value + `, "(?i)(([?&;]|%3f|%26|\\\\u0026)([a-z0-9_-]*(token|secret|password|signature|credential|key)|sig|code)(=|%3d))[^&# \"'<>\\\\]+", "${1}[REDACTED]")`,
+			argument.on.value + `, "(?i)((pass(word|wd|phrase|code)([ _-]?hash)?|pwd|token|secret|credentials?|(api|access|private|secret|signing|encryption)[ _-]?key([ _-]?id)?)[^A-Za-z0-9 ]{0,4} *([:=]|\\\\u003d) *[\\\\([]{0,4}[\"'])([^\"']|[\"'][A-Za-z0-9])*[^\"'\\\\]", "${1}[REDACTED]")`,
+			// In the query of an address, also of one that is written into another address (once, twice or more often escaped) or
+			// into JSON: Go and others write the & there as \u0026, and so does this collector with a line that was sent as a
+			// group of fields.
+			argument.on.value + `, "(?i)(([?&;#]|%(25)*(3f|26|23)|\\\\u0026)([a-z0-9_-]*(token|secret|password|signature|credential|key([_-]?id)?)|sig|code)(=|%(25)*3d|\\\\+u003d))[^&# \"'<>\\\\]+", "${1}[REDACTED]")`,
 			// A signed token, an email address.
 			argument.on.value + `, "eyJ[A-Za-z0-9_-]{2,}[.][A-Za-z0-9_-]{2,}([.][A-Za-z0-9_-]*)*|[A-Za-z0-9._%+-]+(@|%40)[A-Za-z0-9-]+([.][A-Za-z0-9-]+)*[.][A-Za-z]{2,}", "[REDACTED]")`,
 			// Keys that one knows by their beginning. Add those of the services you use here, and in browser.alloy.

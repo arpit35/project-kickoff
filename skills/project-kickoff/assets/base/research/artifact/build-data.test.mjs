@@ -260,17 +260,18 @@ test('the process and the settings come from the project', (t) => {
 })
 
 const tokens = readFileSync(new URL('./src/tokens.css', import.meta.url), 'utf8')
-const accent = (colour) => withAccent(tokens.replace(/--accent-from: #[0-9a-f]{6}/, () => `--accent-from: ${colour}`))
+const accent = (colour) => withAccent(tokens.replace(/--accent-from: #[0-9a-f]{6}/i, () => `--accent-from: ${colour}`))
 
 test('the theme keeps its contrast with any accent', () => {
   assert.equal(Math.round(contrast('#000000', '#ffffff')), 21)
   const colours = ['#000000', '#ffffff', '#808080', '#ff0000', '#00ff00', '#0000ff', '#ffff00', '#00ffff', '#ff00ff', '#f5c518', '#0862c1', '#112233', '#fde2ef']
   for (const colour of colours) assert.deepEqual(checkTheme(accent(colour).css), [], colour)
-  assert.match(checkTheme(tokens.replace('--muted: light-dark(#5d6570', '--muted: light-dark(#9aa2ad')).join('\n'), /--muted on --sheet is 2\.\d+ to 1 in the light theme; it needs 4\.5/)
+  assert.match(checkTheme(tokens.replace(/--muted: light-dark\(#[0-9a-f]{6}/i, '--muted: light-dark(#c4c9d0')).join('\n'), /--muted on --sheet is \d\.\d+ to 1 in the light theme; it needs 4\.5/)
 })
 
 test('the accent is one setting; a wrong one is named, a risky one is noted', () => {
-  assert.deepEqual([withAccent(tokens).problems, withAccent(tokens).notes], [[], []])
+  assert.deepEqual(withAccent(tokens).problems, [], 'the colour of this project')
+  assert.deepEqual([accent('#0862c1').problems, accent('#0862c1').notes], [[], []])
   assert.match(accent('blue').problems[0], /--accent-from is "blue"; write one colour like #0862c1/)
   assert.match(accent('#00a27c').notes[0], /nearly the hue of --idea, which stands for the owner’s ideas/)
   assert.match(accent('#777777').notes[0], /nearly grey/)
@@ -330,6 +331,8 @@ test('a picture that is not there, or is no picture, stops the build', (t) => {
   assert.match(build(drawnProject(t, samplePlan(), { [`${RECORD}/screens/kelder.png`]: 'words' })).stderr, /kelder\.png: is no WebP, PNG or JPEG picture/)
   assert.match(build(drawnProject(t, samplePlan(), { [`${RECORD}/screens.json`]: '[' })).stderr, /screens\.json: is not valid JSON/)
   assert.match(build(drawnProject(t, samplePlan(), { 'research/delivery/reports/S-001-AAA-other-390.png': png(1, 1) })).stderr, /note: .*S-001-AAA-other-390\.png: the name fits no screen/)
+  const older = build(drawnProject(t, samplePlan(), { 'research/delivery/reports/S-001-kelder-desktop.png': png(1, 1), 'research/delivery/reports/notes.png': png(1, 1) }))
+  assert.match(older.stderr, /note: research\/delivery\/reports\/S-001-kelder-desktop\.png: the name fits no screen.*is called S-001-AAA-price-1440\.png/, 'a screenshot from before the names had a form')
 })
 
 test('when the pictures are too many for one file, each screen keeps one, and the build says so', (t) => {
@@ -399,7 +402,7 @@ test('a question for the owner that does not say what waits for it is a note, be
 test('what the page reads beside roadmap.json: parked features, the owner’s flow, the system, notes and words', (t) => {
   const plan = samplePlan()
   const root = makeProject(t, plan, {
-    'research/plan/features/AAA.json': JSON.stringify({ area: 'AAA', features: plan.features, parked: [{ id: 'AAA-09', title: 'A third thing', why: 'Nobody asked.' }] }),
+    'research/plan/features/AAA.json': JSON.stringify({ area: 'AAA', features: plan.features, parked: [{ id: 'AAA-09', title: 'A third thing', why: 'Nobody asked.', asPlanned: { what: 'All that was written about it' } }] }),
     'research/plan/recommended-flow.json': JSON.stringify({ flow: plan.flow, first5Minutes: plan.first5Minutes, ownerFlow: [{ n: 1, title: 'Pay first', what: 'He pays.' }], changes: [{ from: 'Pay first', to: 'Try first', why: 'People leave.' }] }),
     'research/plan/areas.json': JSON.stringify({ areas: plan.areas, system: [{ id: 'web', name: 'The page', calls: [{ to: 'web', what: 'Asks itself' }] }] }),
     'research/research_notes/one.md': '# One\n\nSee [the other](two.md).\n',
@@ -412,6 +415,9 @@ test('what the page reads beside roadmap.json: parked features, the owner’s fl
   assert.deepEqual([data.ownerFlow[0].title, data.changes[0].to, data.system[0].id], ['Pay first', 'Try first', 'web'])
   assert.deepEqual(data.notes, { 'research/research_notes/one.md': '# One\n\nSee the other.' })
   assert.deepEqual(data.words, [{ word: 'Kelder', meaning: 'Where things lie' }])
+  const wide = makeProject(t, plan, { 'research/00-vision-brief.md': '# Brief\n\n| Word | Means | Not |\n| --- | --- | --- |\n| Kelder | Where things lie | cellar |\n| Ulmo | A tree | |\n' })
+  assert.equal(build(wide).status, 0)
+  assert.deepEqual(windowValue(wide, 'data.js', 'ROADMAP').words, [{ word: 'Kelder', meaning: 'Where things lie', not: 'cellar' }, { word: 'Ulmo', meaning: 'A tree' }])
   plan.areas[0].screens[0].regions[1].opens = 'gone'
   plan.examples[0].steps[0].screen = 'AAA/gone'
   plan.decisions[0].holdsUp = { milestone: 'M9' }

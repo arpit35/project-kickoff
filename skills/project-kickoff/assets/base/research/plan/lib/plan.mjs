@@ -1,10 +1,11 @@
 // Loads the plan: every JSON file of research/plan, the vision brief's numbered bullets, the
 // follow-ups and the delivery settings. The shapes are described in research/plan/README.md.
-import { existsSync, readdirSync } from 'node:fs'
+import { readdirSync } from 'node:fs'
 import { join } from 'node:path'
 
 import { UsageError, readText } from './cli.mjs'
 import { withDefaults } from '../../delivery/tools/lib/config.mjs'
+import { appendOnlyOf } from '../../delivery/tools/lib/growing.mjs'
 import { allBullets, isWritten, visionBullets } from './vision.mjs'
 
 export { visionBullets }
@@ -137,7 +138,6 @@ function featureFiles(dir) {
  */
 const PLAN_DEFAULTS = {
   folders: { app: 'frontend', site: 'site' }, // the parts with a user interface, each with its own rules; '.' is the root
-  appendOnly: ['CHANGELOG.md', 'docs/whats-new.md', 'docs/data-map.md'], // every slice adds a line; a merge keeps both sides
   migrationFolders: ['migrations', 'migration', 'migrate', 'alembic'], // two new migrations at once would follow the same last one
   testMatrix: { systems: [], browsers: [], viewports: [] }, // where every milestone is tested; empty lists ask for nothing
   kinds: ['infra', 'frontend', 'backend', 'fullstack', 'product', 'docs', 'tooling'], // what a slice mostly is; "fix" is always one
@@ -153,9 +153,8 @@ export function loadConfig(root) {
   } catch (error) {
     throw new UsageError(`research/delivery/delivery.config.json is not valid JSON (${error.message})`)
   }
-  // A project may do without one of the usual records, and a brief that names it would send its agent to write it.
-  const appendOnly = PLAN_DEFAULTS.appendOnly.filter((file) => existsSync(join(root, file)))
-  const plan = { ...PLAN_DEFAULTS, appendOnly, ...given.plan }
+  // Every slice adds a line to those of `appendOnly`; a merge keeps both sides.
+  const plan = { ...PLAN_DEFAULTS, ...given.plan, appendOnly: appendOnlyOf(root, given) }
   const folders = Object.entries(plan.folders).filter(([, folder]) => folder)
   // How much a slice tests is a setting of verify.mjs, and its default stands there.
   const { sliceTests, checkpointEvery, proofRuns } = given.verify ?? {}

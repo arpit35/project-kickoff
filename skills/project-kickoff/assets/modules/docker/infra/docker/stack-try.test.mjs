@@ -63,14 +63,17 @@ function machine({ fails = /^$/, model = (one) => one, rows } = {}) {
       const name = env.COMPOSE_PROJECT_NAME
       return say(
         JSON.stringify(
-          model({
-            name,
-            services: {
-              db: { profiles: ['core'], ports: [{ published: env.DB_HOST_PORT, target: 5432 }] },
-              api: { profiles: ['app'], ports: [{ published: env.API_HOST_PORT, target: 8000 }] },
+          model(
+            {
+              name,
+              services: {
+                db: { profiles: ['core'], ports: [{ published: env.DB_HOST_PORT, target: 5432 }] },
+                api: { profiles: ['app'], ports: [{ published: env.API_HOST_PORT, target: 8000 }] },
+              },
+              volumes: { data: { name: `${name}_data` } },
             },
-            volumes: { data: { name: `${name}_data` } },
-          }),
+            env,
+          ),
         ),
       )
     }
@@ -134,6 +137,31 @@ describe('a try of the stack', () => {
         'a secret is no argument and is not shown',
       )
     }
+  })
+
+  it('moves a port by whatever variable stands in its entry, and needs no secrets', async () => {
+    const root = repo({
+      'compose.yaml': `services:
+  db:
+    ports:
+      - 127.0.0.1:\${DB_PORT:-5432}:5432
+  api:
+    ports: # and the port inside stays as it is
+      - target: \${INSIDE:-8000}
+        published: \${API_PORT:-8000}
+`,
+    })
+    for (const name of ['.env', '.env.example']) rmSync(join(root, name))
+    const moved = (one, env) => {
+      one.services.db.ports[0].published = env.DB_PORT
+      one.services.api.ports[0].published = env.API_PORT
+      return one
+    }
+    const it = machine({ model: moved })
+    const { code, asked, said } = await tryIt(root, it)
+    assert.equal(code, 0, said)
+    assert.deepEqual(asked, ['http://127.0.0.1:28001/readyz'])
+    assert.equal(it.calls.at(-1).env.INSIDE, undefined)
   })
 
   it('needs no .env, and writes none', async () => {

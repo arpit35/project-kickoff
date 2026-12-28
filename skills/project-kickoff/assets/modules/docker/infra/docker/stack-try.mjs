@@ -4,7 +4,8 @@
 //
 // It is a stack of its own beside the developer's: another project name, other ports, other secrets and empty volumes.
 // The secrets are made up for the run and handed over as environment variables, never written; .env is not read. So it
-// also proves that the example files are enough, and that no key of anybody else's service is needed for a start.
+// also proves that the example files are enough, and that no key of anybody else's service is needed for a start. A
+// stack without example files has no secrets, and runs on the defaults of its Compose files.
 //
 // Services, apps and what follows are the ones of CI: `stack` in research/delivery/steps/docker.ci.json. What lasts is
 // Docker's build cache, so that the next try is a short one.
@@ -13,9 +14,20 @@ import { basename, join } from 'node:path'
 import { setTimeout as pause } from 'node:timers/promises'
 
 import { startPlan } from '../../research/delivery/tools/lib/spawn.mjs'
-import { linesOf, optionsOf, readSettings, Refusal, runMain, runProgram, SETTINGS } from './common.mjs'
-import { variablesOf } from './compose-lint.mjs'
-import { examplesOf, merge, ROOT, valuesOf } from './init-env.mjs'
+import {
+  examplesOf,
+  linesOf,
+  merge,
+  optionsOf,
+  readSettings,
+  Refusal,
+  ROOT,
+  runMain,
+  runProgram,
+  SETTINGS,
+  valuesOf,
+} from './common.mjs'
+import { portNames, variablesOf } from './compose-lint.mjs'
 import { composeTexts, showLogs, stackAt, start, toolProblems } from './stack-docker.mjs'
 import { portsOf, portTest } from './stack-ports.mjs'
 
@@ -75,7 +87,7 @@ export function sharedWith(model, project, ports) {
       .map(([name]) => `the container of ${name} has a name of its own (container_name): leave it out`),
     ...portsOf(model)
       .filter(({ port }) => !own.has(port))
-      .map(({ service, port }) => `port ${port} of ${service} has no *_HOST_PORT variable that could move it`),
+      .map(({ service, port }) => `port ${port} of ${service} comes from no variable that could move it`),
   ]
 }
 
@@ -133,11 +145,11 @@ export async function main(
   const [problem] = toolProblems(run)
   if (problem) throw new Refusal(`stack-try: ${problem}`)
 
-  const defaults = variablesOf(composeTexts(root))
+  const texts = composeTexts(root)
+  const defaults = variablesOf(texts)
   // A lane tries its own code, so two lanes do not take each other's stack away.
   const project = `${nameOf(root, defaults)}-try-${env.DELIVERY_LANE || 0}`
-  const names = [...defaults.keys()].filter((name) => name.endsWith('_HOST_PORT'))
-  const ports = await freePorts(names, isFree ?? portTest(platform, run))
+  const ports = await freePorts(portNames(texts), isFree ?? portTest(platform, run))
   const own = {
     ...valuesOf(
       merge(

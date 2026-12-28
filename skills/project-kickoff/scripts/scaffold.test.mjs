@@ -237,6 +237,22 @@ test('leaves out what the answers leave out, and needs no answer for it', (t) =>
   assert.match(refusal(setUp(t, { answers: { leftOut: ['../x'] } }).run), /answer "leftOut" must be a list of paths/);
 });
 
+test('a dry run names the scripts that could not start without what the answers leave out', (t) => {
+  const templates = {
+    'base/infra/try.mjs': "import { a } from './common.mjs'\nimport './try-lib.mjs'\n",
+    'base/infra/common.mjs': 'export const a = 1\n',
+    'base/infra/try-lib.mjs': '',
+  };
+  const note = /these scripts cannot start.*: infra\/try\.mjs imports infra\/common\.mjs\. Take/;
+  const { target, run } = setUp(t, { templates, answers: { leftOut: ['infra/common.mjs'] } });
+  assert.match(run({ dryRun: true }).warnings.join('\n'), note);
+  writeFiles(target, { 'infra/common.mjs': 'export const a = 2\n' });
+  assert.doesNotMatch(run({ dryRun: true }).warnings.join('\n'), /cannot start/, 'the project has one of its own');
+  assert.doesNotMatch(setUp(t, { templates }).run().warnings.join('\n'), /cannot start/);
+  const both = setUp(t, { templates, answers: { leftOut: ['infra/common.mjs', 'infra/try.mjs'] } });
+  assert.doesNotMatch(both.run().warnings.join('\n'), /cannot start/);
+});
+
 test('adds a module later from the saved answers alone, and remembers it', (t) => {
   const { target, assetsDir, run } = setUp(t);
   run();

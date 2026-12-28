@@ -31,8 +31,8 @@ It is worth its cost when the product has a server or needs a service. A library
 | `infra/docker/web.Dockerfile`, `web/` | The web app as files behind nginx, with security headers and settings that arrive when the container starts. With a wrong one it does not start |
 | `infra/docker/api.Dockerfile` | Any service of the Python workspace |
 | `infra/docker/postgres/`, `keycloak/` | The first start: roles and databases, sign-in settings, one local person |
-| `infra/docker/init-env.mjs`, `env.example` | Writes `.env` with random secrets; the list of variables |
-| `infra/docker/stack.mjs` | From a fresh clone to a running stack: finds what is in the way (Docker, ports, old data), then starts and waits. `reset` deletes only this project's data. What Docker says is asked in `stack-docker.mjs`, everything about ports is in `stack-ports.mjs` |
+| `infra/docker/init-env.mjs`, `env.example` | Writes `.env` with random secrets; the list of variables. A stack without secrets needs neither |
+| `infra/docker/stack.mjs` | From a fresh clone to a running stack: finds what is in the way (Docker, ports, old data), then starts and waits. `reset` deletes only this project's data. Only a developer calls it, so a project that does without it leaves out `stack.mjs` and its test; what it shares with `stack-try.mjs` is in `stack-docker.mjs` and `stack-ports.mjs` |
 | `infra/docker/backup/` | An encrypted copy of every database, and the restore that proves it, with the numbers in `policy.json` |
 | `infra/docker/stack-try.mjs` | Starts everything once from nothing beside your own stack, asks each app, runs what `stack.after` names, and takes it all away again. The step `stack-starts` of `verify.mjs` |
 | `infra/docker/stack-smoke.mjs` | Takes the database and the cache away from the running stack and brings them back: what has to go on goes on |
@@ -159,7 +159,11 @@ Secrets reach a container as environment variables or files. Which store fills t
 - Liveness and readiness are two questions. A database that is away must not make the platform restart a healthy API, so liveness asks for the process alone. Readiness fails only for what the API cannot answer without: the database, and while it shuts down. Without the cache it is **degraded** and still ready;
   otherwise a slower product becomes none. `stack-smoke.mjs` holds the API to both.
 - The process itself gets the stop signal (`CMD ["program"]`, not a shell line) and finishes its work.
-- CI scans each image. When a serious hole sits in the base image, take a newer digest first. Only when none has the fix yet, upgrade that one package in the image file, with a comment that says when the line can go.
+- CI scans each image. Both runtime images install what their distribution has repaired since the base image was built, so most holes are gone with a new build. CI never takes that stage from its cache, a local build may.
+- **A floor for one package**, when the scan names a hole that the build must never have again: say the lowest version, not only "upgrade" (the names and numbers here are examples). Without a number an old layer or a mirror that is behind passes the build in silence.
+  - Alpine: `RUN apk upgrade --no-cache && apk add --no-cache 'libexpat>=2.8.1-r0'`. It fails when that version is not there.
+  - Debian, in the same `RUN` after the upgrade: `&& dpkg --compare-versions "$(dpkg-query -W -f '${Version}' libexpat1)" ge 2.8.1-1`.
+  - Above it a comment with the number of the hole and when the line goes: once the base image itself brings that version (`docker run --rm --entrypoint sh <base image with its digest> -c 'apk list -I libexpat'`, or `dpkg-query -W libexpat1`). Look at the floors each time the digest changes. When the scan names a newer fix for the same package, raise the number.
 - **Never change the system below a filled database**: Alpine and Debian, and two releases of one of them, sort text differently, and lookups silently miss rows until every index is built again.
 - `stack-try.mjs` starts everything from nothing, as a new developer would. An existing volume hides a broken first start for months.
 
