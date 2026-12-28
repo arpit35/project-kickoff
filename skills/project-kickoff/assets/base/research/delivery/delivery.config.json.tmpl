@@ -53,7 +53,10 @@
     "env": { "CI": "true", "NO_COLOR": "1" },
 <!-- only: whole -->
     "imports": { "code": ["research/**/*.mjs"] },
-    "areas": [{ "code": "research/**/{name}.mjs", "tests": ["research/**/{name}*.test.mjs"] }],
+    "areas": [
+      { "code": "research/**/{name}.mjs", "tests": ["research/**/{name}*.test.mjs"] },
+      { "code": "research/artifact/src/**", "tests": ["research/artifact/*.test.mjs"] }
+    ],
 <!-- /only -->
     "records": [
       "research/PROGRESS.md", "research/delivery/actuals.csv", "research/delivery/followups.md",
@@ -113,7 +116,7 @@
           "node", "--test", "--test-reporter=spec", "--test-reporter-destination=stdout", "--test-reporter=junit",
           "--test-reporter-destination={report}", "research/**/*.test.mjs"
         ],
-        "rerun": [
+        "scoped": [
           "node", "--test", "--test-reporter=spec", "--test-reporter-destination=stdout", "--test-reporter=junit",
           "--test-reporter-destination={report}", "{test}"
         ]

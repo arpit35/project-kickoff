@@ -35,6 +35,7 @@ What is new in the skill, and what a project that is already set up has to do by
 - The builder's definition now says when a run counts.
 - After a red run the way on is `--after-fix` alone, as the briefs say.
 - One of the tools' own tests could wait for ever, and one was red in a project that had shortened the tools' README.
+- With `"sliceTests": "reached"` one changed delivery tool runs its own tests and no longer those of all tools. `config.test.mjs` names a step with tests that cannot take single files, and a delivery tool that a step of a part calls and that is not there.
 - What a project has to do by hand: [references/upgrading.md](references/upgrading.md), "1.4.0 → 1.4.1".
 
 ## 1.4.0

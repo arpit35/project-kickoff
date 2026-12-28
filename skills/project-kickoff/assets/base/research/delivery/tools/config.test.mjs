@@ -43,8 +43,9 @@ describe('the settings', () => {
   })
 
   it('name only delivery tools that are there', () => {
-    const words = withDefaults(config, parts).verify.steps.flatMap((s) => [...(s.command ?? []), ...(s.scoped ?? [])])
-    const tools = [...new Set(words.filter((w) => /^research\/.*\.mjs$/.test(w) && !w.includes('*')))]
+    const words = withDefaults(config, parts).verify.steps.flatMap((s) => [s.command, s.scoped, s.rerun].flatMap((c) => c ?? []))
+    // A step that works in a part's folder names them by the way up: ../research/...
+    const tools = [...new Set(words.map((w) => w.replace(/^(?:\.\.\/)+/, '')).filter((w) => /^research\/.*\.mjs$/.test(w) && !w.includes('*')))]
     assert.notEqual(tools.length, 0)
     const isBrought = (t) => !inProject && readdirSync(modules).some((module) => existsSync(new URL(`${module}/${t}`, modules)))
     assert.deepEqual(tools.filter((t) => !existsSync(at(`../../../${t}`)) && !isBrought(t)), [])
@@ -60,6 +61,15 @@ describe('the settings', () => {
       const { judges } = verify.steps.find((s) => s.id === id)
       assert.deepEqual(judges.filter((f) => !f.startsWith('!')), [...new Set(all.flatMap((s) => s.files ?? []))])
     }
+  })
+
+  // A step that names its "modes" has decided for itself, such as a suite that takes a second.
+  it('take single test files wherever a slice that reaches older tests runs them: one changed file does not bring a whole suite', () => {
+    const mine = inProject ? config : { ...config, verify: { ...config.verify, sliceTests: 'reached' } }
+    const decided = new Set([config.verify, ...parts.map((p) => p.data)].flatMap((d) => d.steps ?? []).filter((s) => s.modes).map((s) => s.id))
+    const takesOne = ({ scoped = [] }) => ['{test}', '{testPattern}', '{testName}', '{testDir}', '{file}'].some((word) => scoped.some((w) => w.includes(word)))
+    const whole = withDefaults(mine, parts).verify.steps.filter((s) => s.tests && s.modes.includes('check') && !s.kind.endsWith('own') && s.kind !== 'own-tests' && !decided.has(s.id) && !takesOne(s))
+    assert.deepEqual(whole.map((s) => s.id), [], 'the step needs "scoped" with {test}, or "modes" when all of it may run in a slice')
   })
 
   it('have no area of code that the step of its tests does not read: a change there would choose nothing', () => {
