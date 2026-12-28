@@ -65,10 +65,9 @@ describe('the settings', () => {
 
   // A step that names its "modes" has decided for itself, such as a suite that takes a second.
   it('take single test files wherever a slice that reaches older tests runs them: one changed file does not bring a whole suite', () => {
-    const mine = inProject ? config : { ...config, verify: { ...config.verify, sliceTests: 'reached' } }
     const decided = new Set([config.verify, ...parts.map((p) => p.data)].flatMap((d) => d.steps ?? []).filter((s) => s.modes).map((s) => s.id))
     const takesOne = ({ scoped = [] }) => ['{test}', '{testPattern}', '{testName}', '{testDir}', '{file}'].some((word) => scoped.some((w) => w.includes(word)))
-    const whole = withDefaults(mine, parts).verify.steps.filter((s) => s.tests && s.modes.includes('check') && !s.kind.endsWith('own') && s.kind !== 'own-tests' && !decided.has(s.id) && !takesOne(s))
+    const whole = withDefaults(config, parts).verify.steps.filter((s) => s.tests && s.modes.includes('check') && !s.kind.endsWith('own') && s.kind !== 'own-tests' && !decided.has(s.id) && !takesOne(s))
     assert.deepEqual(whole.map((s) => s.id), [], 'the step needs "scoped" with {test}, or "modes" when all of it may run in a slice')
   })
 

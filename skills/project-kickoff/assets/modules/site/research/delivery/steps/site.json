@@ -55,7 +55,7 @@
       "id": "site-tests", "kind": "unit", "cwd": "site", "onlyIf": ["site/package.json"], "needs": ["site-install"],
       "inputs": ["site/**", "frontend/src/index.css"],
       "tests": ["site/**/*.test.{js,mjs,ts,tsx}", "!site/scripts/**"],
-      "wholeWhen": ["site/{package.json,pnpm-lock.yaml}"],
+      "wholeWhen": ["site/{package.json,pnpm-lock.yaml}", "site/*.config.*"],
       "command": ["pnpm", "test"],
       "scoped": ["pnpm", "test", "{test}"]
     },

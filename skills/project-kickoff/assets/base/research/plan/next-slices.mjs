@@ -18,10 +18,10 @@ the ones that most others wait for first, and the largest group that may run at 
 write sets that do not overlap, shared code alone, at most one database migration. In "paired" lanes the next
 slice starts from the commit of the one being validated, so it may depend on that one and share its files. A slice
 with a branch slice/s-... on a remote is held by somebody and not ready; it asks no network, so fetch first. Nothing
-may start while a gate of the kickoff is not open, while a milestone's pass runs, or while the checkpoint is due
-that follows every few validated slices (verify.checkpointEvery); one line counts them. A slice whose brief
-make-brief.mjs would refuse is named long before its turn. Once slices were measured it also says when the figures
-of context-budget.mjs do not fit this project.
+may start while a gate of the kickoff is not open, or while a milestone's pass runs. Where a project has checkpoints
+turned on (verify.checkpointEvery, 0 is off), one line counts the slices to the next, and none starts while it is due.
+A slice whose brief make-brief.mjs would refuse is named long before its turn. Once slices were measured it also says
+when the figures of context-budget.mjs do not fit this project.
 
   --lanes N      how many slices at once, those in work included; without it the "lanes" setting of
                  delivery.config.json decides: single 1; paired 1, and a second beside a validator;
@@ -122,8 +122,9 @@ export function nextSlices(plan, wanted, taken = []) {
 }
 
 /**
- * After every few validated slices everything is tested once, because no slice runs every test. How far the next one is,
- * and why it is `due` now, or null. A checkpoint without its log here counts as none: the log is on the computer that ran it.
+ * Where a project has turned checkpoints on, everything is tested once after every few validated slices. How far the next
+ * one is, and why it is `due` now; null without checkpoints: then the milestone's pass is the first to run everything. A
+ * checkpoint without its log here counts as none: the log is on the computer that ran it.
  */
 function checkpointOf(plan, { id, sliceIds }) {
   const every = plan.config.verify.checkpointEvery

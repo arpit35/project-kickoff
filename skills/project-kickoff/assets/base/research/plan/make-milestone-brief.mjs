@@ -29,10 +29,8 @@ export function renderMilestoneBrief(milestone, plan, { notes } = {}) {
   const shared = mine.filter((s) => s.sharedCode).map((s) => s.id)
   const browsers = milestone.matrix?.browsers ?? []
   const { sliceTests, checkpointEvery, proofRuns } = plan.config.verify
-  const seen =
-    sliceTests === 'reached'
-      ? 'No slice ran the whole suite'
-      : `The slices ran their own tests only${checkpointEvery ? ', and since the last checkpoint nobody ran the others' : ''}`
+  const ranBy = sliceTests === 'reached' ? 'No slice ran a whole suite, only the tests known to use what it changed' : 'The slices ran their own tests only'
+  const seen = `${ranBy}${checkpointEvery ? ', and since the last checkpoint nobody ran the others' : ''}: a break in an unexpected place is found here`
 
   return page(
     `# Milestone brief: ${milestone.id} ${milestone.title}`,
@@ -54,7 +52,7 @@ export function renderMilestoneBrief(milestone, plan, { notes } = {}) {
       '## The order of your runs',
       numbered([
         `**Known problems first**: open follow-ups and advisories for this milestone${shared.length ? `, those in shared code before all others (${shared.join(', ')} changed it)` : ''}.`,
-        `**Everything, once**: \`${verify} --full\`. ${seen}, so expect red tests, and read every failure before the first fix: one cause often breaks several.`,
+        `**Everything, once**: \`${verify} --full\`. ${seen}. So expect red tests, and read every failure before the first fix: one cause often breaks several.`,
         `**The scenarios** above, as automated tests in the folder the "Testing" table of \`CLAUDE.md\` gives, with real clicks, keys or commands.`,
         browsers.length > 1 && '**The wide run**: every browser test in the browsers of the matrix that the full run left out.',
         `**The matrix**: the scenarios in every cell, each system with its JUnit report in \`research/delivery/logs/${milestone.id}/matrix/\`. Then \`node research/delivery/tools/matrix-report.mjs --milestone ${milestone.id}\` says which cells are still open.`,

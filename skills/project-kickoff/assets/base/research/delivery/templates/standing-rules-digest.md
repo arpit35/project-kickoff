@@ -37,7 +37,7 @@ for the slice's scope.
 - A test asserts what the user or caller gets, not how the code does it. Its name says the behaviour.
 - **You run the test files you added or changed, and no others**: no older test "to be sure", no whole suite,
   no coverage, no job that runs elsewhere, and no second environment but the one your check brings itself for
-  stored results. The rest belongs to the validator, the checkpoint and the milestone. Search the older tests for
+  stored results. The rest belongs to the validator and the milestone. Search the older tests for
   each name, text and state you changed, and read them; one that is no longer true you change, and then it is yours.
 - A criterion that names several environments has its tests written for all of them. You prove it in the slice's
   own one on this computer, and your report names what is left to the milestone.

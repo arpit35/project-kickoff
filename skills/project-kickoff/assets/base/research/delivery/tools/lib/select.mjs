@@ -55,53 +55,70 @@ export function mainFlowsOf(patterns, paths) {
  * built at the first question only.
  */
 export function makeSelector({ config, paths, read }) {
-  const { imports, areas, hubLimit, sharedCode, mainFlows } = config.verify
+  const { imports, areas, hubLimit, sharedCode, mainFlows, steps } = config.verify
   const isShared = matcher(sharedCode)
+  // Each step for itself: what one leaves out with "!" may be the test of another.
+  const anyStep = (key) => {
+    const lists = steps.filter((s) => s[key]).map((s) => matcher(s[key]))
+    return (path) => lists.some((isOne) => isOne(path))
+  }
+  const isAnyTest = anyStep('tests')
+  const isStored = anyStep('golden') // its own test runs, whichever step that is in
   const settingsOf = importSettings(imports, paths)
   const needsNoTest = needsNoStep(config.verify)
   let graph = null
   const theGraph = () => {
     if (graph) return graph
-    graph = importGraph([...paths].filter(settingsOf), { read, settingsOf })
+    graph = importGraph([...paths].filter(settingsOf), { read, settingsOf, paths })
     return graph
   }
   const { flows, missing } = mainFlowsOf(mainFlows, paths)
 
   /**
-   * The tests of a step that a set of changed files can break: `{ tests: Map(path → why), hubs, unmapped, untold }`. No
-   * test is known for an `unmapped` file. It is `untold` as well when nobody can say that none uses it: imports are read
-   * from code only, and not from a lockfile, a migration or a table of settings.
+   * The tests of a step that a set of changed files can break: `{ tests: Map(path → why), hubs, known, unmapped,
+   * placeless }`. More tests than `hubLimit` use a `hub`. In a slice only those of them run that use it themselves, and
+   * none when they are too many as well: one file never brings a whole suite. `everyUser` is for a repair in a milestone,
+   * where nobody comes after it: the main flows stand for them, or all of them run. No test runs for an `unmapped` file. It is
+   * `placeless` when nobody can say that none uses it: it is no code, and no code imports it, such as a lockfile or a
+   * table of settings.
    */
-  function related(step, changed) {
+  function related(step, changed, { everyUser = false } = {}) {
     const isTest = matcher(step.tests)
     const all = [...paths].filter(isTest)
     const reads = matcher(step.inputs ?? ['**'])
     const hasFlows = flows.some(isTest)
     const tests = new Map()
     const hubs = []
+    const known = []
     const unmapped = []
-    const untold = []
+    const placeless = []
     for (const { path, deleted } of changed) {
-      if (isTest(path) || !reads(path)) continue
-      const found = new Map()
-      const files = deleted ? new Set([path]) : new Set([path, ...directUsers(theGraph(), path)])
+      if (isAnyTest(path) || isStored(path) || !reads(path)) continue
+      const users = deleted ? new Set() : directUsers(theGraph(), path)
       const reach = usersOfAny(theGraph(), [path])
-      for (const t of all) if (reach.has(t)) found.set(t, `imports ${path}`)
-      for (const file of files)
+      const ofAreas = new Map()
+      for (const file of [path, ...users])
         for (const area of areas) {
           const words = captures(area.code, file)
           if (!words) continue
           const ofArea = matcher(area.tests, words)
-          for (const t of all) if (ofArea(t) && !found.has(t)) found.set(t, `tests ${file === path ? path : `${file}, which uses ${path}`}`)
+          for (const t of all) if (ofArea(t) && !ofAreas.has(t)) ofAreas.set(t, file)
         }
-      if (found.size > hubLimit && hasFlows) hubs.push(path)
-      else for (const [t, why] of found) if (!tests.has(t)) tests.set(t, why)
-      // Shared code without a test of its own is what the main flows are for, when there are any.
-      if (found.size || (isShared(path) && hasFlows) || needsNoTest(path)) continue
+      const why = (t) => (reach.has(t) ? `imports ${path}` : `tests ${ofAreas.get(t) === path ? path : `${ofAreas.get(t)}, which uses ${path}`}`)
+      let found = all.filter((t) => reach.has(t) || ofAreas.has(t))
+      const isHub = found.length > hubLimit && (hasFlows || !everyUser)
+      if (isHub) {
+        hubs.push(path)
+        found = everyUser ? [] : found.filter((t) => users.has(t) || ofAreas.get(t) === path)
+        if (found.length > hubLimit) found = []
+      }
+      for (const t of found) if (!tests.has(t)) tests.set(t, why(t))
+      if (found.length) known.push(path)
+      if (found.length || needsNoTest(path)) continue
       unmapped.push(path)
-      if (!settingsOf(path)) untold.push(path)
+      if (!isHub && !settingsOf(path) && !users.size) placeless.push(path)
     }
-    return { tests, hubs, unmapped, untold }
+    return { tests, hubs, known, unmapped, placeless }
   }
 
   /** Why a change counts as shared code, or null. */
@@ -118,5 +135,5 @@ export function makeSelector({ config, paths, read }) {
     return flows.filter(matcher(step.tests))
   }
 
-  return { related, sharedReason, flowsOf, isShared }
+  return { related, sharedReason, flowsOf, isShared, isAnyTest, needsNoTest }
 }

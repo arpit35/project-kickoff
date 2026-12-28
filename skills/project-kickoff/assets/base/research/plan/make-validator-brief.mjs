@@ -132,10 +132,10 @@ export function renderValidatorBrief(slice, plan, { base, notes, implementerBrie
       '## Commands',
       [
         `1. \`git status --porcelain -uall\` and \`git diff --stat ${base}\`: what changed.`,
-        `2. While you review and fix: single test files only. ${reaches ? 'The check knows only the older tests that an import or a folder leads to' : 'Nothing runs the older tests for you'}, so ${SEARCH_OLDER}.`,
+        `2. While you review and fix: single test files only. ${reaches ? 'The check knows only the older tests that an import, or a rule for a folder, leads to' : 'Nothing runs the older tests for you'}, so ${SEARCH_OLDER}.`,
         `3. \`${verify} --check --list-steps\` shows what the check would run and what it leaves for later. ${
           reaches
-            ? "Beside the slice's own tests and yours it runs the older ones of the code that uses what changed, each once. `runsWhole` names a suite that runs whole and the file that brings it. `--specs <files>` adds one you suspect and it does not find."
+            ? "Beside the slice's own tests and yours it runs the older ones known to use what changed, each once, and never a whole suite. `testsToName` lists changed files whose tests nobody can tell: search for them. `--specs <files>` adds one you suspect and it does not find; `--specs none` says that a search found none, and without an answer the run does not count. `--leave-out <files> --why \"<reason>\"` leaves an older test out that proves nothing here; the reason stays in the record."
             : "It runs the slice's own tests and yours, and no others."
         }`,
         `4. \`${verify} --check\`, once, when your fixes are in. Change no file while it runs.${reaches ? mainFlows(slice, plan) : ''}`,

@@ -6,7 +6,7 @@ import { posix } from 'node:path'
 import { isWhole } from './config.mjs'
 import { testsOf } from './final.mjs'
 import { matcher } from './globs.mjs'
-import { expand, inBatches, lineLength, lineLimit, takesTests as picks, usesPlaceholder } from './commands.mjs'
+import { inBatches, lineLength, lineLimit, takesTests as picks, usesPlaceholder } from './commands.mjs'
 import { programOf } from './programs.mjs'
 
 const skip = (step, why, more = {}) => ({ id: step.id, run: false, why, ...more })
@@ -65,18 +65,21 @@ function gateOf(step, ctx, { whole, sources }) {
 
 /** A planned step: its commands in full, and what they were chosen from. */
 function job(step, ctx, argv, why, { files = [], tests = [], reasons = {}, whole = false, because, extra = [], split, sources = files.filter(matcher(step.sources)), gate = gateOf(step, ctx, { whole, sources }) } = {}) {
-  const lists = { files, tests, sources, browsers: browsersOf(step, ctx), rules: ctx.config.scan?.semgrepRules ?? [] }
+  // Their names may not fit on a command line: then the patterns that the step gives for them. What changed is judged.
+  const isLong = !whole && step.coverageArgs && lineLength(sources) > lineLimit() / 3
+  const covered = isLong ? step.sources.filter((p) => !p.startsWith('!')) : sources
+  const lists = { files, tests, sources: covered, browsers: browsersOf(step, ctx), rules: ctx.config.scan?.semgrepRules ?? [] }
   const context = { cwd: step.cwd, lists, values: valuesOf(step, ctx) }
   const more = Object.entries(step.argsIf).flatMap(([file, words]) => (ctx.exists(file) ? words : []))
   const withCoverage = [...argv, ...(!whole && step.coverageArgs && sources.length ? step.coverageArgs : []), ...more]
   const name = picks(argv) ? 'tests' : 'files'
-  const words = expand(withCoverage, context)
-  // Lint and scans can read a long list in parts. Tests with a coverage gate cannot: they run whole instead.
-  if (lineLength(words) > lineLimit() && (step.picksTests || name === 'tests') && step.command && !whole)
-    return job(step, ctx, step.command, `${why}; too many files for one command line, so all of it`, { whole: true })
   // `split`: some of the tests have fewer browsers than others, and one command has one list for all of its tests.
   const inParts = split?.map((part) => ({ ...context, lists: { ...lists, ...part } })) ?? [context]
-  const commands = [...extra, ...inParts.flatMap((part) => inBatches(withCoverage, part, name))]
+  // A list that is too long for one command goes in parts, and each part adds to what the ones before it have measured:
+  // by the form for single tests after another run, or by changed-coverage.mjs, which judges with the last one.
+  const later = argv === step.scoped && name === 'tests' && !step.coverageArgs && picks(step.rerun) ? [...step.rerun, ...more] : withCoverage
+  const commands = [...extra, ...inParts.flatMap((part) => inBatches(withCoverage, part, name, { later }))]
+  const isInParts = argv === step.scoped && Boolean(step.coverageArgs) && commands.length > 1
   const repeats = usesPlaceholder(argv, 'repeats') ? 1 : repeatsOf(step, ctx)
   const isTest = step.tests ? matcher(step.tests) : () => false
   const handed = sorted([...tests, ...files.filter(isTest)])
@@ -86,6 +89,7 @@ function job(step, ctx, argv, why, { files = [], tests = [], reasons = {}, whole
   const mustRun = whole ? must : must.filter((t) => handed.includes(t))
   return {
     id: step.id, run: true, why, commands, repeats, stopAfter: stopAfterOf(step, ctx),
+    ...(isInParts ? { inParts: true } : {}),
     ...(whole ? { whole: true } : {}),
     ...(because ? { because } : {}),
     ...(tests.length ? { tests, reasons } : {}),
@@ -113,6 +117,9 @@ function ownTests(step, changed, named, ctx) {
   return reasons
 }
 
+/** All test files that a slice added, changed or named, or whose stored result it changed. */
+export const ownOf = (ctx) => new Set(ctx.config.verify.steps.filter((s) => s.tests).flatMap((s) => Object.keys(ownTests(s, ctx.changed, ctx.named, ctx))))
+
 /**
  * Which of a slice's own tests another step of the validator's run takes as well: with `sliceTests: "reached"` the tests of
  * the code that uses a file and those of the slice are one list, and no test runs twice. Gives the id of that step, or null.
@@ -126,6 +133,88 @@ function takenBy(step, ctx) {
   return (t) => ctx.others.find(({ isTest, plan }) => (plan.handed && plan.handed !== 'all' ? plan.handed.includes(t) : (plan.handed || plan.whole) && isTest(t)))?.id ?? null
 }
 
+// ------------------------------------------------------------------ a change that reaches more tests than anybody names
+
+const readerOf = (step) => matcher(step.inputs ?? ['**'])
+/** Whether the runner itself finds the tests of the files it is given (vitest related, jest --findRelatedTests). */
+const relates = (step) => Boolean(step.scoped) && !picks(step.scoped) && (step.picksTests || (Boolean(step.tests) && usesPlaceholder(step.scoped, 'file')))
+/** Whether a step can run some of its tests only. After a repair the form for single tests is enough. */
+const canChoose = (step, ctx, fix) =>
+  Boolean(step.tests) && (picks(step.scoped) || relates(step) || (fix && (picks(step.rerun) || isWhole(ctx.mode))))
+/** The steps of this run that choose among older tests. */
+const choosers = (ctx, fix = false) =>
+  (ctx[fix ? 'choosersOfFix' : 'choosers'] ??= ctx.config.verify.steps.filter((s) => !s.ownOnly && canChoose(s, ctx, fix) && !notHere(s, ctx)))
+/** Whether all tests of a step depend on a file, by its `wholeWhen`. */
+const holdsAll = (step, ctx, path) => matcher(step.wholeWhen ?? [])(path) && !ctx.selector.isAnyTest(path) && !ctx.selector.needsNoTest(path)
+
+/** Why the main flows run beside the tests that are known, or null: a change that reaches more than anybody can name. */
+function spreadOf(step, ctx, changed, { fix, hubs = [], placeless = [] }) {
+  const given = ctx.selector.sharedReason(changed, !fix && ctx.sharedSlice)
+  if (given) return given
+  const reads = readerOf(step)
+  const others = choosers(ctx, fix)
+  const file = changed.find((c) => reads(c.path) && others.some((s) => holdsAll(s, ctx, c.path)))
+  if (file) return `every test of a suite depends on ${file.path}`
+  if (hubs.length) return `most tests use ${hubs[0]}`
+  return placeless.length ? `nobody can tell which tests use ${placeless[0]}` : null
+}
+
+/** Whether main flows of this run stand for the tests of a file that too many of them use. */
+function flowsStandFor(step, ctx, path, hubs) {
+  const { isShared, flowsOf } = ctx.selector
+  const others = choosers(ctx)
+  if (isShared(path) || others.some((s) => holdsAll(s, ctx, path))) return others.some((s) => (isShared(path) || readerOf(s)(path)) && flowsOf(s).length)
+  return hubs.includes(path) && flowsOf(step).length > 0
+}
+
+/**
+ * The changed files of a slice whose tests nobody can tell: `[{ path, steps }]`, with the steps that would run them. No
+ * import and no area leads from such a file to a test, or too many of them depend on it and no main flow stands for them.
+ * The validator names its tests, or says that there are none: a run that keeps silent about it does not count.
+ */
+export function untoldOf(ctx) {
+  if (ctx.mode !== 'check') return []
+  const { selector, changed } = ctx
+  const known = new Set()
+  const open = new Map()
+  // The guards run in every slice, whatever it changed, so they answer for no file.
+  for (const step of ctx.config.verify.steps.filter((s) => s.tests && !s.ownOnly && s.kind !== 'guards' && !notHere(s, ctx))) {
+    const { handed = [] } = planned(step, ctx)
+    if (handed === 'all') for (const { path } of changed.filter((c) => readerOf(step)(c.path))) known.add(path)
+    if (handed === 'all' || !canChoose(step, ctx, false)) continue
+    const all = changed.filter((c) => holdsAll(step, ctx, c.path)).map((c) => c.path)
+    const { known: found, hubs, unmapped, placeless } = relates(step)
+      ? { known: handedTo(step, changed), hubs: [], unmapped: all, placeless: [] }
+      : selector.related(step, changed)
+    for (const path of found) known.add(path)
+    if ([...ctx.paths].filter(matcher(step.tests)).every((t) => handed.includes(t))) continue // none is left out
+    const nobodyKnows = (path) => placeless.includes(path) && !selector.isShared(path) && !choosers(ctx).some((s) => holdsAll(s, ctx, path))
+    const reachesMany = (path) => hubs.includes(path) || all.includes(path)
+    for (const path of unmapped)
+      if (nobodyKnows(path) || (reachesMany(path) && !flowsStandFor(step, ctx, path, hubs))) open.set(path, [...(open.get(path) ?? []), step.id])
+  }
+  return [...open].filter(([path]) => !known.has(path)).map(([path, steps]) => ({ path, steps }))
+}
+
+/**
+ * The changed files that a runner gets which finds the tests of a file itself. What all of its tests depend on is kept
+ * from it: a runner may take its own settings, a lockfile or a set-up file for a change of everything.
+ */
+function handedTo(step, changed) {
+  const isFile = matcher(step.files.length ? step.files : (step.inputs ?? ['**']))
+  const [isTest, isForAll] = [matcher(step.tests), matcher(step.wholeWhen ?? [])]
+  return present(changed, (p) => isFile(p) && (isTest(p) || !isForAll(p)))
+}
+
+/** Takes the older tests out that the validator leaves out with a reason. What is the slice's own stays. */
+function leaveOut(ctx, reasons, own) {
+  for (const t of Object.keys(reasons)) {
+    if (own[t] || !ctx.leftOut?.has(t)) continue
+    delete reasons[t]
+    ctx.dropped.add(t)
+  }
+}
+
 /** What a step runs for `changed`, once it is clear that it can run at all. `fix`: the change is a fix after a run. */
 function forChange(step, ctx, changed, { fix = false, named = ctx.named } = {}) {
   const word = fix ? 'the fix' : 'the slice'
@@ -133,7 +222,6 @@ function forChange(step, ctx, changed, { fix = false, named = ctx.named } = {}) 
   const touched = changed.some((c) => touches(c.path))
   const wholeFile = step.command && step.wholeWhen ? changed.find((c) => matcher(step.wholeWhen)(c.path)) : null
   const whole = (why, because) => job(step, ctx, step.command, why, { whole: true, because })
-  const dependsOnIt = wholeFile && `all of it depends on ${wholeFile.path}`
   if (step.runIfMissing && !ctx.exists(step.runIfMissing)) return whole(`${step.runIfMissing} is not there`)
   if (step.runIfMissing && !touched && !ctx.isInstalled(step)) return whole(`${step.runIfMissing} was not made from these ${step.inputs[0]}`)
 
@@ -151,20 +239,24 @@ function forChange(step, ctx, changed, { fix = false, named = ctx.named } = {}) 
     return job(step, ctx, step.scoped ?? step.command, `${tests.length} test file(s) of the slice`, { tests, reasons })
   }
 
-  // Every test runs once. After a fix the main flows answer for what all of them depend on, in every run.
+  // A slice never runs a whole suite of tests, and after a repair nobody does: where all of them depend on a file, the
+  // main flows stand for them. Only a step that cannot run single tests has no other way.
   const single = picks(step.rerun) ? step.rerun : picks(step.scoped) ? step.scoped : null
-  const isOver = fix && Boolean(step.tests) && (isWhole(ctx.mode) || Boolean(single))
-  if (wholeFile && !isOver) return whole(`${word} changed ${wholeFile.path}, which all of it depends on`, wholeFile.path)
+  if (wholeFile && !canChoose(step, ctx, fix)) return whole(`${word} changed ${wholeFile.path}, which all of it depends on`, wholeFile.path)
 
-  if (step.picksTests && step.scoped && !picks(step.scoped)) {
-    // The runner finds the related tests itself (vitest related, jest --findRelatedTests).
-    const files = sorted([...present(changed, matcher(step.files)), ...named.filter(matcher(step.tests))])
-    if (!files.length) return skip(step, `${word} changed no file it follows`)
-    return job(step, ctx, step.scoped, `the tests related to ${files.length} changed file(s)`, { files })
+  if (relates(step)) {
+    const shared = spreadOf(step, ctx, changed, { fix })
+    const flows = shared ? ctx.selector.flowsOf(step) : []
+    const files = sorted([...handedTo(step, changed), ...named.filter(matcher(step.tests)), ...flows])
+    const unmapped = changed.filter((c) => holdsAll(step, ctx, c.path)).map((c) => c.path)
+    const more = { ...(unmapped.length ? { unmapped } : {}), ...(shared ? { shared, mainFlows: flows } : {}) }
+    if (!files.length) return skip(step, `${word} changed no file it follows`, more)
+    const sources = present(changed, matcher(step.sources))
+    return { ...job(step, ctx, step.scoped, `the tests related to ${files.length} changed file(s)`, { files, sources }), ...more }
   }
 
   const chooses = fix ? single : step.scoped
-  if (step.tests && picks(chooses)) return chosenTests(step, ctx, changed, chooses, { fix, touched, whole: isOver ? null : whole, named, dependsOnIt })
+  if (step.tests && picks(chooses)) return chosenTests(step, ctx, changed, chooses, { fix, touched, named })
 
   if (!touched) {
     const asked = step.tests ? sorted(named.filter(matcher(step.tests))) : []
@@ -188,24 +280,23 @@ function forChange(step, ctx, changed, { fix = false, named = ctx.named } = {}) 
   return whole(`${word} changed ${input}${hasTests ? ', and the step has no "scoped" that takes single test files, so all of it' : ''}`, input)
 }
 
-/**
- * A step that gets its test files from us: browser tests, or a runner without a "related" feature. `whole` runs all of
- * it, and is null where that is not to happen again.
- */
-function chosenTests(step, ctx, changed, argv, { fix, touched, whole, named, dependsOnIt }) {
-  const reasons = ownTests(step, changed, named, ctx)
-  const { tests: found, hubs, unmapped, untold } = ctx.selector.related(step, changed)
+/** A step that gets its test files from us: browser tests, or a runner without a "related" feature. */
+function chosenTests(step, ctx, changed, argv, { fix, touched, named }) {
+  const own = ownTests(step, changed, named, ctx)
+  const reasons = { ...own }
+  const { tests: found, hubs, unmapped, placeless } = ctx.selector.related(step, changed, { everyUser: isWhole(ctx.mode) })
   for (const [t, why] of found) reasons[t] ??= why
-  const shared = ctx.selector.sharedReason(changed, !fix && ctx.sharedSlice) ?? (hubs.length ? `most tests use ${hubs[0]}` : dependsOnIt || null)
-  // Nobody can tell which tests use this file: all of them, rather than none. Browser tests have the main flows for that.
-  if (whole && step.command && !step.picksTests && touched && untold.length) return whole(`nothing tells which tests use ${untold[0]}, so all of it`, untold[0])
+  const shared = spreadOf(step, ctx, changed, { fix, hubs, placeless })
   const flows = shared ? ctx.selector.flowsOf(step) : []
   for (const t of flows) reasons[t] ??= `main flow: ${shared}`
+  const count = Object.keys(reasons).length
+  leaveOut(ctx, reasons, own)
   const tests = Object.keys(reasons).sort()
   const more = {
     ...(unmapped.length ? { unmapped } : {}),
     ...(shared ? { shared, mainFlows: flows } : {}),
   }
+  if (!tests.length && count) return skip(step, 'its tests were left out, with the reason', more)
   if (!tests.length) return skip(step, touched ? 'no test is known for what changed: name them with --specs' : `${fix ? 'the fix' : 'the slice'} changed none of its inputs`, more)
   const isSource = matcher(step.sources)
   const files = present(changed, (p) => isSource(p) || matcher(step.files)(p))
@@ -236,12 +327,13 @@ export const settingsId = ({ index: _index, file: _file, note: _note, ...step })
 /**
  * What a step does after a fix. `before` is its record in the run the fix joins; `fixed` are the files that changed
  * since the tree that record is from. A step that was green and that the fix does not reach keeps its result (`kept`).
+ * `sinceGreen` are the files that changed since it was green last, when it was once and is red now.
  */
-export function planFix(step, ctx, before, fixed) {
+export function planFix(step, ctx, before, fixed, sinceGreen) {
   const now = planStep(step, ctx)
   // What no test is known for is a fact about the whole slice, not about the last fix. A step that ran whole has no such
   // code of its own: there it is what the fixes have changed.
-  const { unmapped: ofTheFix, ...plan } = afterFix(step, ctx, now, before, fixed)
+  const { unmapped: ofTheFix, ...plan } = afterFix(step, ctx, now, before, fixed, sinceGreen)
   const unmapped = now.whole ? ofTheFix : now.unmapped
   return unmapped ? { ...plan, unmapped } : plan
 }
@@ -259,13 +351,13 @@ function onTopOfMeasured(step, ctx, { before, again, failed, fixed }) {
   if (!measured?.size) return null
   const owed = present(ctx.changed, matcher(step.sources))
   const open = owed.filter((p) => !measured.has(p))
-  // Their names may not fit on a command line: then the patterns that the step gives for them.
-  const isLong = lineLength(owed) > lineLimit() / 3
-  const more = { sources: isLong ? step.sources.filter((p) => !p.startsWith('!')) : owed, gate: 'judged' }
+  const more = { sources: owed, gate: 'judged' }
   const why = `${failed.length} test file(s) that failed, and those of what changed since; the rest was measured`
   const reasons = { ...Object.fromEntries(failed.map((t) => [t, 'it failed'])), ...(again.reasons ?? {}) }
   if (picks(step.scoped)) {
-    for (const [t, reason] of ctx.selector.related(step, open.map((path) => ({ path }))).tests) reasons[t] ??= reason
+    const known = Object.fromEntries(ctx.selector.related(step, open.map((path) => ({ path })), { everyUser: isWhole(ctx.mode) }).tests)
+    leaveOut(ctx, known, reasons)
+    for (const [t, reason] of Object.entries(known)) reasons[t] ??= reason
     const tests = Object.keys(reasons).sort()
     return tests.length ? { ...job(step, ctx, step.scoped, why, { ...more, tests, reasons }), joins: true } : null
   }
@@ -273,7 +365,7 @@ function onTopOfMeasured(step, ctx, { before, again, failed, fixed }) {
   return files.length ? { ...job(step, ctx, step.scoped, why, { ...more, files }), joins: true } : null
 }
 
-function afterFix(step, ctx, now, before, fixed) {
+function afterFix(step, ctx, now, before, fixed, sinceGreen) {
   const removed = (before?.failedFiles ?? []).filter((f) => !ctx.exists(f))
   const more = removed.length ? { removedTests: removed } : {}
   const anew = (why) => ({ ...now, why: `${why}; ${now.why}`, ...more })
@@ -292,6 +384,9 @@ function afterFix(step, ctx, now, before, fixed) {
     const { unmapped } = again
     return again.run ? { ...again, ...(step.coverageArgs ? { joins: true } : {}) } : { id: step.id, run: false, kept: true, why: `green before the fix; ${again.why}`, ...(unmapped ? { unmapped } : {}) }
   }
+  // A linter or a scan that is red does not say of each file whether it was green. What was green before stays so.
+  const since = !step.tests && sinceGreen?.length ? forChange(step, ctx, sinceGreen, { fix: true }) : null
+  if (since?.files) return { ...since, why: `it was red; ${since.files.length} file(s) changed since it was green`, ...more }
   if (before.repeats < now.repeats) return anew(`it was red in round ${before.repeats} of ${now.repeats}, so the others have not run as often as asked`)
   const failed = (before.failedFiles ?? []).filter((f) => ctx.exists(f))
   if (now.gate && now.gate !== 'none') {

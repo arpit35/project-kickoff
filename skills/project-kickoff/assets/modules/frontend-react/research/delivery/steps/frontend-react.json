@@ -5,7 +5,8 @@
   "sharedCode": [
     "frontend/index.html", "frontend/src/{main,App}.tsx", "frontend/src/index.css",
     "frontend/src/components/layout/**", "frontend/src/lib/routes.ts", "frontend/src/stores/**",
-    "frontend/{package.json,pnpm-lock.yaml}", "frontend/{vite.config,playwright.config,ports}.ts"
+    "frontend/{package.json,pnpm-lock.yaml}", "frontend/{vite.config,playwright.config,ports}.ts",
+    "frontend/scripts/serve-e2e.ts"
   ],
   "mainFlows": [],
   "areas": [
@@ -17,7 +18,7 @@
     { "code": "infra/docker/web/**", "tests": ["frontend/e2e/security-headers.spec.ts"] },
     { "code": "infra/docker/web.Dockerfile", "tests": ["frontend/e2e/security-headers.spec.ts"] }
   ],
-  "imports": { "code": ["frontend/{src,tests,e2e}/**/*.{ts,tsx}"], "aliases": { "@/": "frontend/src/" } },
+  "imports": { "code": ["frontend/{src,tests,e2e,scripts}/**/*.{ts,tsx}"], "aliases": { "@/": "frontend/src/" } },
   "leftovers": ["vitest", "playwright"],
   "ports": ["DEV_PORT", "PREVIEW_PORT", "E2E_PORT"],
   "versions": [{ "program": "node", "pinnedIn": "frontend/.nvmrc" }],
@@ -131,7 +132,7 @@
       "onlyIf": ["frontend/package.json"],
       "needs": ["frontend-install"],
       "inputs": ["frontend/**", "!frontend/e2e/**", "!frontend/**/*.md", "shared/**"],
-      "files": ["frontend/{src,tests}/**/*.{ts,tsx}"],
+      "files": ["frontend/{src,tests,scripts}/**/*.{ts,tsx}"],
       "sources": ["frontend/src/**/*.{ts,tsx}", "!frontend/src/**/*.d.ts", "!frontend/src/components/ui/**"],
       "tests": ["frontend/tests/**/*.test.{ts,tsx}"],
       "wholeWhen": [
@@ -166,7 +167,8 @@
       "browsers": { "slice": ["chromium-desktop"], "full": ["*"] },
       "inputs": [
         "frontend/**", "!frontend/tests/**", "!frontend/e2e/__screenshots__/**", "!frontend/e2e/**/*.visual.spec.ts",
-        "!frontend/**/*.md", "shared/**", "infra/docker/web/**", "infra/docker/web.Dockerfile"
+        "!frontend/{eslint.config.*,.prettierrc.json,.prettierignore,playwright.Dockerfile}", "!frontend/**/*.md", "shared/**",
+        "infra/docker/web/**", "infra/docker/web.Dockerfile"
       ],
       "tests": ["frontend/e2e/**/*.spec.ts", "!frontend/e2e/**/*.visual.spec.ts"],
       "stopAfter": 50,

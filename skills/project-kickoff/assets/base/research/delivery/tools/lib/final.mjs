@@ -9,7 +9,7 @@ import { isWhole } from './config.mjs'
 import { globToRegExp, matcher } from './globs.mjs'
 import { isHere, missingPrograms, named, programOf, waysOut } from './programs.mjs'
 import { needsNoStep } from './select.mjs'
-import { ALONE } from './state.mjs'
+import { ALONE, union } from './state.mjs'
 
 const some = (list) => short(list).join(', ')
 
@@ -82,20 +82,26 @@ export function ownLeftOut(changed, verify, seen) {
 /**
  * How the changed files stand to the steps. `none`: no step reads them. `later`: only one that is left to the checkpoint or
  * to the milestone does. `ran(step)` says whether a step ran, or will at the validator's; `later(step)` who runs it.
+ * A file of `untold` has a step whose tests nobody could name: they run at the milestone, and `openFiles` asks for them.
  */
-export function readersOf(changed, verify, { ran, later }) {
+export function readersOf(changed, verify, { ran, later, untold = [] }) {
   const now = verify.steps.filter(ran)
   const waits = verify.steps.filter((s) => !now.includes(s) && later(s))
   const open = new Set(readByNone(changed, now, verify))
-  const none = readByNone(changed, [...now, ...waits], verify)
+  const none = readByNone(changed, [...now, ...waits], verify).filter((path) => !untold.includes(path))
   return { none, later: [...open].filter((path) => !none.includes(path)) }
 }
 
+/** The changed files whose tests nobody could tell, and for which the validator has not named any or said "none". */
+export const openFiles = ({ untold = [], told = [] }) => untold.filter((path) => !told.includes(path))
+/** What the validator is asked about them. */
+export const ASK = 'name them with --specs <files>, or say --specs none when a search has found none'
+
 /** For readersOf and ownLeftOut: what the steps of a run have done, and what is left to whom. */
-export function standsIn({ mode, run, steps: records }) {
+export function standsIn({ mode, run, steps: records, untold }) {
   const laterOf = (s) => records[s.id]?.later
   const hasRun = (s) => records[s.id]?.ok !== undefined && !run.todo.includes(s.id)
-  return { ran: (s) => hasRun(s) || (mode === 'own' && laterOf(s) === 'validator'), later: laterOf }
+  return { ran: (s) => hasRun(s) || (mode === 'own' && laterOf(s) === 'validator'), later: laterOf, untold }
 }
 
 /** Why a run does not count yet: an empty list means that it is final. */
@@ -133,6 +139,8 @@ export function whyNotFinal(state, { config, changed, treeNow }) {
   })
   const unasked = state.named.filter((t) => !isHanded(t))
   if (unasked.length) why.push(`named, but no step ran it: ${some(unasked)}`)
+  const open = openFiles(state)
+  if (open.length) why.push(`nobody can tell which older tests use ${some(open)}: ${ASK}`)
 
   const unjudged = all.filter((r) => r.ok !== false && (r.gate === 'missing' || r.gate === 'part')).map((r) => r.step)
   if (unjudged.length && isWhole(state.mode)) why.push(`coverage was not measured, because tests were red in the whole run: ${unjudged.join(', ')}. Once the last fix is in: --steps ${unjudged.join(',')}`)
@@ -181,7 +189,8 @@ export function notesOf(state, { config, changed }) {
     uncounted: idsWhere((r) => r.counted === false), // no report, so nobody sees how many tests ran
     skippedTests: skipped,
     removedTests: state.removed,
-    noTestKnownFor: short(every('unmapped')),
+    noTestKnownFor: short(union(every('unmapped'), state.untold)),
+    testsLeftOut: state.leftOut ?? [], // by the validator, each with the reason
     readLater: short(later), // only by steps that are left to the checkpoint or the milestone
     codeNotChecked: short(unchecked),
     hints,

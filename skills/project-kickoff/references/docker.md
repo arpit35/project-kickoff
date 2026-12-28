@@ -44,7 +44,7 @@ It is worth its cost when the product has a server or needs a service. A library
 | `research/delivery/steps/docker.json`, `docker.ci.json` | What `verify.mjs` and CI check of all this |
 | `infra/docker/README.md` | How to start it, what the app has to bring, and what to do when something fails |
 
-**That it still starts is checked**: by `stack-starts` at every checkpoint and milestone and in a slice that changed the stack, and with the `github` module also in CI. A stack that only grows on machines where it already runs is broken for the next person, and nobody notices.
+**That it still starts is checked**: by `stack-starts` at every milestone, at a checkpoint where the project has them, and in a slice that changed the stack, and with the `github` module also in CI. A stack that only grows on machines where it already runs is broken for the next person, and nobody notices.
 
 ## Fitting it to this project
 

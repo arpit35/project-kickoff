@@ -6,7 +6,7 @@ folder. `S-001`, `M0` and the like stand for the ones you work on.
 
 - [Before you build](#before-you-build)
 - [One slice, step by step](#one-slice-step-by-step)
-- [The checkpoint run](#the-checkpoint-run)
+- [The checkpoint run, if the project turns it on](#the-checkpoint-run-if-the-project-turns-it-on)
 - [The milestone](#the-milestone)
 - [Several slices at once](#several-slices-at-once)
 - [Keeping the records](#keeping-the-records)
@@ -112,18 +112,19 @@ node research/delivery/tools/record.mjs after       # checks everything, names t
 ```
 
 **8. Next.** Tell the owner in one or two lines what a user can do now that was not possible before, and start the next slice at once, unless
-the checkpoint run below is due. Do not wait for a "go on". Stop only for a gate, a sign-off that the definition of done asks for, or something
+`next-slices.mjs` calls a checkpoint run due. Do not wait for a "go on". Stop only for a gate, a sign-off that the definition of done asks for, or something
 that only the owner can do.
 <!-- only: remote -->
 Do not wait for CI either: what it finds is fixed before the next push. A rejected push does stop you; ask the owner.
 <!-- /only -->
 
-## The checkpoint run
+## The checkpoint run, if the project turns it on
 
-No slice runs every test, so what one breaks elsewhere is found here. After every fifth validated slice of a milestone
-(`verify.checkpointEvery` in [`delivery.config.json`](delivery.config.json); 0 turns it off) a checkpoint is due; `next-slices.mjs` counts
-in one line how far it is, and says when. You run it when no agent is at work and everything is committed, and with it the long proof of
-the tests that the slices have repaired, if some wait for it:
+No slice runs every test. What one breaks in a place nobody expected is found by the milestone's pass, and that is enough for most projects:
+`verify.checkpointEvery` in [`delivery.config.json`](delivery.config.json) is 0, and this section does not concern them. With 5 a checkpoint
+is due after every fifth validated slice of a milestone, so that such a break has only a few possible causes; `next-slices.mjs` counts in one
+line how far it is, and says when. You run it when no agent is at work and everything is committed, and with it the long proof of the tests
+that the slices have repaired, if some wait for it:
 
 ```bash
 node research/delivery/tools/verify.mjs --slice M0 --checkpoint
@@ -157,7 +158,7 @@ When every slice of it is `validated`, or closed because it was dropped or other
 
 3. When it hands back, `go` or `no-go`: `node research/delivery/tools/record.mjs done M0`. It records the verdict; with `--dry-run`
    it only says what is still missing. Commit its fixes and records.
-4. **On `go`** start the next milestone. Nothing is run again to be sure: what a late fix broke elsewhere, the next checkpoint run finds.
+4. **On `go`** start the next milestone. Nothing is run again to be sure: what a late fix broke elsewhere, the next milestone's pass finds.
 <!-- only: remote -->
    Before that, push, if the owner has agreed to pushes.
 <!-- /only -->

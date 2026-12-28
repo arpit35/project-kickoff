@@ -11,13 +11,15 @@ If you read only eight: 1, 2, 6, 9, 10, 15, 21 and 31.
 Measured over many slices, tests took more of a builder's time than reading, thinking and writing together. So this
 group saves the most.
 
-1. **A slice runs its own tests; the milestone runs everything, once.**
+1. **A slice runs its own tests and those its change can have affected; the milestone runs everything, once.**
    Without it: every builder and every validator ran the older suites too, for hours, and that almost never found
    anything that a later run would not have found. And a milestone's pass repeated its whole run after each fix, and took
-   several times as long as the pass itself.
-   Now: `verify.mjs --own` for the builder, `--check` for the validator, `--checkpoint` after every few slices, so that a
-   break in older code has only a few possible causes, and `--full` once for the milestone. Nobody widens a slice's run
-   "to be safe", and the computer belongs to the milestone's pass alone.
+   several times as long as the pass itself. Later a change of shared code, a lockfile or a test helper still brought the
+   whole suite, in most slices, and a complete run after every few slices came on top.
+   Now: `verify.mjs --own` for the builder, `--check` for the validator, with the older tests that are known to use what
+   changed, and `--full` once for the milestone. Where a change reaches more than anybody can name, the main flows stand
+   for the rest. A break in an unexpected place is found at the milestone, and that is cheaper. Nobody widens a slice's
+   run "to be safe", and the computer belongs to the milestone's pass alone.
 2. **Validate once, by someone else, who repairs what they find.**
    Without it: reject, rework, validate again. Every round was another long agent session.
    Now: one pass by a fresh agent that distrusts the report, fixes with a failing test first, and records each defect as
@@ -32,7 +34,7 @@ group saves the most.
    in the product.
    Now: whoever finds it repairs the cause: wait for the state and not for a time, take a free port, share nothing
    between tests. `prove.mjs` asks for that cause and repeats the test a few times; the long proof comes once for all
-   repaired tests, at the next checkpoint. There is no list.
+   repaired tests, in the milestone's pass. There is no list.
 5. **Cheap checks first, and the first red one stops the run.**
    Without it: a long run ended red because of one badly formatted file, and had to be repeated.
    Now: `verify.mjs` starts with types, lint and format, and stops early with its own exit code. A test step stops after

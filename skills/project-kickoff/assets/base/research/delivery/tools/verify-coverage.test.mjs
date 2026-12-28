@@ -24,13 +24,13 @@ process.exitCode = throws || ran.some((t) => fail.includes(t)) ? 1 : 0
 `
 const COVERS = { 'tests/a.test.ts': { 'src/a.ts': [1, 2] }, 'tests/b.test.ts': { 'src/b.ts': [1, 2] }, 'tests/c.test.ts': { 'src/b.ts': [3] } }
 
-function project(t) {
+function project(t, form = '{file}') {
   const p = sampleProject(t, (verify, steps) => {
     verify.notChecked = [{ files: ['.gitignore', '*.mjs'], why: 'they belong to the test' }]
     verify.steps = verify.steps.filter((s) => ['types', 'unit'].includes(s.id))
     const gate = ['node', '{root}/research/delivery/tools/changed-coverage.mjs', '--base', '{base}', '--lcov', '{logs}/{step}/lcov.info', '--limit', '{coverage}', '--', 'node', '{root}/runner.mjs', '--report={report}']
     const lcov = '--lcov={logs}/{step}/lcov.info'
-    Object.assign(steps.unit, { command: [...gate, '--all', lcov], scoped: [...gate, '{file}'], coverageArgs: ['--cover={source}', lcov], rerun: ['node', '{root}/runner.mjs', '--report={report}', '{test}'] })
+    Object.assign(steps.unit, { command: [...gate, '--all', lcov], scoped: [...gate, form], coverageArgs: ['--cover={source}', lcov], rerun: ['node', '{root}/runner.mjs', '--report={report}', '{test}'] })
   })
   p.repo.write('runner.mjs', RUNNER)
   p.tests = (more = {}) => p.repo.write('.fake/tests.json', { covers: COVERS, ...more })
@@ -54,6 +54,24 @@ describe('the coverage of a slice', TOGETHER, () => {
     assert.deepEqual(p.ran(), [['tests/c.test.ts']])
     assert.equal(r.last.final, true, r.out + r.err)
     assert.match(p.repo.read(`research/delivery/logs/${p.slice}/check/unit.2.log`), /lines 100\.0 % \(5 of 5\)/)
+  })
+
+  it('is left as it is by a repair of a test: that test runs, and not those of all the code it loads', async (t) => {
+    for (const [form, isRed] of [['{file}', true], ['{file}', false], ['{test}', true], ['{test}', false]]) {
+      const p = project(t, form)
+      const covers = { ...COVERS, 'tests/c.test.ts': { 'src/a.ts': [1], 'src/b.ts': [3] } }
+      p.repo.write('web/tests/a.test.ts', "import '../src/a'\n")
+      p.repo.write('web/tests/b.test.ts', "import '../src/b'\n")
+      p.repo.write('web/tests/c.test.ts', "import '../src/a'\nimport '../src/b'\n")
+      p.tests({ covers, fail: isRed ? ['tests/c.test.ts'] : [] })
+      const first = await p.verify('--check')
+      assert.deepEqual([first.last.red, p.ran()], [isRed ? ['unit'] : [], [ALL]], first.out + first.err)
+      p.tests({ covers })
+      p.repo.write('web/tests/c.test.ts', "import '../src/a'\nimport '../src/b' // repaired\n")
+      const r = await p.verify('--after-fix')
+      assert.deepEqual(p.ran(), [['tests/c.test.ts']], `${form}, ${isRed ? 'red' : 'green'} before`)
+      assert.equal(r.last.final, true, r.out + r.err)
+    }
   })
 
   it('asks for the missing test only when nothing but the limit was red', async (t) => {

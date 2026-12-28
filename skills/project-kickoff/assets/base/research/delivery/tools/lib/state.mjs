@@ -53,7 +53,7 @@ export function keepTrees(state, map) {
   const file = join(treesOf(state.slice), `${state.run.treeId}.json`)
   if (!existsSync(file)) writeWhole(file, JSON.stringify(map))
   const states = [...MODES, ALONE].map((name) => loadState(state.slice, name)).filter(Boolean)
-  const named = new Set([state, ...states].flatMap((s) => [s.run.treeId, ...Object.values(s.steps).map((r) => r.treeId)]))
+  const named = new Set([state, ...states].flatMap((s) => [s.run.treeId, ...Object.values(s.steps).flatMap((r) => [r.treeId, r.greenTree])]))
   for (const name of readdirSync(treesOf(state.slice)))
     if (!named.has(name.replace(/\.json$/, ''))) rmSync(join(treesOf(state.slice), name), { force: true })
 }
@@ -103,6 +103,8 @@ export function mergeRecord(state, record) {
   const again = Boolean(old) && old.ok !== undefined
   const merged = { ...record, attempts: again ? old.attempts + 1 : 1 }
   if (record.gate) merged.gate = !record.ok ? 'missing' : again && old.gate === 'judged' && record.gate !== 'none' ? 'judged' : record.gate
+  const greenTree = !record.ok && (old?.ok ? old.treeId : old?.greenTree)
+  if (greenTree) merged.greenTree = greenTree
   if (again) {
     const { ok, durationS, failures = [], log, unstable } = old
     merged.earlier = [...(old.earlier ?? []), { ok, durationS, failures: failures.slice(0, 5), log }]

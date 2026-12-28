@@ -69,10 +69,15 @@ Write the report as you go. Start no large test run before step 5: it would desc
    node research/delivery/tools/verify.mjs --slice S-NNN --check
    ```
 
-   It runs the tests the slice added or changed, once, with the static checks and the scans of the change, and builds or scans what the
-   slice changed itself (an image, the local stack, a dependency). Where `verify.sliceTests` is `reached`, it also finds the older tests of
-   the code that uses the changed files, and `--specs <files>` adds one you suspect. Everything else is the checkpoint's or the milestone's:
-   no whole suite, no complete run, no job that runs elsewhere, and no second environment but the one a step brings itself for stored results.
+   It runs the tests the slice added or changed and the older ones that are known to use what changed, each once, for shared code also the
+   main flows, with the static checks and the scans of the change, and builds or scans what the slice changed itself (an image, the local
+   stack, a dependency). `--specs <files>` adds a test you suspect. Everything else is the milestone's, also when the slice changed shared
+   code or a dependency: no whole suite, no complete run, no job that runs elsewhere, and no second environment but the one a step brings
+   itself for stored results.
+   - `testsToName` in the list has the changed files whose tests nobody can tell. Search the older tests for what uses them, and answer with
+     the run: `--specs <files>`, or `--specs none` when there are none. Without an answer it does not count.
+   - An older test that the tool chose and that proves nothing here may stay out: `--leave-out <files> --why "<reason>"`. Your report quotes
+     the reason. Never one of the slice's own, a guard, or a red one.
    - Start it in the background and end your turn. Change no code, test, configuration or document until its last line: a run
      describes one tree, and a file that moves stops it.
    - Red? Read **all** failures first, fix them together, then `--check --after-fix`. Never the whole check again.

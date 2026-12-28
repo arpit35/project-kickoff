@@ -1,5 +1,5 @@
-// The four kinds of run and what each leaves to the next: a slice's own tests, the checkpoint after every few slices, and
-// the milestone, which runs everything once.
+// The kinds of run and what each leaves to the next: a slice's own tests and those of what it changed, the checkpoint that
+// a project can turn on, and the milestone, which runs everything once.
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
 
@@ -7,7 +7,7 @@ import { argsOf, fake, names, sampleProject, TOGETHER } from './lib/testing-samp
 
 const plain = (args) => args.filter((a) => !a.startsWith('--report'))
 const why = (r) => (r.last?.notFinal ?? []).join('\n')
-/** The settings of a new project: a slice runs its own tests, and everything in the sample is read by a step or excused. */
+/** A project whose slices run their own tests only. Everything in the sample is read by a step or excused. */
 const lean = (more = () => {}) => (verify, steps) => {
   verify.sliceTests = 'own'
   verify.notChecked = [{ files: ['.gitignore', 'fake.mjs'], why: 'they belong to the test' }]
@@ -205,20 +205,27 @@ describe('a slice that also runs the tests of the code that uses its files', TOG
     assert.match(skipped['own-unit'], /unit runs/)
   })
 
-  it('runs a whole suite only when nothing tells which tests use a file, and names that file', async (t) => {
+  it('never runs a whole suite: where nobody can tell which tests use a file, the main flows run or it asks', async (t) => {
     const p = sampleProject(t, reached())
-    const listed = async () => (await p.verify('--check', '--list-steps')).last.runsWhole
+    const listed = async () => {
+      const { lines, last } = await p.verify('--check', '--list-steps')
+      const tests = Object.fromEntries(lines.filter((l) => ['unit', 'api', 'e2e'].includes(l.step)).map((l) => [l.step, l.run && plain(l.commands[0].split(' ').slice(3))]))
+      assert.deepEqual(last.runsWhole, {})
+      return { ...tests, ask: last.testsToName ?? [] }
+    }
     p.repo.write('web/src/app/shell.ts', '// shared code\n')
     p.repo.write('api/app.py', 'x = 2\n')
     p.repo.write('api/lonely.py', 'x = 2\n')
-    assert.deepEqual(await listed(), {}, 'shared code has the main flows, and that no test imports a module is known')
+    const code = await listed()
+    assert.deepEqual([code.api, code.ask], [['tests/test_app.py'], []], 'shared code has the main flows, and that no test imports a module is known')
     p.repo.write('api/uv.lock', 'x\n')
     p.repo.write('web/package.json', '{"v":2}\n')
-    assert.deepEqual(await listed(), { unit: 'web/package.json', api: 'api/uv.lock' })
-    p.repo.git('rm', '-q', '--cached', '--ignore-unmatch', 'api/uv.lock')
-    p.repo.git('clean', '-fdq', 'api/uv.lock')
+    const locks = await listed()
+    assert.deepEqual([locks.api, locks.e2e], [['tests/test_app.py'], ['e2e/main.spec.ts', '--project=one']])
+    assert.equal(locks.unit.some((a) => a.includes('package.json')), false, 'a runner might take it for a change of everything')
+    assert.deepEqual(locks.ask, ['api/uv.lock'], 'the service has no main flows that could stand for its tests')
     p.repo.write('api/limits.yaml', 'x\n')
-    assert.deepEqual(await listed(), { unit: 'web/package.json', api: 'api/limits.yaml' })
+    assert.deepEqual((await listed()).ask.sort(), ['api/limits.yaml', 'api/uv.lock'])
   })
 
   it('runs only the pictures that it added or changed, and leaves all of them to the checkpoint', async (t) => {
@@ -247,7 +254,7 @@ describe('a slice that also runs the tests of the code that uses its files', TOG
     p.repo.fake('api', {})
     p.repo.write('web/package.json', '{"v":2}\n')
     p.repo.write('api/uv.lock', 'x\n')
-    const r = await p.verify('--after-fix')
+    const r = await p.verify('--after-fix', '--specs', 'none')
     const calls = p.repo.calls()
     assert.deepEqual(argsOf(calls, 'api').map(plain), [['tests/test_app.py']])
     assert.deepEqual(argsOf(calls, 'unit').filter((a) => a.includes('--all')), [])

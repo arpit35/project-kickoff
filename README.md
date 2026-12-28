@@ -98,7 +98,7 @@ site/                      a landing page as its own project, if you want one
 | GitHub | Checks for each change, signed images, scans for secrets and known holes, and the tests on every system |
 | Operations | Logs, traces and metrics in Grafana, alarms that each have a runbook, a security register, and a guide for going live |
 
-Three habits are built in. Whoever builds a slice never checks it: a second agent does, and repairs what it finds. A slice runs only its own tests, after every fifth slice all of them run once, and the milestone runs everything in every environment. Several slices can run side by side in git worktrees. A team works with pull requests instead: a pushed branch says who has which slice.
+Three habits are built in. Whoever builds a slice never checks it: a second agent does, and repairs what it finds. A slice runs its own tests and the older ones that its change can have affected, never a whole suite, and the milestone runs everything in every environment. Several slices can run side by side in git worktrees. A team works with pull requests instead: a pushed branch says who has which slice.
 
 **Each milestone is tested where its users are**: on Windows, Linux and macOS, in Chromium, Firefox and WebKit (Safari's engine), at seven sizes from a small phone to a wide desktop. That is the default, one setting changes it, and the plan's check refuses a milestone that leaves something out without a reason. A slice tests in one browser at one size, which keeps building quick. macOS needs a Mac or a rented runner; what cannot run on your machine waits and is named, and by the release it has to have run.
 

@@ -7,13 +7,13 @@ import { join } from 'node:path'
 import { onSignal, runAsProgram, short } from './lib/cli.mjs'
 import { inOrder, isWhole, loadConfig } from './lib/config.mjs'
 import { execute } from './lib/execute.mjs'
-import { notesOf, ownLeftOut, readersOf, runByNone, unscanned, whyNotFinal } from './lib/final.mjs'
+import { ASK, notesOf, openFiles, ownLeftOut, readersOf, runByNone, testsOf, unscanned, whyNotFinal } from './lib/final.mjs'
 import { laneEnv, laneOf } from './lib/lanes.mjs'
 import { matcher } from './lib/globs.mjs'
 import { describeLoad } from './lib/load.mjs'
 import { measuredFile, measuredIn } from './lib/measured.mjs'
 import { carried, wholeRun, wideSteps } from './lib/pass.mjs'
-import { notAgain, planFix, planStep } from './lib/plan.mjs'
+import { notAgain, ownOf, planFix, planStep, untoldOf } from './lib/plan.mjs'
 import { readJson } from './lib/processes.mjs'
 import { isHere, missingPrograms, waysOut } from './lib/programs.mjs'
 import {
@@ -33,9 +33,10 @@ export const HELP = `usage: ${ME} --slice <S-001 | M0 | T1> <what> [options]
 
 what:
   --own                     the builder's check: the test files the slice added or changed, the quick checks, the build
-  --check                   the validator's check: the same tests once more with the validator's own, and what else the
-                            slice has to answer for (verify.sliceTests "reached" adds the tests of what it changed)
-  --checkpoint              after every few slices: every test of every kind in the slices' browser, and every scan
+  --check                   the validator's check: the same tests once more with the validator's own, the older ones of
+                            the code that uses what changed (verify.sliceTests), and what else the slice answers for
+  --checkpoint              every test of every kind in the slices' browser, and every scan: between two slices, where a
+                            project wants that (verify.checkpointEvery)
   --full                    everything, for a milestone
   --after-fix [--specs …]   after a fix: what failed and what the fix reaches, merged into the newest run
   --resume                  finish a run that stopped, on the same tree
@@ -44,7 +45,9 @@ what:
   --load-table              how long each step of the newest run took, and how busy the computer was
 options:
   --slice                   may be left out for --checkpoint, which belongs to the milestone in work
-  --tests, --specs <files>  older test files to add, from the repository's root; "none" for none
+  --tests, --specs <files>  older test files to add, from the repository's root; "none" when a search has found none
+  --leave-out <files> --why "<reason>"
+                            with --check and its --after-fix: older tests that the tool chose and that prove nothing here
   --base <commit>           the commit before the slice's work (default: from the brief, the branch, or HEAD)
   --again "<why>"           a second whole run of a milestone or a checkpoint, which is refused without a reason
 With --own, --check, --checkpoint or --full, --after-fix, --resume and --steps take that run instead of the newest one.
@@ -59,8 +62,8 @@ const milestoneInWork = () => {
 }
 
 export function parseArgs(argv) {
-  const args = { tests: [], specs: [], steps: [] }
-  const lists = { '--tests': 'tests', '--specs': 'specs', '--steps': 'steps' }
+  const args = { tests: [], specs: [], steps: [], leaveOut: [] }
+  const lists = { '--tests': 'tests', '--specs': 'specs', '--steps': 'steps', '--leave-out': 'leaveOut' }
   const flags = { '--own': 'own', '--check': 'check', '--checkpoint': 'checkpoint', '--full': 'full' }
   for (let i = 0; i < argv.length; i++) {
     const word = argv[i]
@@ -70,7 +73,7 @@ export function parseArgs(argv) {
       args.mode = flags[word]
     } else if (['--after-fix', '--resume', '--list-steps', '--load-table'].includes(word))
       args[word.slice(2).replace(/-(\w)/g, (_, c) => c.toUpperCase())] = true
-    else if (word === '--slice' || word === '--base' || word === '--again') {
+    else if (['--slice', '--base', '--again', '--why'].includes(word)) {
       args[word.slice(2)] = argv[++i]
       if (!argv[i] || argv[i].startsWith('--')) throw new UsageError(`${word} needs a value`)
     } else if (lists[word]) {
@@ -91,6 +94,9 @@ export function parseArgs(argv) {
     args.mode = 'check'
   }
   if (args.again && (args.afterFix || args.resume)) throw new UsageError('--again is for a whole run, or for --steps')
+  if (Boolean(args.leaveOut.length) !== Boolean(args.why)) throw new UsageError('--leave-out <files> and --why "<reason>" go together')
+  if (args.leaveOut.length && (args.resume || args.steps.length || (args.mode ?? 'check') !== 'check'))
+    throw new UsageError('--leave-out is for --check and its --after-fix')
   args.kind = args.afterFix ? 'after-fix' : args.resume ? 'resume' : args.steps.length ? 'steps' : 'run'
   return args
 }
@@ -98,7 +104,7 @@ export function parseArgs(argv) {
 const say = (value) => console.log(JSON.stringify(value))
 
 /** What the planning needs to know about the tree, the slice and this machine. */
-function contextOf({ args, config, mode, folder, map, base, named, fresh }) {
+function contextOf({ args, config, mode, folder, map, base, named, fresh, leftOut }) {
   const paths = new Set(Object.keys(map))
   const read = (p) => {
     try {
@@ -110,7 +116,8 @@ function contextOf({ args, config, mode, folder, map, base, named, fresh }) {
   const planned = readJson(join(ROOT, 'research/plan/slices.json'))?.slices?.find((s) => s.id === args.slice)
   return {
     config, mode, folder, base, paths, slice: args.slice, root: slashes(ROOT), logs: slashes(logsOf(args.slice)),
-    changed: changedSince(base), named, fresh, sharedSlice: planned?.sharedCode === true,
+    changed: changedSince(base), named, fresh, leftOut: new Set(leftOut.map((l) => l.test)), dropped: new Set(),
+    sharedSlice: planned?.sharedCode === true,
     selector: makeSelector({ config, paths, read }),
     exists: (p) => existsSync(join(ROOT, p)),
     hasProgram: isHere,
@@ -152,6 +159,44 @@ function startingPoint(args, config, treeId) {
   return { joined, mode, base, baseFrom: from }
 }
 
+/** The older tests that the validator leaves out, `[{ test, why }]`: those of this run so far, and the ones of `args`. */
+function leftOutOf(args, { config, paths, joined, mode }) {
+  const { steps } = config.verify
+  const before = joined?.leftOut ?? []
+  if (!args.leaveOut.length) return before
+  if (mode !== 'check') throw new UsageError('--leave-out is for --check and its --after-fix')
+  const wanted = namedFiles(args.leaveOut, { paths, steps: steps.filter((s) => s.modes.includes(mode)), where: `--${mode}` })
+  return [...before.filter((l) => !wanted.includes(l.test)), ...wanted.map((test) => ({ test, why: args.why }))]
+}
+
+/** Refuses to leave out what a slice has to prove, and what the tool did not choose. */
+function checkLeftOut(args, { config, ctx, joined, leftOut }) {
+  if (!args.leaveOut.length) return
+  const own = ownOf(ctx)
+  const guards = config.verify.steps.filter((s) => s.kind === 'guards').map(testsOf)
+  const red = new Set(Object.values(joined?.steps ?? {}).filter((r) => r.ok === false).flatMap((r) => r.failedFiles ?? []))
+  for (const { test } of leftOut) {
+    const why = own.has(test) ? 'it is one of the slice\'s own tests, or was named' : guards.some((runs) => runs(test)) ? 'it is a guard'
+      : red.has(test) ? 'it is red in this run: repair what it found, or say in the report whose defect it is' : null
+    if (why) throw new UsageError(`${test} cannot be left out: ${why}`)
+    if (!ctx.dropped.has(test) && !joined?.leftOut?.some((l) => l.test === test))
+      throw new UsageError(`${test} is not among the older tests that this run chose; --list-steps shows them. A runner that finds its tests itself leaves none out`)
+  }
+}
+
+/**
+ * The changed files whose tests nobody can tell, and those that have an answer: a test was named of a step that reads the
+ * file, or "none". An answer holds for the files that are open when it is given.
+ */
+function answersOf(args, { config, ctx, joined, fresh }) {
+  const untold = untoldOf(ctx)
+  const saysNone = [...args.tests, ...args.specs].flatMap((w) => w.split(',')).includes('none')
+  const isNamed = ({ steps }) => fresh.some((t) => config.verify.steps.some((s) => steps.includes(s.id) && matcher(s.tests)(t)))
+  const paths = untold.map((u) => u.path)
+  const told = union((joined?.told ?? []).filter((p) => paths.includes(p)), untold.filter((u) => saysNone || isNamed(u)).map((u) => u.path))
+  return { untold: paths, told }
+}
+
 /** Decides the run: its state and the plan of each step, by id. Writes nothing. */
 function decide(args, config) {
   const { steps, records } = config.verify
@@ -163,13 +208,25 @@ function decide(args, config) {
   // A test that was named once stays named, or the run would forget it when its step had to wait.
   const before = joined?.named ?? []
   const named = union(before.filter((p) => paths.has(p)), fresh)
+  const leftOut = leftOutOf(args, { config, paths, joined, mode })
   // Steps of a milestone that are named before its whole run are the first part of it, and not a run of their own.
   const isPart = isWhole(mode) && args.mode && !loadState(args.slice, mode)
   const folder = args.kind === 'steps' && !joined && !isPart ? ALONE : mode
-  const ctx = contextOf({ args, config, mode, folder, map, base, named, fresh })
-  const about = { mode, folder, map, treeId, base, baseFrom, joined, named, gone: before.filter((p) => !paths.has(p)), changed: ctx.changed }
-  if (args.kind === 'run') return { ...about, plans: steps.map((s) => carried(s, joined?.steps[s.id], planStep(s, ctx))) }
-  if (args.kind === 'steps') return { ...about, plans: plansOfNamed(args, config, ctx, joined) }
+  const ctx = contextOf({ args, config, mode, folder, map, base, named, fresh, leftOut })
+  const planned = plansFor(args, { config, ctx, joined, map, treeId, paths, mode, fresh })
+  checkLeftOut(args, { config, ctx, joined, leftOut })
+  const own = ownOf(ctx)
+  return {
+    mode, folder, map, treeId, base, baseFrom, joined, named, gone: before.filter((p) => !paths.has(p)), changed: ctx.changed,
+    leftOut: leftOut.filter((l) => paths.has(l.test) && !own.has(l.test)), ...answersOf(args, { config, ctx, joined, fresh }), ...planned,
+  }
+}
+
+/** The plan of each step for the kind of run: `{ plans }`, and after a repair the files it changed and what does not run again. */
+function plansFor(args, { config, ctx, joined, map, treeId, paths, mode, fresh }) {
+  const { steps } = config.verify
+  if (args.kind === 'run') return { plans: steps.map((s) => carried(s, joined?.steps[s.id], planStep(s, ctx))) }
+  if (args.kind === 'steps') return { plans: plansOfNamed(args, config, ctx, joined) }
 
   const changedIn = new Map()
   const fixedSince = (id) => {
@@ -181,17 +238,21 @@ function decide(args, config) {
     if (statusOf(joined) === 'ended') throw new UsageError(`the run of ${args.slice} --${mode} has ended; there is nothing to finish`)
     if (fixed.length)
       throw new UsageError(`the tree is not the one the run began on (${short(fixed.map((c) => c.path)).join(', ')}): put it back, or go on with ${wayOn(args, joined).afterFix}`)
-    return { ...about, plans: joined.run.todo.map((id) => joined.run.plans[id]) }
+    return { plans: joined.run.todo.map((id) => joined.run.plans[id]) }
   }
-  if (!fixed.length && !fresh.length)
+  const isAnswer = args.tests.length + args.specs.length > 0 && openFiles(joined).length > 0
+  if (!fixed.length && !fresh.length && !isAnswer)
     throw new UsageError(
       `nothing changed since that run${joined.run.status !== 'ended' ? `; finish it with ${wayOn(args, joined).resume}`
         : Object.values(joined.steps).some((r) => r.ok === false) ? ', so there is no fix to check; to run a red step once more use --steps'
           : ' and nothing in it is red'}`,
     )
   // Each step is seen from the tree its own result holds for: one that had to wait still owes the fix before this one.
-  const plans = steps.map((s) => planFix(s, ctx, joined.steps[s.id], fixedSince(joined.steps[s.id]?.treeId ?? treeId)))
-  return { ...about, fixed, plans, notAgain: notAgain(plans, steps, paths, mode) }
+  const plans = steps.map((s) => {
+    const last = joined.steps[s.id]
+    return planFix(s, ctx, last, fixedSince(last?.treeId ?? treeId), last?.greenTree && fixedSince(last.greenTree))
+  })
+  return { fixed, plans, notAgain: notAgain(plans, steps, paths, mode) }
 }
 
 /** The plans for --steps. In a run of the same tree a red one runs only what failed, and what waits goes on too. */
@@ -212,7 +273,7 @@ function plansOfNamed(args, config, ctx, joined) {
 
 /** The state a decided run works on, ready to be executed. */
 function openState(args, plan) {
-  const { mode, folder, treeId, base, baseFrom, plans, joined, named, gone } = plan
+  const { mode, folder, treeId, base, baseFrom, plans, joined, named, gone, untold, told, leftOut } = plan
   if (args.kind === 'resume') {
     // Whoever resumes after red checks has decided to collect the other failures too, and the same for what the run was
     // stopped by before its first step.
@@ -229,7 +290,7 @@ function openState(args, plan) {
     kind: args.kind, treeId, pastChecks: args.kind === 'steps', pastPrograms: args.kind === 'steps',
     plans: Object.fromEntries(todo.map((p) => [p.id, p])), todo: todo.map((p) => p.id),
   })
-  state.named = named
+  Object.assign(state, { named, untold, told, leftOut })
   state.removed = union(state.removed, [...gone, ...plans.flatMap((p) => p.removedTests ?? [])])
   for (const p of plans) {
     const old = state.steps[p.id]
@@ -260,7 +321,8 @@ function list(plan, verify) {
   const planned = (s) => byId.get(s.id) ?? {}
   const runs = (s) => Boolean(planned(s).run || planned(s).kept)
   const ran = (s) => runs(s) || (plan.mode === 'own' && planned(s).later === 'validator')
-  const { none, later } = readersOf(plan.changed, verify, { ran, later: (s) => planned(s).later })
+  const { none, later } = readersOf(plan.changed, verify, { ran, later: (s) => planned(s).later, untold: plan.untold })
+  const open = openFiles(plan)
   say({
     listed: true, mode: plan.mode, sliceTests: verify.sliceTests, base: plan.base, baseFrom: plan.baseFrom, changed: plan.changed.length,
     runs: steps.filter(runs).map((s) => s.id),
@@ -270,6 +332,8 @@ function list(plan, verify) {
     leftToMilestone: idsWhere((p) => p.later === 'milestone'),
     notSetUp: idsWhere((p) => p.notSetUp), notInstalled: idsWhere((p) => p.notInstalled),
     ...(plan.notAgain ? { notRunAgain: plan.notAgain } : {}),
+    ...(open.length ? { testsToName: open, ask: `nobody can tell which older tests use these: ${ASK}` } : {}),
+    ...(plan.leftOut.length ? { testsLeftOut: plan.leftOut } : {}),
     readByNoStep: none, readLater: later,
     testsOfNoStep: runByNone(plan.changed, verify),
     ownTestsLeftOut: isWhole(plan.mode) ? [] : ownLeftOut(plan.changed, verify, (s) => ran(s) || planned(s).notSetUp || planned(s).notInstalled),
@@ -290,11 +354,18 @@ function nextOf(args, state, { config, red, brokenFlows }) {
   if (status === 'stopped' && before && !Object.values(state.steps).some((r) => r.ok !== undefined))
     return { first: before, thenAnew: ways.anew, goOnAnyway: ways.resume }
   if (status === 'stopped') return { ...(stop?.by === 'files' ? {} : { goOnAnyway: ways.resume }), afterAFix: ways.afterFix }
-  if (state.mode === 'check' && brokenFlows.length >= config.verify.wideFailure)
-    return `${brokenFlows.length} main flows failed, so something they share is broken: fix that first, then run ${ME} --slice ${args.slice} --checkpoint once`
+  const open = openFiles(state)
+  const afterFix = `${ways.afterFix}${open.length ? ' --specs <files, or none>' : ''}`
+  if (state.mode === 'check' && brokenFlows.length >= config.verify.wideFailure) {
+    const together = `${brokenFlows.length} main flows failed, so something they share is broken`
+    return config.verify.checkpointEvery
+      ? `${together}: fix that first, then run ${ME} --slice ${args.slice} --checkpoint once`
+      : `${together}: read them together, repair the common cause in this slice, then ${afterFix}, and tell the coordinator`
+  }
   const install = `${waysOut(missing)}. After an installation: ${ways.anew} --steps ${missing.flatMap((m) => m.steps).join(',')}`
   return [
-    ...(red.length ? [`read every failure, fix them together, then ${ways.afterFix}`] : []),
+    ...(red.length ? [`read every failure, fix them together, then ${afterFix}`] : []),
+    ...(open.length && !red.length ? [`search the older tests for what uses these files, then ${afterFix}`] : []),
     ...(missing.length ? [install] : []),
   ].join('. ')
 }

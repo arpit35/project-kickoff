@@ -180,16 +180,16 @@ export async function runStep(plan, step, { folder, slice, env, paths, attempt }
   let round = 0
   if (plan.copies) copyChanged(plan.copies, copies)
   const options = {
-    cwd: join(ROOT, step.cwd), env: { ...env, ...measuredEnv(folder, plan), ...stepEnv(step, report) }, log, slice, step: step.id,
+    cwd: join(ROOT, step.cwd), log, slice, step: step.id,
     timeoutMinutes: step.timeoutMinutes,
   }
   const isRed = () => bad.code !== 0 || failed.length > 0 || (hasReport && !count.ran)
   while (round < plan.repeats && !isRed()) {
     round += 1
     if (plan.repeats > 1) log.write(`# run ${round} of ${plan.repeats}\n`)
-    for (const argv of plan.commands) {
+    for (const [part, argv] of plan.commands.entries()) {
       rmSync(report, { force: true })
-      const result = await runLogged(argv, options)
+      const result = await runLogged(argv, { ...options, env: { ...env, ...measuredEnv(folder, plan, part), ...stepEnv(step, report) } })
       leftBehind ||= Boolean(result.leftBehind)
       const found = existsSync(report) ? summarise(readJunit(readFileSync(report, 'utf8')), where) : null
       if (found) {

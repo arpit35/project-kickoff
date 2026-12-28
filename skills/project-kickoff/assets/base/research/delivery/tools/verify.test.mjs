@@ -6,6 +6,9 @@ import { describe, it } from 'node:test'
 import { argsOf, fake, names, sampleProject, TOGETHER } from './lib/testing-sample.mjs'
 import { makeRepo } from './lib/testing.mjs'
 
+/** Every file of the sample is read by a step or excused, so a run can be final. */
+const everythingRead = (verify) => (verify.notChecked = [{ files: ['.gitignore', 'fake.mjs'], why: 'they belong to the test' }])
+
 describe('the builder’s own check', TOGETHER, () => {
   it('repeats its own tests, checks only what it changed, and leaves the rest to others', async (t) => {
     const p = sampleProject(t)
@@ -49,22 +52,29 @@ describe('the validator’s check', TOGETHER, () => {
     assert.equal(names(calls).includes('api'), false)
   })
 
-  it('adds the main flows for shared code and asks for a complete run when several of them fail', async (t) => {
-    const p = sampleProject(t)
-    p.repo.write('web/src/app/shell.ts', '// 2\n')
-    p.repo.write('web/e2e/main.spec.ts', 'z\n')
-    p.repo.fake('e2e', { fail: ['e2e/main.spec.ts', 'e2e/main.spec.ts'] })
-    const r = await p.verify('--check')
-    assert.equal(r.code, 1)
-    assert.deepEqual(argsOf(p.repo.calls(), 'e2e')[0][0], 'e2e/main.spec.ts')
-    assert.match(r.last.next, /2 main flows failed.*--checkpoint once/)
+  it('adds the main flows for shared code, and says what to do when several of them fail', async (t) => {
+    for (const [every, words] of [[0, /2 main flows failed.*read them together, repair the common cause in this slice, then .*--after-fix, and tell the coordinator/], [5, /2 main flows failed.*--checkpoint once/]]) {
+      const p = sampleProject(t, (verify) => (verify.checkpointEvery = every))
+      p.repo.write('web/src/app/shell.ts', '// 2\n')
+      p.repo.write('web/e2e/main.spec.ts', 'z\n')
+      p.repo.fake('e2e', { fail: ['e2e/main.spec.ts', 'e2e/main.spec.ts'] })
+      const r = await p.verify('--check')
+      assert.equal(r.code, 1)
+      assert.deepEqual(argsOf(p.repo.calls(), 'e2e')[0][0], 'e2e/main.spec.ts')
+      assert.match(r.last.next, words)
+      if (!every) assert.doesNotMatch(r.last.next, /--checkpoint/)
+    }
   })
 
-  it('runs every unit test when the dependencies changed', async (t) => {
-    const p = sampleProject(t)
+  it('runs the main flows when the dependencies changed, and no whole suite', async (t) => {
+    const p = sampleProject(t, everythingRead)
     p.repo.write('web/package.json', '{"v":2}\n')
-    await p.verify('--check')
-    assert.equal(argsOf(p.repo.calls(), 'unit')[0][0], '--all')
+    const r = await p.verify('--check')
+    assert.equal(r.last.final, true, r.out + r.err)
+    const calls = p.repo.calls()
+    assert.deepEqual(argsOf(calls, 'e2e').map((a) => a.slice(0, 2)), [['e2e/main.spec.ts', '--project=one']])
+    assert.deepEqual(argsOf(calls, 'unit'), [], 'the runner is not even asked: it might take this file for everything')
+    assert.deepEqual(r.last.noTestKnownFor, ['web/package.json'])
   })
 
   it('keeps the variables of Python out of a run, but for those that the settings name', async (t) => {
@@ -184,7 +194,7 @@ describe('a project of another kind', TOGETHER, () => {
       ])
       const check = await other.run('verify', ['--slice', 'S-001', '--check'])
       assert.equal(check.last.final, true, check.out + check.err)
-      assert.deepEqual(argsOf(other.calls(), 'test'), [['-count=1', './internal/store']], 'its own tests, once')
+      assert.deepEqual(argsOf(other.calls(), 'test'), [['./internal/store']], 'its own tests and the older ones of the same folder, once')
       const full = await other.run('verify', ['--slice', 'M0', '--full'])
       assert.equal(full.last.final, true, full.out)
       assert.deepEqual(argsOf(other.calls(), 'test'), [['./...']])

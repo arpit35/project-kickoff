@@ -128,7 +128,6 @@ test('words in angle brackets are shown as written, and not taken for HTML', (t)
 
 test('a slice that changes shared code is checked with the main flows, once there are some', (t) => {
   const root = projectWith(t, (docs) => {
-    docs['research/delivery/delivery.config.json'].verify = { sliceTests: 'reached' }
     docs['research/delivery/steps/web.json'] = { mainFlows: ['e2e/main.spec.ts'] }
     docs['research/delivery/steps/web.ci.json'] = { checks: [] }
   })
@@ -278,7 +277,7 @@ test('a slice that starts from one whose validation is pending knows what may st
   assert.doesNotMatch(renderBrief(plan.slices[2], plan, {}, lane), /still being validated/)
 })
 
-test('a builder runs its own tests only; the validator also those its change reaches, when the settings ask for them', (t) => {
+test('a builder runs its own tests only; the validator also those its change reaches, unless the settings say otherwise', (t) => {
   const briefs = (verify) => {
     const root = projectWith(t, (docs) => {
       Object.assign(docs['research/delivery/delivery.config.json'], { verify })
@@ -288,13 +287,13 @@ test('a builder runs its own tests only; the validator also those its change rea
     implementer(root, 'S-002')
     return [text(root, 'briefs/S-002.md'), validator(root, 'S-002', '--stdout').stdout]
   }
-  for (const brief of briefs({})) {
+  for (const brief of briefs({ sliceTests: 'own' })) {
     assert.doesNotMatch(brief, /--tests|--specs|main flows/)
     assert.match(brief, /search the older tests for each name, text and state/)
   }
-  const [builder, checker] = briefs({ sliceTests: 'reached' })
+  const [builder, checker] = briefs({})
   assert.match(builder, /\*\*Your own check, once\*\*[^\n]*--own`\. It finds your new and changed tests itself and runs no others/)
-  assert.match(checker, /--check --list-steps` shows .*`runsWhole`.*`--specs <files>` adds one/)
+  assert.match(checker, /--check --list-steps` shows .*never a whole suite.*`testsToName`.*`--specs <files>` adds one.*`--specs none`.*`--leave-out <files> --why/)
   assert.match(checker, /--check`, once[^]*no main flows are named yet/)
   assert.match(checker, /then `[^`]*--after-fix`/, 'the tool finds the tests of the repaired code itself')
 })

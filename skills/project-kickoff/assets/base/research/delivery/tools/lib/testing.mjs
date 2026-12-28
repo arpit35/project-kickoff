@@ -30,6 +30,20 @@ process.exitCode = code
 if (does.stays) process.exit()
 `
 
+/**
+ * Deletes a folder that a process may still hold for a moment. Windows says EBUSY, EPERM or ENOTEMPTY then, and `rmSync`
+ * gives up at once on some of them, whatever its `maxRetries` says.
+ */
+export function removeFolder(folder, { tries = 50, waitMs = 200 } = {}) {
+  for (let left = tries; ; left--)
+    try {
+      return rmSync(folder, { recursive: true, force: true })
+    } catch (e) {
+      if (left <= 1) throw e
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, waitMs)
+    }
+}
+
 /** A repository with the tools, the given files and configuration, all in one commit. */
 export function makeRepo({ files = {}, config, tools = TOOLS } = {}) {
   const root = realpathSync.native(mkdtempSync(join(tmpdir(), 'delivery-tools-')))
@@ -117,7 +131,7 @@ export function makeRepo({ files = {}, config, tools = TOOLS } = {}) {
       rmSync(file, { force: true })
       return found
     },
-    remove: () => rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }),
+    remove: () => removeFolder(root),
   }
 }
 

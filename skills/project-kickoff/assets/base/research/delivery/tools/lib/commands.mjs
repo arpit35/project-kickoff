@@ -41,15 +41,15 @@ export function expand(argv, { cwd = '.', lists = {}, values = {} }) {
 export const lineLimit = (platform = process.platform) => (platform === 'win32' ? 7_000 : 100_000)
 export const lineLength = (argv) => argv.reduce((sum, a) => sum + a.length + 3, 0)
 
-/** The same command for parts of a long list, each short enough. `name` is the list that is cut. */
-export function inBatches(argv, context, name, limit = lineLimit()) {
+/** The same command for parts of a long list, each short enough. `name` is the list that is cut, `later` the form of every part but the first. */
+export function inBatches(argv, context, name, { limit = lineLimit(), later = argv } = {}) {
   const whole = expand(argv, context)
   const values = context.lists[name] ?? []
   if (lineLength(whole) <= limit || values.length < 2) return [whole]
   const half = Math.ceil(values.length / 2)
   const part = (list) => ({ ...context, lists: { ...context.lists, [name]: list } })
   return [
-    ...inBatches(argv, part(values.slice(0, half)), name, limit),
-    ...inBatches(argv, part(values.slice(half)), name, limit),
+    ...inBatches(argv, part(values.slice(0, half)), name, { limit, later }),
+    ...inBatches(later, part(values.slice(half)), name, { limit, later }),
   ]
 }

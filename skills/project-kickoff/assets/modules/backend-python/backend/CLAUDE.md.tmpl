@@ -95,16 +95,20 @@ Changing a piece needs an ADR and the owner's yes. The exact versions are in `uv
 | Logic without I/O                                            | `tests/unit/`                                                             |
 | Code that talks to Postgres, Valkey or storage               | `tests/integration/`, against the real thing in a container, never a mock |
 | The shape of an answer, a problem type, the OpenAPI document | `tests/contract/`                                                         |
+| A list or rule that holds for all of the code                | `tests/guards/`, without I/O: they run first, and in every slice          |
 
 - A test for each role on every route, also for the one who must be refused.
+- A test that holds a list to the code (every route asks who the caller is, every call to an outside service has a deadline, every POST with an effect takes an idempotency key) reads the app's own tables of routes and settings,
+  starts nothing, and is a guard: the validator's check runs it among the cheap checks, before the long ones. One that needs a database is an integration test.
 - The HTTP client that the tests share holds every error answer it meets to the contract: problem+json, a code from the catalogue, a status that the document declares for this route.
+- A test carries the name of what it is about, because a slice finds its older tests by imports and by name: `test_items*.py` for `items.py`, `tests/integration/test_*migration*.py` for the migrations. The rules are `areas` in `research/delivery/steps/backend-python.json`.
 - That something stays quick with more data is tested by counting queries and calls, not with a clock. Only a promise in milliseconds needs a timing suite.
 - The tests of an outside service run against its stand-in by default and against the real one through a test profile. Mark them `cloud`; go-live runs them again. Slow or large ones are marked `large`:
   they run when a slice changes what they cover, and at the milestone.
 - Containers start once a run, with a memory limit; each parallel worker has its own database; an address in the environment wins (CI). A server under test asks for port 0 and prints what it
   got, because a free port that was looked for earlier may be gone.
 - `verify.mjs` keeps the `PYTHON…` variables of a shell out of its runs: with `PYTHONOPTIMIZE` no `assert` runs, and a test is green that checked nothing. A test that starts another Python leaves them out too.
-- Coverage has the limit set in `delivery.config.json` (90% by default), over everything, at the checkpoint and the milestone, and with `sliceTests: reached` over what a slice wrote. Name tests after the behaviour and assert what the caller gets.
+- Coverage has the limit set in `delivery.config.json` (90% by default), over everything at the milestone, and over what a slice wrote in its validator's check. Name tests after the behaviour and assert what the caller gets.
 
 ## Commands
 

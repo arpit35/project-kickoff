@@ -2,6 +2,31 @@
 
 What is new in the skill, and what a project that is already set up has to do by hand. How such a project takes over a newer version: [references/upgrading.md](references/upgrading.md).
 
+## 1.4.3
+
+**A slice runs the tests that its change can have affected, and never a whole suite**
+
+- Shared code, a lockfile, a setting of the build or the tests, a helper that all tests share, a migration: none of them brings every test into a slice any more. The validator's check runs the slice's own tests, the older ones that are known to use what changed, the guards, and the main flows where a change reaches more than anybody can name.
+- Where nobody can tell which tests use a file and no main flow stands for it, the run asks instead of running everything: `testsToName` lists the file, and the run is not final before `--specs <files>`, or `--specs none` when a search has found none.
+- `--leave-out <files> --why "<reason>"` leaves out an older test that the tool chose and that proves nothing here. The reason stays in the record. It never leaves out one of the slice's own, a guard or a red one.
+- A list of tests that is too long for one command goes in parts, with one coverage for all of them. Before, it brought the whole suite.
+- This is the default now (`sliceTests` is `"reached"`), and there is no checkpoint run unless a project turns it on (`checkpointEvery` is 0). A break in a place nobody expected is found by the milestone's pass, which runs everything as before.
+- When several main flows fail in a slice, the last line says to repair their common cause there and to tell the coordinator.
+
+**After a repair, less runs again**
+
+- A linter or a scan that was green once and is red now reads only what changed since it was green.
+- A test holds that a repaired test file does not bring the tests of all the code it loads, and that coverage is measured again only for what the repair changed.
+
+**Corrected**
+
+- A file that code imports and that is no code itself, such as a JSON or a CSS file, leads to its tests.
+- `coverageArgs` may be an empty list, for a runner that measures by itself. The example for a plain Node library uses it, and all examples but Rust's take single test files.
+- The services' coverage step no longer runs, and fails, when only a lockfile or a setting changed.
+- The guard test for lint rules has 300 seconds for its first call: it ran out of 60 on a full computer.
+- The tools' own tests wait and try again when Windows still holds a folder they delete.
+- What a project has to do by hand: [references/upgrading.md](references/upgrading.md), "1.4.2 → 1.4.3".
+
 ## 1.4.2
 
 **The review page says what is there, and what is not**

@@ -94,7 +94,7 @@ until `registrationAllowed` in `app-realm.json` is `true`. A role that the API a
 ## Whether the stack still starts
 
 `stack-try.mjs` starts everything once from nothing, asks each app whether it is ready, runs the commands of `stack.after`, and takes it all away again. It has a project name, ports, secrets and volumes of its own, so your stack and its data stay as they are, and it needs no key of anybody else's service. `verify.mjs`
-runs it as the step `stack-starts`: at every checkpoint and milestone, and in a slice that changed the stack. CI does the same after each change of these files. What both start is `stack` in `research/delivery/steps/docker.ci.json`. A command there is a program and its words: `stack-try.mjs` uses no shell, because each system has another one, so `&&`, `$NAME` or `*` belong into a script.
+runs it as the step `stack-starts`: at every milestone, at a checkpoint where the project has them, and in a slice that changed the stack. CI does the same after each change of these files. What both start is `stack` in `research/delivery/steps/docker.ci.json`. A command there is a program and its words: `stack-try.mjs` uses no shell, because each system has another one, so `&&`, `$NAME` or `*` belong into a script.
 <!-- only: api-image|sign-in -->
 
 These two are what `stack.after` names. By hand they need a running stack:

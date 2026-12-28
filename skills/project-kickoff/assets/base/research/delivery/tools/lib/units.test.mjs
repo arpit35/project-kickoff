@@ -1,7 +1,8 @@
 // The small parts that verify.mjs and the others are made of: patterns, commands, imports, reports, processes, settings.
 import assert from 'node:assert/strict'
-import { spawnSync } from 'node:child_process'
-import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { spawn, spawnSync } from 'node:child_process'
+import { once } from 'node:events'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, it } from 'node:test'
@@ -19,7 +20,7 @@ import { findBase } from './repo.mjs'
 import { failingLines } from './runner.mjs'
 import { mainFlowsOf, makeSelector } from './select.mjs'
 import { descendants, findProgram, shownCommand, shownProcess, startPlan } from './spawn.mjs'
-import { makeRepo } from './testing.mjs'
+import { makeRepo, removeFolder } from './testing.mjs'
 
 describe('patterns', () => {
   it('match paths the way they are read', () => {
@@ -50,9 +51,11 @@ describe('commands', () => {
   })
   it('are cut into parts that fit a command line, without losing a file', () => {
     const files = Array.from({ length: 50 }, (_, i) => `folder/file-${i}.ts`)
-    const parts = inBatches(['lint', '{file}'], { lists: { files } }, 'files', 200)
+    const parts = inBatches(['lint', '{file}'], { lists: { files } }, 'files', { limit: 200 })
     assert.deepEqual(parts.flatMap((p) => p.slice(1)), files)
     assert.equal(parts.every((p) => lineLength(p) <= 200), true)
+    const [first, ...others] = inBatches(['lint', '--install', '{file}'], { lists: { files } }, 'files', { limit: 200, later: ['lint', '{file}'] })
+    assert.deepEqual([first[1], others.some((p) => p.includes('--install'))], ['--install', false], 'what only the first part does')
   })
 })
 
@@ -247,9 +250,9 @@ describe('settings', () => {
   })
   it('put a step into the runs of its kind, and those of an older project into the checkpoint too', () => {
     const modesOf = (step, verify = {}) => withDefaults({ ...good, verify: { ...verify, steps: [{ id: 'a', command: ['x'], tests: ['x'], ...step }] } }).verify.steps[0].modes.join()
-    assert.equal(modesOf({ kind: 'e2e' }), 'checkpoint,full')
-    assert.equal(modesOf({ kind: 'e2e', scoped: ['x', '{test}'] }, { sliceTests: 'reached' }), 'check,checkpoint,full')
-    assert.equal(modesOf({ kind: 'e2e' }, { sliceTests: 'reached' }), 'checkpoint,full', 'a slice would run all of them')
+    assert.equal(modesOf({ kind: 'e2e', scoped: ['x', '{test}'] }), 'check,checkpoint,full', 'the older tests of what changed, when nothing is set')
+    assert.equal(modesOf({ kind: 'e2e', scoped: ['x', '{test}'] }, { sliceTests: 'own' }), 'checkpoint,full')
+    assert.equal(modesOf({ kind: 'e2e' }), 'checkpoint,full', 'a slice would run all of them')
     for (const sliceTests of ['own', 'reached']) assert.equal(modesOf({ kind: 'own-tests' }, { sliceTests }), 'own,check')
     assert.equal(modesOf({ kind: 'unit', modes: ['check', 'full'] }), 'check,checkpoint,full')
     assert.equal(modesOf({ kind: 'custom', modes: ['full'] }), 'full', 'for the milestone alone')
@@ -272,6 +275,8 @@ describe('settings', () => {
       if (alone.length) assert.deepEqual(configProblems(good, [parts[i - 1], part]), [], part.file)
       const { steps } = withDefaults(good, [part]).verify
       if (steps.some((s) => ['unit', 'related-unit'].includes(s.kind))) assert.ok(steps.some((s) => s.ownOnly), `${part.file}: no slice would run its own tests`)
+      // Rust has its tests inside the sources, and README.md says so.
+      for (const s of steps.filter((s) => ['unit', 'related-unit'].includes(s.kind) && s.command[0] !== 'cargo')) assert.ok(s.tests && s.scoped, `${part.file}: ${s.id} would run whole in a slice`)
     }
   })
   it('of the parts join into one, and an id used twice names both files', () => {
@@ -285,6 +290,7 @@ describe('settings', () => {
   })
   it('fill in what is not given, and give each lane its own ports', () => {
     const { verify, worktrees } = withDefaults({ ...good, worktrees: { ports: ['WEB_PORT', 'API_PORT'], portBase: 30_000 }, verify: { lock: { lookSeconds: 3 } } })
+    assert.deepEqual([verify.sliceTests, verify.checkpointEvery], ['reached', 0], 'the tests of what changed, and no whole run between slices')
     assert.deepEqual(verify.lock, { lookSeconds: 3, goneAfterSeconds: 300 })
     assert.equal(verify.records.includes('research/PROGRESS.md'), true)
     assert.equal(matcher(verify.records)('research/plan/slices.json'), false, 'tests may read the plan')
@@ -338,6 +344,17 @@ describe('the plan of a step', () => {
     assert.equal(plan([]).notInstalled, 'trivy')
     assert.deepEqual([plan([], 'full').run, plan([], 'full').notInstalled], [true, 'trivy'], 'a milestone needs it')
   })
+  it('runs a list of tests that is too long for one command in parts, and never the whole suite instead', () => {
+    const tests = Array.from({ length: 1000 }, (_, i) => `web/tests/${'a-long-name-'.repeat(9)}${i}.test.ts`)
+    const step = { id: 'unit', kind: 'related-unit', command: ['all'], scoped: ['some', '{test}'], coverageArgs: ['--cover={source}'], tests: ['web/tests/**'], sources: ['web/src/**'] }
+    const { verify } = withDefaults({ project: { slug: 'x' }, verify: { steps: [step] } })
+    const paths = new Set([...tests, 'web/src/a.ts'])
+    const ctx = { config: { verify }, mode: 'check', root: '/p', logs: '/l', changed: [...paths].map((path) => ({ path })), named: [], paths, exists: () => true, hasProgram: () => true }
+    const got = planStep(verify.steps[0], { ...ctx, selector: makeSelector({ config: { verify }, paths, read: () => '' }) })
+    assert.ok(got.inParts && got.commands.length > 1)
+    assert.ok(got.commands.every((c) => c[0] === 'some' && c.at(-1) === '--cover=web/src/a.ts' && lineLength(c) <= 100_000))
+    assert.deepEqual(got.commands.flatMap((c) => c.slice(1, -1)).sort(), [...tests].sort())
+  })
   it('names the languages without a rule set, not the folders a scan leaves out on purpose', () => {
     const steps = [
       { id: 'rules', kind: 'scan', files: ['**/*.{ts,kt,mjs}', '!research/**'], command: ['s', '--config={rule}', '.'] },
@@ -368,6 +385,47 @@ describe('the plan of a step', () => {
   it('finds the tests of a package whose folder is given as a pattern', () => {
     const { related } = makeSelector({ config: { verify }, paths: new Set(Object.keys(texts)), read: (p) => texts[p] })
     assert.deepEqual([...related({ tests: ['api/tests/test_*.py'] }, [{ path: 'api/libs/db/src/db/store.py' }]).tests.keys()], ['api/tests/test_store.py'])
+  })
+})
+
+describe('the older tests of a changed file', () => {
+  const tests = ['a', 'b', 'c', 'd'].map((n) => `web/tests/${n}.test.ts`)
+  const texts = {
+    'web/src/day.ts': '', 'web/src/list.ts': "import './day'\n", 'web/src/alone.ts': "import empty from '../empty.json'\n", 'web/styles.css': '',
+    'web/words.json': '{}', 'web/empty.json': '{}',
+    ...Object.fromEntries(tests.map((t) => [t, "import '../src/list'\n"])), [tests[0]]: "import '../src/day'\nimport '../src/list'\n",
+    [tests[3]]: "import '../src/list'\nimport words from '../words.json'\n",
+  }
+  const verify = (more) => withDefaults({ project: { slug: 'x' }, verify: { hubLimit: 3, imports: { code: ['web/**/*.ts'] }, ...more } }).verify
+  const step = { id: 'unit', tests: ['web/tests/*.test.ts'] }
+  const related = (paths, more, options) => {
+    const got = makeSelector({ config: { verify: verify(more) }, paths: new Set(Object.keys(texts)), read: (p) => texts[p] }).related(step, paths.map((path) => ({ path })), options)
+    return { ...got, tests: [...got.tests.keys()] }
+  }
+  it('are those that use it themselves when very many reach it, and none when those are too many as well', () => {
+    const day = related(['web/src/day.ts'])
+    assert.deepEqual([day.tests, day.hubs], [[tests[0]], ['web/src/day.ts']])
+    const list = related(['web/src/list.ts'])
+    assert.deepEqual([list.tests, list.hubs], [[], ['web/src/list.ts']], 'four tests name it, and the limit is three')
+    assert.deepEqual(related(['web/src/day.ts'], {}, { everyUser: true }).tests, tests, 'a milestone takes them all')
+  })
+  it('are known or not: no import and no area leads from some files to a test', () => {
+    const got = related(['web/src/alone.ts', 'web/styles.css'])
+    assert.deepEqual([got.tests, got.unmapped, got.placeless], [[], ['web/src/alone.ts', 'web/styles.css'], ['web/styles.css']])
+    const areas = [{ code: 'web/styles.css', tests: ['web/tests/b.test.ts'] }]
+    assert.deepEqual(related(['web/styles.css'], { areas }).tests, [tests[1]])
+    assert.deepEqual([related(['web/words.json']).tests, related(['web/empty.json']).placeless], [[tests[3]], []], 'code imports them, so it is known who uses them')
+  })
+})
+
+describe('a folder of a test', () => {
+  it('is deleted also when a process holds it for a moment longer', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'delivery held-'))
+    // On Windows nobody can delete the folder that a process works in. Elsewhere this passes at once.
+    const holder = spawn(process.execPath, ['-e', 'console.log(1); setTimeout(() => {}, 1000)'], { cwd: dir, stdio: ['ignore', 'pipe', 'ignore'], windowsHide: true })
+    await once(holder.stdout, 'data')
+    removeFolder(dir)
+    assert.equal(existsSync(dir), false)
   })
 })
 

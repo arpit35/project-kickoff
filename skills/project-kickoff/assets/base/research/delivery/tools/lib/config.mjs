@@ -10,10 +10,10 @@ import { ROOT, UsageError, WORKTREES } from './repo.mjs'
 
 export const CONFIG_FILE = 'research/delivery/delivery.config.json'
 export const STEPS_FOLDER = 'research/delivery/steps'
-/** The runs, from the smallest: the builder's, the validator's, the one after every few slices, the milestone's. */
+/** The runs, from the smallest: the builder's, the validator's, the one between slices that a project can turn on, the milestone's. */
 export const MODES = ['own', 'check', 'checkpoint', 'full']
 export const LANES = ['single', 'paired', 'parallel']
-/** Which older tests a slice runs beside its own: none, or those that use the files it changed. */
+/** Which older tests a slice runs beside its own: none, or those that use the files it changed. Never a whole suite. */
 export const SLICE_TESTS = ['own', 'reached']
 /** A run of everything the settings have, whatever changed. The checkpoint's has one browser and nothing that measures. */
 export const isWhole = (mode) => mode === 'checkpoint' || mode === 'full'
@@ -22,7 +22,8 @@ const CHECKED = ['check', 'checkpoint', 'full']
 const LATER = ['checkpoint', 'full']
 /**
  * What a kind of step does when its settings do not say: where it runs, when, and whether it is one of the cheap checks.
- * `reached` are its runs when `verify.sliceTests` asks for more than a slice's own tests. The builder's never grow by it.
+ * `reached` are its runs when `verify.sliceTests` asks for more than a slice's own tests, as it does when nothing is set.
+ * The builder's never grow by it.
  */
 export const KINDS = {
   static: { modes: MODES, cheap: true, order: 0 },
@@ -53,8 +54,8 @@ const RECORDS = [
   ...['research/delivery/briefs/**', 'research/delivery/milestones/**'],
 ]
 const DEFAULTS = {
-  sliceTests: 'own',
-  checkpointEvery: 5,
+  sliceTests: 'reached',
+  checkpointEvery: 0,
   repeats: 5,
   proofRuns: { slice: 5, milestone: 20 },
   maxReruns: 2,
@@ -145,7 +146,7 @@ function checkStep(step, at, say) {
     say(`${at}: --checkpoint and --full need a command for the whole project; give it one, or leave them out of its modes`)
   for (const key of ['command', 'scoped', 'rerun', 'coverageArgs']) {
     if (step[key] === undefined) continue
-    if (!isStrings(step[key]) || !step[key].length)
+    if (!isStrings(step[key]) || (!step[key].length && key !== 'coverageArgs'))
       say(`${at}: ${key} must be a list of words, one for each argument, never one line for a shell`)
     else for (const name of unknownPlaceholders(step[key], [...EACH, ...ONE])) say(`${at}: ${key} has an unknown {${name}}`)
   }

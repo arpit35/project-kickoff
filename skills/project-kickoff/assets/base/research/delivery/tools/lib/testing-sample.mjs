@@ -8,8 +8,8 @@ export const fake = (name, ...args) => ['node', '{root}/fake.mjs', name, ...args
 export const CONFIG = {
   project: { name: 'Tidepool', slug: 'tidepool' }, maxAgents: 3, lanes: 'single', defaultBranch: 'main',
   verify: {
-    sliceTests: 'reached', // the setting with the most to choose from; verify-kinds.test.mjs has the other
-    repeats: 3, maxReruns: 2, wideFailure: 2, hubLimit: 3, lock: { lookSeconds: 0.05 },
+    sliceTests: 'reached', // verify-kinds.test.mjs has the other setting, and a project without checkpoints
+    checkpointEvery: 5, repeats: 3, maxReruns: 2, wideFailure: 2, hubLimit: 3, lock: { lookSeconds: 0.05 },
     records: ['research/**'],
     sharedCode: ['web/src/app/**'],
     mainFlows: ['web/e2e/main.spec.ts'],

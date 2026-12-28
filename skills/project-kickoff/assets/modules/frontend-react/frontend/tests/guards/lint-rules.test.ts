@@ -23,8 +23,9 @@ async function refused(code: string, file = 'src/features/sample/Sample.tsx'): P
   return messages.map(({ ruleId }) => ruleId ?? '')
 }
 
-// The first call loads the settings and the TypeScript parser, which takes seconds on a busy machine.
-beforeAll(() => refused('export {}').then(() => undefined), 60_000)
+// The first call loads the settings and the TypeScript parser. On a full computer that has taken more than a minute, so
+// the limit is there for a real hang only.
+beforeAll(() => refused('export {}').then(() => undefined), 300_000)
 
 describe('a raw colour is refused', () => {
   it.each([

@@ -137,9 +137,10 @@ test('the milestone brief holds its scenarios, and the wide browser run only whe
 test('the milestone brief says what ran before it, and proves all repaired tests together at the end', (t) => {
   const brief = (verify) =>
     milestone(projectWith(t, (docs) => (docs['research/delivery/delivery.config.json'] = { ...docs['research/delivery/delivery.config.json'], verify })), 'M1', '--stdout').stdout
-  assert.match(brief({}), /The slices ran their own tests only, and since the last checkpoint nobody ran the others, so expect red tests/)
-  assert.doesNotMatch(brief({ checkpointEvery: 0 }), /checkpoint/)
-  assert.match(brief({ sliceTests: 'reached' }), /No slice ran the whole suite, so expect/)
+  const plain = brief({})
+  assert.match(plain, /No slice ran a whole suite, only the tests known to use what it changed: a break in an unexpected place is found here\. So expect red tests/)
+  assert.doesNotMatch(plain, /checkpoint/, 'a project has none until it turns them on')
+  assert.match(brief({ sliceTests: 'own', checkpointEvery: 5 }), /The slices ran their own tests only, and since the last checkpoint nobody ran the others: a break/)
   assert.match(brief({ proofRuns: 7 }), /\*\*After a fix\*\*[^\n]*\n\d+\. \*\*Proofs, once, when the last repair is in\*\*: .*7 runs each: `node research\/delivery\/tools\/prove\.mjs --slice M1 --waiting /)
 })
 

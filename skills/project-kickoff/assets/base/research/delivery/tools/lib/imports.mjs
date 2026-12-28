@@ -58,11 +58,11 @@ const conftestsOf = (file, has) =>
 
 /**
  * `{ uses, users }`: for each code file the files it imports, and the files that import it. `settingsOf(file)` gives
- * the aliases and Python roots of the part a file belongs to, when they differ from part to part.
+ * the aliases and Python roots of the part a file belongs to, when they differ from part to part. `paths` are all files
+ * that code can import: a table in JSON or a picture is no code, and still somebody uses it.
  */
-export function importGraph(files, { read, aliases = {}, pythonRoots = [''], settingsOf = () => ({}) }) {
-  const all = new Set(files)
-  const has = (p) => all.has(p)
+export function importGraph(files, { read, aliases = {}, pythonRoots = [''], settingsOf = () => ({}), paths = new Set(files) }) {
+  const has = (p) => paths.has(p)
   const uses = new Map()
   const users = new Map()
   for (const file of files) {

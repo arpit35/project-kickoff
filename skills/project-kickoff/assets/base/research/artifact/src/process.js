@@ -14,7 +14,7 @@ const SETTINGS = {
   coverage: ['Code the tests must reach', (n) => `at least ${n} percent`],
 }
 const FOR_AGENTS = {
-  wideFailure: ['A checkpoint out of turn', (n) => `when ${n} or more main flows fail in one slice`],
+  wideFailure: ['One shared cause is looked for', (n) => `when ${n} or more main flows fail in one slice`],
   maxReruns: ['A red check runs again on the same files', times],
   hubLimit: ['Shared code', (n) => `a file that more than ${plural(n, 'test')} depend on`],
   parallel: ['Checks at the same time', (n) => `${n} at most`],

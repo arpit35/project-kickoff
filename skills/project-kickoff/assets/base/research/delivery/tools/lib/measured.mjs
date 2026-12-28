@@ -10,11 +10,21 @@ import { readJson, writeJson } from './processes.mjs'
 
 const FILE = 'DELIVERY_MEASURED'
 const JOINS = 'DELIVERY_MEASURED_JOINS'
+const GOES_ON = 'DELIVERY_MEASURED_GOES_ON'
 
 export const measuredFile = (folder, step) => join(folder, `${step}.measured.json`)
 
-/** What a step's command gets in its environment, so that it knows where to keep this. */
-export const measuredEnv = (folder, plan) => ({ [FILE]: measuredFile(folder, plan.id), [JOINS]: plan.joins ? '1' : '' })
+/**
+ * What a step's command gets in its environment, so that it knows where to keep this. A list of tests that is too long
+ * for one command goes in parts (`inParts`): each adds to those before it, and the limit is judged with the last one.
+ */
+export const measuredEnv = (folder, plan, part = 0) => ({
+  [FILE]: measuredFile(folder, plan.id),
+  [JOINS]: plan.joins || (plan.inParts && part > 0) ? '1' : '',
+  [GOES_ON]: plan.inParts && part < plan.commands.length - 1 ? '1' : '',
+})
+/** Whether another part of the same tests comes after this one. */
+export const goesOn = (env = process.env) => Boolean(env[GOES_ON])
 
 /** The files that were dealt with as they are in the tree `map` (path -> content id). */
 export const measuredIn = (file, map) =>

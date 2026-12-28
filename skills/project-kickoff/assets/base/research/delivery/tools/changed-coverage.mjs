@@ -6,7 +6,7 @@ import { existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs'
 import { dirname, isAbsolute, relative, resolve } from 'node:path'
 
 import { runAsProgram, short } from './lib/cli.mjs'
-import { forgetMeasured, joinMeasured } from './lib/measured.mjs'
+import { forgetMeasured, goesOn, joinMeasured } from './lib/measured.mjs'
 import { ROOT, UsageError, changedSince, git, slashes, treeMap, trueCase } from './lib/repo.mjs'
 import { startPlan } from './lib/spawn.mjs'
 
@@ -150,7 +150,12 @@ export function main(argv) {
   const own = readLcov(readFileSync(file, 'utf8'))
   if (own.length && !own.some((f) => existsSync(resolve(cwd, f.file))))
     throw new UsageError(`${args.lcov} names files that are not there, such as ${own[0].file}: its paths have to start in this folder`)
-  const files = changedFiles(readLcov(readReport()), asked)
+  const report = readReport()
+  if (goesOn()) {
+    console.log('coverage: kept, and judged with the last part of these tests')
+    return 0
+  }
+  const files = changedFiles(readLcov(report), asked)
   if (!files.length) {
     console.log('coverage: the report has no file that changed')
     return 0

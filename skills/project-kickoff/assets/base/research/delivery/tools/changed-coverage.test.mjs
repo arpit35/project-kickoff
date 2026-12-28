@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict'
+import { join } from 'node:path'
 import { after, before, beforeEach, describe, it } from 'node:test'
 
 import { changedLines, judge, readLcov } from './changed-coverage.mjs'
+import { measuredEnv } from './lib/measured.mjs'
 import { makeRepo } from './lib/testing.mjs'
 
 const numbered = (n, change = {}) => Array.from({ length: n }, (_, i) => change[i + 1] ?? `line ${i + 1}`).join('\n') + '\n'
@@ -22,9 +24,9 @@ beforeEach(() => {
   repo.git('checkout', '-q', '--', '.')
   repo.git('clean', '-fdq', 'web')
 })
-const run = (tests, { base = 'HEAD', args = [], words = ['--lcov=../.fake/lcov.info'] } = {}) => {
+const run = (tests, { base = 'HEAD', args = [], words = ['--lcov=../.fake/lcov.info'], more } = {}) => {
   repo.write('.fake/tests.json', tests)
-  return repo.run('changed-coverage', ['--base', base, '--lcov', '../.fake/lcov.info', '--limit', '90', ...args, '--', 'node', '../tests.mjs', ...words], { from: 'web' })
+  return repo.run('changed-coverage', ['--base', base, '--lcov', '../.fake/lcov.info', '--limit', '90', ...args, '--', 'node', '../tests.mjs', ...words], { from: 'web', more })
 }
 
 describe('the coverage of what a slice wrote', () => {
@@ -50,6 +52,19 @@ describe('the coverage of what a slice wrote', () => {
     assert.equal((await run({ lcov }, { args: ['--spare', '0'] })).code, 1)
     repo.write('web/src/new.ts', numbered(3))
     assert.equal((await run({ lcov: record('src/new.ts', 3, [2]) })).code, 1)
+  })
+
+  it('is judged with the last part when the tests are too many for one command, for what all parts have shown', async () => {
+    repo.write('web/src/new.ts', numbered(10))
+    const step = { id: 'unit', inParts: true, commands: [[], []] }
+    const part = (n, missed) => run({ lcov: record('src/new.ts', 10, missed) }, { more: measuredEnv(join(repo.root, '.fake'), step, n) })
+    const first = await part(0, [6, 7, 8, 9, 10])
+    assert.equal(first.code, 0, first.out + first.err)
+    assert.match(first.out, /kept, and judged with the last part/)
+    const last = await part(1, [1, 2, 3, 4, 5])
+    assert.match(last.out, /lines 100\.0 % \(10 of 10\)/)
+    await part(0, [6, 7, 8, 9, 10])
+    assert.equal((await part(1, [6, 7, 8, 9, 10])).code, 1, 'half of it has no test in any part')
   })
 
   it('takes every file for new against the empty tree, as a milestone gives it', async () => {

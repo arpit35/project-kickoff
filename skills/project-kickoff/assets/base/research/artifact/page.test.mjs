@@ -98,7 +98,7 @@ test('the settings say in plain words how often what is tested; what only the ag
   assert.equal(value('Code the tests must reach'), 'at least 90 percent')
   const [open, folded] = part.split('<details')
   assert.ok(open.includes('A repaired test runs') && !open.includes('checkpoint'))
-  assert.match(folded, /A checkpoint out of turn<\/dt><dd>when 3 or more main flows fail in one slice</)
+  assert.match(folded, /One shared cause is looked for<\/dt><dd>when 3 or more main flows fail in one slice</)
 
   const other = show({ ...now, lanes: 'single', sliceTests: 'reached', checkpointEvery: 0, repeats: 1, proofRuns: 20, maxReruns: 0 })
   assert.equal(other.value('Slices at once'), 'one')

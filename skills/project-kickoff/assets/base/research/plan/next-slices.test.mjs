@@ -128,7 +128,7 @@ test('in pairs the next slice may depend on the one being validated, follow its 
   assert.equal(reasonFor(building, 'S-002'), 'waits for S-001 (in_progress)')
 })
 
-test('after every few validated slices everything is tested once, and no slice starts before that', (t) => {
+test('where checkpoints are turned on, everything is tested once after a few validated slices, and no slice starts before that', (t) => {
   const slices = [1, 2, 3].map((n) => slice(n, { status: 'validated' }))
   const run = (options = {}, { every = 3, summary, open = [slice(4), slice(5)], proofs } = {}) => {
     const root = projectWith(t, (docs) => {
@@ -150,9 +150,9 @@ test('after every few validated slices everything is tested once, and no slice s
   assert.match(run({}, { proofs: [{ test: 'a.test.ts::b' }] }).advice, /--checkpoint\n.*prove\.mjs --slice M0 --waiting {2}\(1 repaired test waits/)
   assert.equal(due.checkpoint, 'checkpoint: 3 slices of M0 validated since it began, one is due after every 3')
   assert.equal(run({}, { summary: {} }).checkpoint, 'checkpoint: 1 slice of M0 validated since the last one, one is due after every 3')
-  assert.equal(run({}, { every: 0 }).checkpoint, null)
   assert.deepEqual(run({}, { every: 4 }).group, ['S-004'])
-  assert.deepEqual(run({}, { every: 0 }).group, ['S-004'], '0 turns it off')
+  const off = run({}, { every: 0 })
+  assert.deepEqual([off.group, off.checkpoint], [['S-004'], null], '0 is off, as it is when nothing is set')
   assert.deepEqual(run({}, { summary: {} }).group, ['S-004'], 'one slice was validated since the last one')
   assert.equal(run({}, { every: 1, summary: {} }).group.length, 0)
   const red = run({}, { summary: { ok: false, final: false } })
@@ -271,7 +271,9 @@ test('a slice whose brief would be refused is named long before its turn', (t) =
 
 test('the command prints text or JSON, and refuses a wrong number of lanes', (t) => {
   const root = projectWith(t)
-  assert.match(script('next-slices.mjs', root).stdout, /^checkpoint: 0 slices of M0 validated since it began, one is due after every \d+$/m)
+  assert.doesNotMatch(script('next-slices.mjs', root).stdout, /checkpoint/)
+  const counted = projectWith(t, (docs) => (docs['research/delivery/delivery.config.json'].verify = { checkpointEvery: 4 }))
+  assert.match(script('next-slices.mjs', counted).stdout, /^checkpoint: 0 slices of M0 validated since it began, one is due after every 4$/m)
   assert.match(script('next-slices.mjs', root).stdout, /May start together: S-001/)
   assert.deepEqual(JSON.parse(script('next-slices.mjs', root, '--json', '--lanes', '2').stdout).group, ['S-001'])
   for (const lanes of ['0', 'two', '1.5']) assert.equal(script('next-slices.mjs', root, '--lanes', lanes).status, 2)

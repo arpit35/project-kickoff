@@ -116,6 +116,77 @@ describe('a limit for coverage', TOGETHER, () => {
   })
 })
 
+/** A service whose tests can be chosen, and which has no main flows; everything else in the sample is read or excused. */
+const service = (verify, steps) => {
+  verify.notChecked = [{ files: ['.gitignore', 'fake.mjs'], why: 'they belong to the test' }]
+  Object.assign(steps.api, { scoped: fake('api', '{test}', '--report={report}'), wholeWhen: ['api/uv.lock'] })
+  Object.assign(steps.guards, { kind: 'guards', tests: ['web/e2e/team.spec.ts'] })
+}
+
+describe('a changed file whose tests nobody can tell', TOGETHER, () => {
+  it('keeps the run from counting until somebody names them, or says that a search has found none', async (t) => {
+    const p = sampleProject(t, service)
+    p.repo.write('api/limits.yaml', 'x\n')
+    const silent = await p.verify('--check')
+    assert.equal(silent.last.final, false)
+    assert.match(why(silent), /nobody can tell which older tests use api\/limits\.yaml: name them with --specs/)
+    assert.match(silent.last.next, /--after-fix --specs <files, or none>/)
+    assert.deepEqual(silent.last.noTestKnownFor, ['api/limits.yaml'])
+    assert.deepEqual(argsOf(p.repo.calls(), 'api'), [], 'never all of them')
+
+    const named = await p.verify('--after-fix', '--specs', 'api/tests/test_other.py')
+    assert.equal(named.last.final, true, named.out + named.err)
+    assert.deepEqual(argsOf(p.repo.calls(), 'api').map(plain), [['tests/test_other.py']])
+
+    p.repo.write('api/uv.lock', 'x\n')
+    const next = await p.verify('--after-fix')
+    assert.match(why(next), /older tests use api\/uv\.lock:/, 'the first answer holds for the first file only')
+    p.repo.calls()
+    const none = await p.verify('--after-fix', '--specs', 'none')
+    assert.equal(none.last.final, true, none.out + none.err)
+    assert.deepEqual(p.repo.calls(), [], 'an answer alone runs nothing again')
+    assert.deepEqual(p.summary('check').told.sort(), ['api/limits.yaml', 'api/uv.lock'])
+  })
+})
+
+describe('an older test that is left out', TOGETHER, () => {
+  const [edit, habits] = ['web/e2e/habits-edit.spec.ts', 'web/e2e/habits.spec.ts']
+  it('is named with its reason in the last line, also after a repair, until somebody asks for it', async (t) => {
+    const p = sampleProject(t, service)
+    p.repo.write('web/src/lib/day.ts', 'export const day = 2\n')
+    const browser = () => plain(argsOf(p.repo.calls(), 'e2e')[0] ?? [])
+    const first = await p.verify('--check', '--leave-out', edit, '--why', 'it shows no day')
+    assert.equal(first.last.final, true, first.out + first.err)
+    assert.deepEqual(browser(), ['e2e/habits.spec.ts', '--project=one'])
+    assert.deepEqual(first.last.testsLeftOut, [{ test: edit, why: 'it shows no day' }])
+    p.repo.write('web/src/lib/day.ts', 'export const day = 3\n')
+    const fixed = await p.verify('--after-fix')
+    assert.deepEqual([browser(), fixed.last.testsLeftOut], [['e2e/habits.spec.ts', '--project=one'], [{ test: edit, why: 'it shows no day' }]])
+    const asked = await p.verify('--after-fix', '--specs', edit)
+    assert.deepEqual([browser(), asked.last.testsLeftOut], [['e2e/habits-edit.spec.ts', '--project=one'], undefined])
+  })
+
+  it('is never one of the slice itself, a guard, a red one, or one that nobody chose', async (t) => {
+    const p = sampleProject(t, service)
+    p.repo.write('web/src/lib/day.ts', 'export const day = 2\n')
+    p.repo.write('web/e2e/main.spec.ts', 'y\n')
+    const refused = async (test, words, mode = '--check') => {
+      const r = await p.verify(mode, '--leave-out', test, '--why', 'it takes long')
+      assert.equal(r.code, 2, test)
+      assert.match(r.err, words)
+    }
+    await refused('web/e2e/main.spec.ts', /own tests/)
+    await refused('web/e2e/team.spec.ts', /it is a guard/)
+    await refused('web/tests/day.test.ts', /not among the older tests that this run chose/)
+    await refused(habits, /--leave-out is for --check/, '--own')
+    p.repo.fake('e2e', { fail: ['e2e/habits.spec.ts'] })
+    await p.verify('--check')
+    p.repo.write('web/src/lib/day.ts', 'export const day = 3\n')
+    await refused(habits, /it is red in this run/, '--after-fix')
+    for (const args of [['--check', '--leave-out', habits], ['--check', '--why', 'x']]) assert.match((await p.verify(...args)).err, /go together/)
+  })
+})
+
 describe('tests that did not run', TOGETHER, () => {
   it('are no proof when all of them were skipped, whatever the exit code says', async (t) => {
     const p = sampleProject(t)

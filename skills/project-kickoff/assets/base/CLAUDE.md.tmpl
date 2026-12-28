@@ -166,17 +166,19 @@ bug was there and keeps it away. The tier follows from what changed:
 
 ## Verification
 
-**A builder runs the slice's own tests and nothing else, the milestone everything.** What a slice breaks in older code is found by the checkpoint run every few slices.
+**A builder runs the slice's own tests, a validator also the older ones that the change can have affected, the milestone everything.** A slice never runs a whole suite, whatever it changed.
+What it breaks in a place nobody expected is found by the milestone's pass.
 One tool runs the checks, prints one JSON line per step and keeps the logs in `research/delivery/logs/` ([how it works](research/delivery/tools/README.md)):
 
 | Who              | When                             | Command after `node research/delivery/tools/verify.mjs` | What it runs                                                                                                   |
 | ---------------- | -------------------------------- | ------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
 | Implementer      | once, when the slice is built    | `--slice S-NNN --own`                                   | The tests it added or changed; static checks, secrets and static analysis of what changed; types and the build |
-| Validator        | once, after reviewing and fixing | `--slice S-NNN --check`                                 | The same, and its own tests; with `sliceTests: reached` the older ones of the code that uses what changed      |
-| Coordinator      | after every few validated slices | `--checkpoint`                                          | Every test in the slices' one environment, the build and the local stack, all scans                            |
+| Validator        | once, after reviewing and fixing | `--slice S-NNN --check`                                 | The same, its own tests, the older ones known to use what changed, and for shared code the main flows          |
 | Milestone tester | one pass                         | `--slice M0 --full`, then the milestone's `matrix`      | Everything, in every environment of the matrix                                                                 |
 
 - After a red run read every failure first, fix them together, then add `--after-fix`. A run counts when its last line says `"final":true`.
+- Where nobody can tell which older tests use a changed file, the validator's run asks (`testsToName`): `--specs <files>`, or `--specs none` when a search has found none.
+- `verify.checkpointEvery` is 0. A project that wants every test after every few slices sets it, and the coordinator then runs `--checkpoint` between two slices.
 - A run that stopped partway is finished with `--resume`, never started again. Heavy commands take the machine lock, so two agents do not disturb each other.
 - Which tests run where, and why, is section 15 of [`delivery-process.md`](research/plan/delivery-process.md); the numbers are settings in `research/delivery/delivery.config.json`.
 

@@ -102,11 +102,27 @@ node research/delivery/tools/verify.mjs --slice <the last validated slice> --che
 ```
 
 The last one only prints what the next slice's check would run: read whether that is what the new rules say. With changed
-CI or Docker files run their own tests too. A project whose form is lean has no tests of the tools; there the checkpoint
-run is the proof.
+CI or Docker files run their own tests too. A project whose form is lean has no tests of the tools; there the next
+milestone's pass is the proof.
 
 Then one line in the decisions log with both versions, and a commit of its own. The first slice after an upgrade is worth
 a closer look: its brief is the first one that the new rules wrote.
+
+## 1.4.2 → 1.4.3
+
+Take it over while no run of `verify.mjs` goes on. A plan, a report and a brief of 1.4.2 stay valid.
+
+| What | Without doing anything | To use it |
+| --- | --- | --- |
+| `verify.sliceTests` | What the settings say counts. A setting that is missing means `"reached"` now and meant `"own"` before. The set-up writes the line into `delivery.config.json`, and where the project never touched it, it changes with the file | For the old way put `"own"` back after the run of the scaffold. Before the first slice with `"reached"`: a step with tests needs `{test}` or `{file}` in `scoped`, and `imports` or `areas` that lead from the code to its tests. `verify.mjs --slice S-001 --check --list-steps` names under `runsWhole` the steps that cannot choose |
+| `verify.checkpointEvery` | As above: a missing setting means 0 now, no checkpoint, and meant 5 before | 5, or the number you had. Without checkpoints the milestone's pass is the first to run everything, and the long proofs that wait (`prove.mjs --waiting`) come there |
+| Files under `wholeWhen` of a step with tests | A change of one no longer brings the whole suite into a slice. The main flows run, or the last line asks for its tests (`testsToName`) and the run is not final without an answer | `mainFlows`, also with a few tests of the services when they have no browser tests. `areas` for files that no code imports: a migration, a stored document, a table of settings. The validator answers with `--specs <files>` or `--specs none` |
+| A step of tests without `scoped`, or whose `scoped` takes no single files | It runs whole in every slice that changes an input, as before | A `scoped` with `{test}`; the tools' README has it for each example |
+| A runner that finds related tests itself (`{file}`) | It no longer gets files of `wholeWhen`, because some take them for a change of everything | Put the runner's own settings, the lockfile and the file that prepares every test under `wholeWhen` |
+| Steps files of the parts that you have changed | They work as before | From the new files: `areas` and the `inputs` of `backend-tests` and `backend-coverage`; `imports`, `files` and the `inputs` of `frontend-e2e`; `wholeWhen` of `site-tests` |
+| Texts of your own that speak of the checkpoint run, or of a whole suite in a slice | They stay as they are | "Verification" in the root `CLAUDE.md`, section 15 of the process, the three agents, the short rules for agents and the validator's checklist have the new words. Then `check-records.mjs --digest` |
+| A checkpoint that is due, or red, while you take this over | With 0 nobody asks for it any more | Bring a red one to green first |
+| A run of `--check` that is open while the tools change | Its `--after-fix` may ask for tests of files that the older run had taken whole | Begin the check anew |
 
 ## 1.4.1 → 1.4.2
 

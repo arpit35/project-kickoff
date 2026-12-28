@@ -87,6 +87,22 @@ describe('after a red run', TOGETHER, () => {
     assert.deepEqual(argsOf(p.repo.calls(), 'e2e')[0].filter((a) => all.includes(a)), ['e2e/team.spec.ts'], 'below the limit only what failed')
   })
 
+  it('has a linter or a scan read only what changed since it was green last', async (t) => {
+    const p = sampleProject(t)
+    const lint = (r) => (assert.equal(r.code < 2, true, r.err), argsOf(p.repo.calls(), 'lint'))
+    p.repo.write('web/src/features/habits/list.ts', 'export const list = 2\n')
+    assert.deepEqual(lint(await p.verify('--check')), [['src/features/habits/list.ts']])
+    p.repo.write('web/src/features/team/team.ts', 'export const team = 2\n')
+    p.repo.fake('lint', { red: true })
+    const red = await p.verify('--after-fix')
+    assert.deepEqual([red.last.red, argsOf(p.repo.calls(), 'lint')], [['lint'], [['src/features/team/team.ts']]])
+    p.repo.fake('lint', {})
+    p.repo.write('web/src/lib/day.ts', 'export const day = 2\n')
+    const r = await p.verify('--after-fix')
+    assert.deepEqual(argsOf(p.repo.calls(), 'lint'), [['src/features/team/team.ts', 'src/lib/day.ts']], 'list.ts was green, and is as it was')
+    assert.equal(r.last.final, true, r.out + r.err)
+  })
+
   it('chooses tests by imports for a runner that cannot, and says for what none is known', async (t) => {
     const p = sampleProject(t)
     p.repo.write('api/app.py', 'x = 2\n')

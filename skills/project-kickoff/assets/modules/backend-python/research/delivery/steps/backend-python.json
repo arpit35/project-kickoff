@@ -2,6 +2,11 @@
   "module": "backend-python",
   "about": "What verify.mjs checks of the services in backend/. Every setting is explained in research/delivery/tools/README.md.",
   "scan": { "semgrepRules": ["p/python"], "files": ["**/*.py"] },
+  "areas": [
+    { "code": "backend/**/{name}.py", "tests": ["backend/**/test_{name}.py", "backend/**/test_{name}_*.py"] },
+    { "code": "backend/apps/api/openapi.json", "tests": ["backend/tests/contract/**/test_*.py"] },
+    { "code": "backend/**/migrations/**", "tests": ["backend/tests/integration/**/test_*migration*.py"] }
+  ],
   "imports": { "code": ["backend/**/*.py"], "pythonRoots": ["backend", "backend/apps/*/src", "backend/libs/*/src"] },
   "leftovers": ["pytest"],
   "versions": [{ "program": "uv", "pinnedIn": "backend/pyproject.toml", "field": "tool.uv.required-version" }],
@@ -67,7 +72,10 @@
     {
       "id": "backend-tests", "kind": "unit", "cwd": "backend", "onlyIf": ["backend/pyproject.toml"],
       "needs": ["backend-install"],
-      "inputs": ["backend/**", "shared/**", "infra/docker/postgres/**"],
+      "inputs": [
+        "backend/**", "!backend/{ruff.toml,pyrightconfig.json}", "!backend/**/*.md", "shared/**",
+        "infra/docker/postgres/**"
+      ],
       "tests": ["backend/**/test_*.py"], "stopAfter": 50,
       "wholeWhen": [
         "backend/**/{pyproject.toml,pytest.ini,.coveragerc}", "backend/uv.lock", "backend/**/migrations/**", "shared/**",
@@ -89,7 +97,8 @@
     {
       "id": "backend-coverage", "kind": "unit", "cwd": "backend", "program": "uv", "lock": false,
       "onlyIf": ["backend/pyproject.toml"], "needs": ["backend-tests"],
-      "inputs": ["backend/**"],
+      "note": "It reads what backend-tests has measured, so it runs when Python code or a test of it changed",
+      "inputs": ["backend/**/*.py"],
       "command": [
         "node", "../research/delivery/tools/changed-coverage.mjs", "--base", "{base}", "--lcov",
         "{logs}/{step}/lcov.info", "--limit", "{coverage}", "--", "uv", "run", "--frozen", "coverage", "lcov", "-o",
