@@ -388,9 +388,10 @@ function afterFix(step, ctx, now, before, fixed, sinceGreen) {
   // What the whole run of a milestone or a checkpoint has shown is not shown a second time.
   const isOver = isWhole(ctx.mode) && Boolean(step.tests)
   const rules = countsAnew(step, now, fixed)
-  if (rules && !isOver) return { ...anew(`${rules.path} says what the coverage counts`), measuresAnew: true }
+  // Without words of its own for the coverage every form of the step judges it, and a few tests alone would miss the limit.
+  if (rules && (!isOver || step.coverageArgs?.length === 0)) return { ...anew(`${rules.path} says what the coverage counts`), measuresAnew: true }
   // Only all of its tests can measure it then. That comes once, by --steps, when the last fix is in.
-  const waits = isOver && Boolean(step.coverageArgs) && (Boolean(rules) || (before.ok && before.gate === 'missing'))
+  const waits = isOver && Boolean(step.coverageArgs?.length) && (Boolean(rules) || (before.ok && before.gate === 'missing'))
   const open = waits ? { gate: 'missing', measuresAnew: true } : {}
   const unseen = ctx.named.filter((t) => before.handed !== 'all' && !before.handed?.includes(t))
   const again = forChange(waits ? { ...step, coverageArgs: undefined } : step, ctx, fixed, { fix: true, named: [...ctx.fresh, ...unseen] })

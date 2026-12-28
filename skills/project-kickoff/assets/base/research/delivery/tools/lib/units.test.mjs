@@ -14,7 +14,7 @@ import { captures, inWriteSet, matcher } from './globs.mjs'
 import { directUsers, importGraph, usersOfAny } from './imports.mjs'
 import { readJunit, summarise } from './junit.mjs'
 import { lanePorts } from './lanes.mjs'
-import { planStep } from './plan.mjs'
+import { planFix, planStep, settingsId } from './plan.mjs'
 import { bootedAt, clockSeconds, findLeftovers, parsePs, readRuns, survivors, treeNamed } from './processes.mjs'
 import { findBase } from './repo.mjs'
 import { failingLines } from './runner.mjs'
@@ -354,6 +354,18 @@ describe('the plan of a step', () => {
     assert.ok(got.inParts && got.commands.length > 1)
     assert.ok(got.commands.every((c) => c[0] === 'some' && c.at(-1) === '--cover=web/src/a.ts' && lineLength(c) <= 100_000))
     assert.deepEqual(got.commands.flatMap((c) => c.slice(1, -1)).sort(), [...tests].sort())
+  })
+  it('measures with all tests at once where the form for single tests judges by itself: a few of them would miss the limit', () => {
+    const paths = new Set(['src/a.js', 'test/a.test.js', 'test/b.test.js', 'package.json'])
+    const fixed = (coverageArgs) => {
+      const step = { id: 'unit', kind: 'related-unit', command: ['all'], scoped: ['some', '{test}'], coverageArgs, tests: ['test/**'], sources: ['src/**'], wholeWhen: ['package.json'] }
+      const { verify } = withDefaults({ project: { slug: 'x' }, verify: { steps: [step] } })
+      const ctx = { config: { verify }, mode: 'full', root: '/p', logs: '/l', changed: [...paths].map((path) => ({ path })), named: [], fresh: [], paths, exists: () => true, hasProgram: () => true, measured: () => new Set(['src/a.js']) }
+      const before = { ok: false, handed: 'all', gate: 'missing', failedFiles: ['test/a.test.js'], settings: settingsId(verify.steps[0]) }
+      return planFix(verify.steps[0], { ...ctx, selector: makeSelector({ config: { verify }, paths, read: () => '' }) }, before, [{ path: 'package.json' }])
+    }
+    assert.deepEqual((({ commands, gate }) => [commands, gate])(fixed([])), [[['all']], 'judged'])
+    assert.deepEqual((({ commands, gate }) => [commands, gate])(fixed(['--cover={source}'])), [[['some', 'test/a.test.js']], 'missing'])
   })
   it('names the languages without a rule set, not the folders a scan leaves out on purpose', () => {
     const steps = [
