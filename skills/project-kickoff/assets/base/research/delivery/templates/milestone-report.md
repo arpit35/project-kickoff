@@ -13,7 +13,7 @@ Verdict: partial, next: [[FILL: the step you work on]]
 | --- | --- | --- |
 | [[FILL: suite]] | [[FILL: counts, failures]] | [[FILL: counts]] |
 
-Repaired tests, proven together: [[FILL: the last line of `prove.mjs`; or "none was repaired"]]
+Repaired tests, proven together with those that waited from the slices: [[FILL: the last line of `prove.mjs --waiting`; or "none"]]
 Tools the last line names as not installed, and what stayed unchecked: [[FILL: or "none"]]
 
 ## 2. Scenarios

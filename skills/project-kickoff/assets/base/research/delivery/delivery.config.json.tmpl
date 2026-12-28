@@ -53,6 +53,7 @@
     "env": { "CI": "true", "NO_COLOR": "1" },
 <!-- only: whole -->
     "imports": { "code": ["research/**/*.mjs"] },
+    "areas": [{ "code": "research/**/{name}.mjs", "tests": ["research/**/{name}*.test.mjs"] }],
 <!-- /only -->
     "records": [
       "research/PROGRESS.md", "research/delivery/actuals.csv", "research/delivery/followups.md",
@@ -106,10 +107,7 @@
       },
       {
         "id": "delivery-tools", "kind": "custom",
-        "inputs": [
-          "research/**/*.mjs", "research/delivery/delivery.config.json", "research/delivery/steps/*.json",
-          "research/artifact/src/**"
-        ],
+        "inputs": ["research/**/*.mjs", "research/artifact/src/**"],
         "tests": ["research/**/*.test.mjs"],
         "command": [
           "node", "--test", "--test-reporter=spec", "--test-reporter-destination=stdout", "--test-reporter=junit",

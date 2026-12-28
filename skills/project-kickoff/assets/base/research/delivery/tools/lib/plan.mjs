@@ -1,8 +1,10 @@
 // What a run does: for each step of the configuration, whether it runs, why, and with which words. Decides only; it
 // starts nothing. `planStep` answers for a whole slice, `planFix` for what a fix after a run has to run again.
 import { createHash } from 'node:crypto'
+import { posix } from 'node:path'
 
 import { isWhole } from './config.mjs'
+import { testsOf } from './final.mjs'
 import { matcher } from './globs.mjs'
 import { expand, inBatches, lineLength, lineLimit, takesTests as picks, usesPlaceholder } from './commands.mjs'
 import { programOf } from './programs.mjs'
@@ -62,8 +64,7 @@ function gateOf(step, ctx, { whole, sources }) {
 }
 
 /** A planned step: its commands in full, and what they were chosen from. */
-function job(step, ctx, argv, why, { files = [], tests = [], reasons = {}, whole = false, extra = [], split } = {}) {
-  const sources = files.filter(matcher(step.sources))
+function job(step, ctx, argv, why, { files = [], tests = [], reasons = {}, whole = false, because, extra = [], split, sources = files.filter(matcher(step.sources)), gate = gateOf(step, ctx, { whole, sources }) } = {}) {
   const lists = { files, tests, sources, browsers: browsersOf(step, ctx), rules: ctx.config.scan?.semgrepRules ?? [] }
   const context = { cwd: step.cwd, lists, values: valuesOf(step, ctx) }
   const more = Object.entries(step.argsIf).flatMap(([file, words]) => (ctx.exists(file) ? words : []))
@@ -71,13 +72,12 @@ function job(step, ctx, argv, why, { files = [], tests = [], reasons = {}, whole
   const name = picks(argv) ? 'tests' : 'files'
   const words = expand(withCoverage, context)
   // Lint and scans can read a long list in parts. Tests with a coverage gate cannot: they run whole instead.
-  if (lineLength(words) > lineLimit() && step.picksTests && step.command && !whole)
+  if (lineLength(words) > lineLimit() && (step.picksTests || name === 'tests') && step.command && !whole)
     return job(step, ctx, step.command, `${why}; too many files for one command line, so all of it`, { whole: true })
   // `split`: some of the tests have fewer browsers than others, and one command has one list for all of its tests.
   const inParts = split?.map((part) => ({ ...context, lists: { ...lists, ...part } })) ?? [context]
   const commands = [...extra, ...inParts.flatMap((part) => inBatches(withCoverage, part, name))]
   const repeats = usesPlaceholder(argv, 'repeats') ? 1 : repeatsOf(step, ctx)
-  const gate = gateOf(step, ctx, { whole, sources })
   const isTest = step.tests ? matcher(step.tests) : () => false
   const handed = sorted([...tests, ...files.filter(isTest)])
   // One test at least has to run in each test file that the slice wrote or the agent named. A run of everything asks that
@@ -87,6 +87,7 @@ function job(step, ctx, argv, why, { files = [], tests = [], reasons = {}, whole
   return {
     id: step.id, run: true, why, commands, repeats, stopAfter: stopAfterOf(step, ctx),
     ...(whole ? { whole: true } : {}),
+    ...(because ? { because } : {}),
     ...(tests.length ? { tests, reasons } : {}),
     ...(files.length ? { files } : {}),
     ...(gate ? { gate } : {}),
@@ -95,13 +96,34 @@ function job(step, ctx, argv, why, { files = [], tests = [], reasons = {}, whole
   }
 }
 
-/** The own tests of a slice in a step: the test files it added or changed, and the ones the agent named. */
-function ownTests(step, changed, named) {
+/** Whether a picture or another stored result belongs to a test: a part of its path begins with the test file's name. */
+const belongsTo = (path, test) => path.split('/').some((part) => part.startsWith(posix.basename(test)))
+
+/**
+ * The own tests of a slice in a step: the test files it added or changed, those whose stored results ("golden") it added,
+ * changed or deleted, and the ones the agent named.
+ */
+function ownTests(step, changed, named, ctx) {
   const isTest = matcher(step.tests)
   const reasons = {}
   for (const t of present(changed, isTest)) reasons[t] = 'added or changed'
+  for (const { path } of changed.filter((c) => matcher(step.golden)(c.path)))
+    for (const t of ctx.paths) if (isTest(t) && belongsTo(path, t)) reasons[t] ??= `its result ${path} changed`
   for (const t of named.filter(isTest)) reasons[t] ??= 'named'
   return reasons
+}
+
+/**
+ * Which of a slice's own tests another step of the validator's run takes as well: with `sliceTests: "reached"` the tests of
+ * the code that uses a file and those of the slice are one list, and no test runs twice. Gives the id of that step, or null.
+ */
+function takenBy(step, ctx) {
+  if (ctx.mode !== 'check' || ctx.config.verify.sliceTests !== 'reached') return () => null
+  ctx.others ??= ctx.config.verify.steps
+    .filter((s) => !s.ownOnly && !notHere(s, ctx))
+    .map((s) => ({ id: s.id, isTest: testsOf(s), plan: planned(s, ctx) }))
+    .filter(({ plan }) => plan.run && !plan.notInstalled)
+  return (t) => ctx.others.find(({ isTest, plan }) => (plan.handed && plan.handed !== 'all' ? plan.handed.includes(t) : (plan.handed || plan.whole) && isTest(t)))?.id ?? null
 }
 
 /** What a step runs for `changed`, once it is clear that it can run at all. `fix`: the change is a fix after a run. */
@@ -110,25 +132,29 @@ function forChange(step, ctx, changed, { fix = false, named = ctx.named } = {}) 
   const touches = matcher(step.inputs ?? ['**'])
   const touched = changed.some((c) => touches(c.path))
   const wholeFile = step.command && step.wholeWhen ? changed.find((c) => matcher(step.wholeWhen)(c.path)) : null
-  const whole = (why) => job(step, ctx, step.command, why, { whole: true })
+  const whole = (why, because) => job(step, ctx, step.command, why, { whole: true, because })
   const dependsOnIt = wholeFile && `all of it depends on ${wholeFile.path}`
   if (step.runIfMissing && !ctx.exists(step.runIfMissing)) return whole(`${step.runIfMissing} is not there`)
   if (step.runIfMissing && !touched && !ctx.isInstalled(step)) return whole(`${step.runIfMissing} was not made from these ${step.inputs[0]}`)
 
   if (step.picksTests && (step.ownOnly || ctx.mode === 'own')) {
-    const reasons = ownTests(step, changed, named)
+    const reasons = ownTests(step, changed, named, ctx)
     if (fix) {
-      const mine = ownTests(step, ctx.changed, ctx.named)
+      const mine = ownTests(step, ctx.changed, ctx.named, ctx)
       for (const [t, why] of ctx.selector.related(step, changed).tests) if (mine[t]) reasons[t] ??= why
     }
-    const tests = Object.keys(reasons).sort()
+    const takes = takenBy(step, ctx)
+    const all = Object.keys(reasons).sort()
+    const tests = all.filter((t) => !takes(t))
+    if (all.length && !tests.length) return skip(step, `${[...new Set(all.map(takes))].join(' and ')} runs the slice's own tests too`)
     if (!tests.length) return skip(step, fix ? 'the fix reaches none of its tests' : 'the slice has no test of its own here')
     return job(step, ctx, step.scoped ?? step.command, `${tests.length} test file(s) of the slice`, { tests, reasons })
   }
 
-  // A milestone runs every test once. After a fix the main flows answer for what all of them depend on.
-  const isOver = fix && isWhole(ctx.mode) && Boolean(step.tests)
-  if (wholeFile && !isOver) return whole(`${word} changed ${wholeFile.path}, which all of it depends on`)
+  // Every test runs once. After a fix the main flows answer for what all of them depend on, in every run.
+  const single = picks(step.rerun) ? step.rerun : picks(step.scoped) ? step.scoped : null
+  const isOver = fix && Boolean(step.tests) && (isWhole(ctx.mode) || Boolean(single))
+  if (wholeFile && !isOver) return whole(`${word} changed ${wholeFile.path}, which all of it depends on`, wholeFile.path)
 
   if (step.picksTests && step.scoped && !picks(step.scoped)) {
     // The runner finds the related tests itself (vitest related, jest --findRelatedTests).
@@ -137,9 +163,8 @@ function forChange(step, ctx, changed, { fix = false, named = ctx.named } = {}) 
     return job(step, ctx, step.scoped, `the tests related to ${files.length} changed file(s)`, { files })
   }
 
-  const single = picks(step.rerun) ? step.rerun : picks(step.scoped) ? step.scoped : null
   const chooses = fix ? single : step.scoped
-  if (step.tests && picks(chooses) && (step.picksTests || fix)) return chosenTests(step, ctx, changed, chooses, { fix, touched, whole: isOver ? null : whole, named, dependsOnIt })
+  if (step.tests && picks(chooses)) return chosenTests(step, ctx, changed, chooses, { fix, touched, whole: isOver ? null : whole, named, dependsOnIt })
 
   if (!touched) {
     const asked = step.tests ? sorted(named.filter(matcher(step.tests))) : []
@@ -158,7 +183,9 @@ function forChange(step, ctx, changed, { fix = false, named = ctx.named } = {}) 
     if (!files.length || needsSource) return skip(step, `${word} changed no file it reads`, more)
     return { ...job(step, ctx, step.scoped, `${files.length} changed file(s)`, { files }), ...more }
   }
-  return whole(`${word} changed its inputs`)
+  const input = changed.find((c) => touches(c.path)).path
+  const hasTests = step.tests || step.kind === 'unit'
+  return whole(`${word} changed ${input}${hasTests ? ', and the step has no "scoped" that takes single test files, so all of it' : ''}`, input)
 }
 
 /**
@@ -166,13 +193,12 @@ function forChange(step, ctx, changed, { fix = false, named = ctx.named } = {}) 
  * it, and is null where that is not to happen again.
  */
 function chosenTests(step, ctx, changed, argv, { fix, touched, whole, named, dependsOnIt }) {
-  const reasons = ownTests(step, changed, named)
-  const { tests: found, hubs, unmapped } = ctx.selector.related(step, changed)
+  const reasons = ownTests(step, changed, named, ctx)
+  const { tests: found, hubs, unmapped, untold } = ctx.selector.related(step, changed)
   for (const [t, why] of found) reasons[t] ??= why
   const shared = ctx.selector.sharedReason(changed, !fix && ctx.sharedSlice) ?? (hubs.length ? `most tests use ${hubs[0]}` : dependsOnIt || null)
-  if (whole && shared && step.command && !step.picksTests) return whole(`${shared}, so all of it`)
-  // A runner whose tests cannot be told from the file: all of them, rather than none.
-  if (whole && !step.picksTests && touched && unmapped.length) return whole(`no test names ${unmapped[0]}, so all of it`)
+  // Nobody can tell which tests use this file: all of them, rather than none. Browser tests have the main flows for that.
+  if (whole && step.command && !step.picksTests && touched && untold.length) return whole(`nothing tells which tests use ${untold[0]}, so all of it`, untold[0])
   const flows = shared ? ctx.selector.flowsOf(step) : []
   for (const t of flows) reasons[t] ??= `main flow: ${shared}`
   const tests = Object.keys(reasons).sort()
@@ -213,11 +239,38 @@ export const settingsId = ({ index: _index, file: _file, note: _note, ...step })
  */
 export function planFix(step, ctx, before, fixed) {
   const now = planStep(step, ctx)
-  // What no test is known for is a fact about the whole slice, not about the last fix. A run of everything has no such
+  // What no test is known for is a fact about the whole slice, not about the last fix. A step that ran whole has no such
   // code of its own: there it is what the fixes have changed.
   const { unmapped: ofTheFix, ...plan } = afterFix(step, ctx, now, before, fixed)
-  const unmapped = isWhole(ctx.mode) ? ofTheFix : now.unmapped
+  const unmapped = now.whole ? ofTheFix : now.unmapped
   return unmapped ? { ...plan, unmapped } : plan
+}
+
+/**
+ * What a step with a coverage limit runs after a red run that was measured: the failed tests, those of the repaired code,
+ * and those of what was never measured. It adds to what is kept, so the limit is judged for all that is owed. Null when
+ * nothing is kept, or when the red run did not run to its end.
+ */
+function onTopOfMeasured(step, ctx, { before, again, failed, fixed }) {
+  // What a test had shown that is gone counts no longer, and nobody can take it out of the sum.
+  const isGone = fixed.some((c) => c.deleted && matcher(step.tests)(c.path))
+  if (!step.scoped || isGone || (before.unnamed && !before.onlyLimit)) return null
+  const measured = ctx.measured?.(step)
+  if (!measured?.size) return null
+  const owed = present(ctx.changed, matcher(step.sources))
+  const open = owed.filter((p) => !measured.has(p))
+  // Their names may not fit on a command line: then the patterns that the step gives for them.
+  const isLong = lineLength(owed) > lineLimit() / 3
+  const more = { sources: isLong ? step.sources.filter((p) => !p.startsWith('!')) : owed, gate: 'judged' }
+  const why = `${failed.length} test file(s) that failed, and those of what changed since; the rest was measured`
+  const reasons = { ...Object.fromEntries(failed.map((t) => [t, 'it failed'])), ...(again.reasons ?? {}) }
+  if (picks(step.scoped)) {
+    for (const [t, reason] of ctx.selector.related(step, open.map((path) => ({ path }))).tests) reasons[t] ??= reason
+    const tests = Object.keys(reasons).sort()
+    return tests.length ? { ...job(step, ctx, step.scoped, why, { ...more, tests, reasons }), joins: true } : null
+  }
+  const files = sorted([...(again.files ?? []), ...failed, ...open])
+  return files.length ? { ...job(step, ctx, step.scoped, why, { ...more, files }), joins: true } : null
 }
 
 function afterFix(step, ctx, now, before, fixed) {
@@ -237,11 +290,15 @@ function afterFix(step, ctx, now, before, fixed) {
     if (!isOver && now.gate === 'judged' && fixed.some((c) => c.deleted && isTest(c.path))) return anew('a test is gone, and only all of them show the coverage')
     if (!isOver && !again.run && now.gate === 'judged' && present(fixed, matcher(step.sources)).length) return anew('the fix wrote code that no test is known for')
     const { unmapped } = again
-    return again.run ? again : { id: step.id, run: false, kept: true, why: `green before the fix; ${again.why}`, ...(unmapped ? { unmapped } : {}) }
+    return again.run ? { ...again, ...(step.coverageArgs ? { joins: true } : {}) } : { id: step.id, run: false, kept: true, why: `green before the fix; ${again.why}`, ...(unmapped ? { unmapped } : {}) }
   }
   if (before.repeats < now.repeats) return anew(`it was red in round ${before.repeats} of ${now.repeats}, so the others have not run as often as asked`)
-  if (!isOver && now.gate && now.gate !== 'none') return anew('it was red, and a red run measures no coverage')
   const failed = (before.failedFiles ?? []).filter((f) => ctx.exists(f))
+  if (now.gate && now.gate !== 'none') {
+    const joined = onTopOfMeasured(step, ctx, { before, again, failed, fixed })
+    if (joined) return { ...joined, ...more }
+    if (!isOver) return anew('it was red, and nothing of its coverage was kept')
+  }
   const argv = picks(step.rerun) ? step.rerun : picks(step.scoped) ? step.scoped : null
   if (again.whole) return { ...again, ...more }
   if (!argv || !failed.length || before.unnamed) return anew('it was red')

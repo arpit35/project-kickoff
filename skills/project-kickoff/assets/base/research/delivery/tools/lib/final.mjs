@@ -16,7 +16,7 @@ const some = (list) => short(list).join(', ')
 /** The files that a step's green result says something about. A step without patterns does not say what it reads. */
 export function readsOf(step) {
   if (!step.proves) return () => false
-  return matcher([...(step.files.length ? [...step.files, ...(step.wholeWhen ?? [])] : (step.inputs ?? [])), ...(step.tests ?? [])])
+  return matcher([...(step.files.length ? [...step.files, ...(step.wholeWhen ?? [])] : (step.inputs ?? [])), ...(step.tests ?? []), ...(step.golden ?? [])])
 }
 
 /** The changed files that none of these steps reads and that the settings do not excuse. */

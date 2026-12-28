@@ -69,9 +69,17 @@
       "needs": ["backend-install"],
       "inputs": ["backend/**", "shared/**", "infra/docker/postgres/**"],
       "tests": ["backend/**/test_*.py"], "stopAfter": 50,
+      "wholeWhen": [
+        "backend/**/{pyproject.toml,pytest.ini,.coveragerc}", "backend/uv.lock", "backend/**/migrations/**", "shared/**",
+        "infra/docker/postgres/**"
+      ],
       "command": [
         "uv", "run", "--frozen", "pytest", "-q", "--maxfail={stopAfter}", "--junitxml={report}", "--cov",
         "--cov-report="
+      ],
+      "scoped": [
+        "uv", "run", "--frozen", "pytest", "-q", "--maxfail={stopAfter}", "--junitxml={report}", "--cov",
+        "--cov-report=", "{test}"
       ],
       "rerun": [
         "uv", "run", "--frozen", "pytest", "-q", "--junitxml={report}", "--cov", "--cov-append", "--cov-report=",

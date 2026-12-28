@@ -83,9 +83,9 @@ When your brief has a worktree part, your slice has its own folder and branch.
 
 ## Your tests, and your own check
 
-You run the test files you add or change, and no others: no older test, no whole suite, no coverage, no second environment, no job that
-runs elsewhere. The checkpoint run and the milestone do that. So search the older tests for every name, text or state you changed, and read
-them; one that is no longer true you change, and then it is yours.
+You run the test files you add or change, and no others: no older test, no whole suite, no coverage, no job that runs elsewhere, and no
+second environment but the one your check brings itself for stored results. The validator, the checkpoint and the milestone do that. So
+search the older tests for every name, text or state you changed, and read them; one that is no longer true you change, and then it is yours.
 
 While you build, run the test in hand; after a fix, only what failed and the tests of the code the fix touched. When the slice is built, run
 your check **once**:
@@ -97,12 +97,13 @@ node research/delivery/tools/verify.mjs --slice S-NNN --own
 It finds your tests and files itself: your new and changed tests, as often as the settings say, lint and format, types and the build, secrets
 and static analysis of what you changed. Add nothing to it.
 
+- It counts only when its last line says `"ok":true` and `"final":true`. That line names what keeps it from being final.
 - Red? Read every failure, fix them together, then `--own --after-fix`. Cut off? `--resume` on the unchanged tree. Never the whole
   check again.
 - Your new thing goes into the list that a guard test reads (exports, settings, whatever a user can open or call), although a slice does not run that test.
 - A test of yours that fails in one of the repeats is a defect now, not later. Fix the cause and prove it with
-  `node research/delivery/tools/prove.mjs --slice S-NNN "<test file>::<title>"`. An older one outside your write set goes into your
-  report by name.
+  `node research/delivery/tools/prove.mjs --slice S-NNN --cause "<why it failed>" "<test file>::<title>"`. The long proof is the next
+  checkpoint's. An older test outside your write set goes into your report by name.
 - The machine lock, long commands, leftovers and Docker: "The machine" in the standing rules of your brief.
 
 ## The report

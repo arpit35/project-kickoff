@@ -3,9 +3,11 @@
 import { spawnSync } from 'node:child_process'
 import { join } from 'node:path'
 
+import { waitingProofs } from '../delivery/tools/lib/proofs.mjs'
 import { UsageError, count, isMain, readArgs, readText, run } from './lib/cli.mjs'
 import { buildingGates, gateText } from './lib/ledger.mjs'
 import { CLOSED_SLICE, actualRuns, byId, inPlanOrder, loadSoundPlan } from './lib/plan.mjs'
+import { refusedBriefs, refusedInWords } from './lib/split-rules.mjs'
 import { conflict } from './lib/write-sets.mjs'
 import { calibrate } from './context-budget.mjs'
 
@@ -17,8 +19,9 @@ write sets that do not overlap, shared code alone, at most one database migratio
 slice starts from the commit of the one being validated, so it may depend on that one and share its files. A slice
 with a branch slice/s-... on a remote is held by somebody and not ready; it asks no network, so fetch first. Nothing
 may start while a gate of the kickoff is not open, while a milestone's pass runs, or while the checkpoint is due
-that follows every few validated slices (verify.checkpointEvery). Once slices were measured it also says when the
-figures of context-budget.mjs do not fit this project.
+that follows every few validated slices (verify.checkpointEvery); one line counts them. A slice whose brief
+make-brief.mjs would refuse is named long before its turn. Once slices were measured it also says when the figures
+of context-budget.mjs do not fit this project.
 
   --lanes N      how many slices at once, those in work included; without it the "lanes" setting of
                  delivery.config.json decides: single 1; paired 1, and a second beside a validator;
@@ -79,7 +82,8 @@ export function nextSlices(plan, wanted, taken = []) {
   ready.sort((a, b) => waiters.get(b.id) - waiters.get(a.id)) // stable: plan order among equals
 
   const passRuns = milestone.status === 'testing' && !milestone.goNoGo?.verdict
-  const checkpoint = ready.length && !passRuns ? checkpointDue(plan, milestone) : null
+  const counted = !passRuns && mine.some(isOpen) ? checkpointOf(plan, milestone) : null
+  const checkpoint = ready.length ? counted?.due : null
   const hold = gates.length
     ? 'waits for the owner'
     : passRuns
@@ -109,6 +113,8 @@ export function nextSlices(plan, wanted, taken = []) {
     leftOut,
     chain: longestChain(mine.filter(isOpen)),
     open: mine.filter(isOpen).length,
+    checkpoint: counted?.line ?? null,
+    refused: refusedBriefs(plan),
     advice: gates.length
       ? gateText(shut)
       : advise({ milestone, passRuns, checkpoint, mine, inWork, held, group, ready, lanes, paired, lead, setting: plan.config.lanes }),
@@ -116,21 +122,32 @@ export function nextSlices(plan, wanted, taken = []) {
 }
 
 /**
- * After every few validated slices everything is tested once, because a slice runs its own tests only. Why that is due
- * now, or null. A checkpoint without its log here counts as none: the log is on the computer that ran it.
+ * After every few validated slices everything is tested once, because no slice runs every test. How far the next one is,
+ * and why it is `due` now, or null. A checkpoint without its log here counts as none: the log is on the computer that ran it.
  */
-function checkpointDue(plan, { id, sliceIds }) {
+function checkpointOf(plan, { id, sliceIds }) {
   const every = plan.config.verify.checkpointEvery
   if (!every) return null
   const text = readText(join(plan.root, 'research', 'delivery', 'logs', id, 'summary-checkpoint.json'))
   const last = text && JSON.parse(text)
   const command = `node research/delivery/tools/verify.mjs --slice ${id} --checkpoint`
   if (last && !last.final)
-    return `The last checkpoint of ${id} is not green. Mend what failed first, then: ${command} --after-fix`
+    return {
+      line: `checkpoint: the last one of ${id} is not green`,
+      due: `The last checkpoint of ${id} is not green. Mend what failed first, then: ${command} --after-fix`,
+    }
   const isIn = (slice) => slice.status === 'validated' && sliceIds?.includes(slice.id)
   const since = new Set(actualRuns(plan.root).filter((r) => r.role === 'validate' && Date.parse(r.finishedAt) > Date.parse(last?.startedAt)).map((r) => r.slice))
   const fresh = plan.slices.filter((s) => isIn(s) && (!last || since.has(s.id))).length
-  return fresh < every ? null : `The checkpoint of ${id} is due: ${count(fresh, 'slice')} validated without one. When no agent works, before the next one starts:\n  ${command}`
+  const proofs = waitingProofs(plan.root).length
+  const prove = proofs ? `\n  node research/delivery/tools/prove.mjs --slice ${id} --waiting  (${count(proofs, 'repaired test')} ${proofs > 1 ? 'wait' : 'waits'} for the long proof)` : ''
+  return {
+    line: `checkpoint: ${count(fresh, 'slice')} of ${id} validated since ${last ? 'the last one' : 'it began'}, one is due after every ${every}`,
+    due:
+      fresh < every
+        ? null
+        : `The checkpoint of ${id} is due: ${count(fresh, 'slice')} validated without one. When no agent works, before the next one starts:\n  ${command}${prove}`,
+  }
 }
 
 export const lanesOf = ({ lanes, maxAgents }) => ({ single: 1, paired: Math.min(2, maxAgents) })[lanes] ?? maxAgents
@@ -263,6 +280,8 @@ function print(result) {
   const { chain, open } = result
   if (chain.length > 1)
     console.log(`Longest chain: ${chain.join(', ')} (${chain.length} of ${open} open slices, so ${chain.length} rounds at least)`)
+  if (result.checkpoint) console.log(result.checkpoint)
+  if (result.refused.length) console.log(refusedInWords(result.refused))
   console.log(result.advice)
   if (result.sizes) console.log(result.sizes)
 }

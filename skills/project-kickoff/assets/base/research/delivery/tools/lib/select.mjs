@@ -44,6 +44,12 @@ export function importSettings(imports, paths) {
   return (file) => parts.find((part) => part.isCode(file))
 }
 
+/** The files that the patterns of `verify.mainFlows` name, and the patterns that name none. */
+export function mainFlowsOf(patterns, paths) {
+  const all = [...paths]
+  return { flows: all.filter(matcher(patterns)), missing: patterns.filter((p) => !p.startsWith('!') && !all.some(matcher([p]))) }
+}
+
 /**
  * A reader of the tree for choosing tests. `paths` is the set of files, `read(path)` a file's text. The import graph is
  * built at the first question only.
@@ -51,25 +57,30 @@ export function importSettings(imports, paths) {
 export function makeSelector({ config, paths, read }) {
   const { imports, areas, hubLimit, sharedCode, mainFlows } = config.verify
   const isShared = matcher(sharedCode)
+  const settingsOf = importSettings(imports, paths)
   const needsNoTest = needsNoStep(config.verify)
   let graph = null
   const theGraph = () => {
     if (graph) return graph
-    const settingsOf = importSettings(imports, paths)
     graph = importGraph([...paths].filter(settingsOf), { read, settingsOf })
     return graph
   }
-  const missingFlows = mainFlows.filter((f) => !paths.has(f))
+  const { flows, missing } = mainFlowsOf(mainFlows, paths)
 
-  /** The tests of a step that a set of changed files can break: `{ tests: Map(path → why), hubs, unmapped }`. */
+  /**
+   * The tests of a step that a set of changed files can break: `{ tests: Map(path → why), hubs, unmapped, untold }`. No
+   * test is known for an `unmapped` file. It is `untold` as well when nobody can say that none uses it: imports are read
+   * from code only, and not from a lockfile, a migration or a table of settings.
+   */
   function related(step, changed) {
     const isTest = matcher(step.tests)
     const all = [...paths].filter(isTest)
     const reads = matcher(step.inputs ?? ['**'])
-    const hasFlows = mainFlows.some(isTest)
+    const hasFlows = flows.some(isTest)
     const tests = new Map()
     const hubs = []
     const unmapped = []
+    const untold = []
     for (const { path, deleted } of changed) {
       if (isTest(path) || !reads(path)) continue
       const found = new Map()
@@ -86,9 +97,11 @@ export function makeSelector({ config, paths, read }) {
       if (found.size > hubLimit && hasFlows) hubs.push(path)
       else for (const [t, why] of found) if (!tests.has(t)) tests.set(t, why)
       // Shared code without a test of its own is what the main flows are for, when there are any.
-      if (!found.size && !(isShared(path) && hasFlows) && !needsNoTest(path)) unmapped.push(path)
+      if (found.size || (isShared(path) && hasFlows) || needsNoTest(path)) continue
+      unmapped.push(path)
+      if (!settingsOf(path)) untold.push(path)
     }
-    return { tests, hubs, unmapped }
+    return { tests, hubs, unmapped, untold }
   }
 
   /** Why a change counts as shared code, or null. */
@@ -100,9 +113,9 @@ export function makeSelector({ config, paths, read }) {
 
   /** The main flows that a step runs. A flow that was renamed must not vanish in silence. */
   function flowsOf(step) {
-    if (missingFlows.length)
-      throw new UsageError(`verify.mainFlows names ${missingFlows.join(', ')}, which is not there: point it at the test's new place`)
-    return mainFlows.filter(matcher(step.tests))
+    if (missing.length)
+      throw new UsageError(`verify.mainFlows names ${missing.join(', ')}, which is not there: point it at the test's new place`)
+    return flows.filter(matcher(step.tests))
   }
 
   return { related, sharedReason, flowsOf, isShared }

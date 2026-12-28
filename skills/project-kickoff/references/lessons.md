@@ -25,12 +25,14 @@ group saves the most.
 3. **After a late fix, run only what failed and what the fix touches.**
    Without it: a one-line repair at the end cost another complete run, several times for one slice.
    Now: `--after-fix` joins the small run to the big one, in a slice and at the milestone, also when the fix is in shared
-   code. `--resume` finishes a run that was interrupted.
+   code, and a suite that has run is refused without a reason that stays in the record. `--resume` finishes a run that
+   was interrupted.
 4. **A test that fails only sometimes is a defect.**
    Without it: a "known flaky" list grew, a red result stopped meaning anything, and some of the entries were real races
    in the product.
    Now: whoever finds it repairs the cause: wait for the state and not for a time, take a free port, share nothing
-   between tests. `prove.mjs` repeats the test to show it holds. There is no list.
+   between tests. `prove.mjs` asks for that cause and repeats the test a few times; the long proof comes once for all
+   repaired tests, at the next checkpoint. There is no list.
 5. **Cheap checks first, and the first red one stops the run.**
    Without it: a long run ended red because of one badly formatted file, and had to be repeated.
    Now: `verify.mjs` starts with types, lint and format, and stops early with its own exit code. A test step stops after
@@ -96,8 +98,8 @@ group saves the most.
 17. **A hung run makes no noise.**
     Without it: test processes that would never end ran for hours and slowed everything beside them, until somebody
     asked why it took so long.
-    Now: `machine-lock.mjs leftovers` (it names forgotten containers too) before an agent starts, `watch-stuck.mjs` while one works. No time limits on
-    commands: they break long runs that are fine.
+    Now: `machine-lock.mjs leftovers` (it names forgotten containers too) before an agent starts, `watch-stuck.mjs` while one works. A command that
+    may be another project's is shown, and only its owner ends it. No time limits on commands: they break long runs that are fine.
 18. **An agent is asked to pause, never ended.**
     Without it: half an edit stays in the files when an agent is stopped in the middle of a change. It looks like
     finished work, and the next agent can build on it.

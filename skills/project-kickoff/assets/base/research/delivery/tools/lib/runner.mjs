@@ -7,6 +7,7 @@ import { dirname, join } from 'node:path'
 import { matcher } from './globs.mjs'
 import { readJunit, summarise } from './junit.mjs'
 import { watchLoad } from './load.mjs'
+import { measuredEnv } from './measured.mjs'
 import { endRest, noteRun } from './processes.mjs'
 import { ROOT, slashes } from './repo.mjs'
 import { endTree, shownCommand, start } from './spawn.mjs'
@@ -98,7 +99,8 @@ export function failingLines(tail, max = MAX_LINES) {
 }
 
 /** What a runner says beside its tests: a coverage limit that is missed, an error outside of any test. */
-const BESIDE = /coverage\b.*\b(?:thresholds?|below|less than|not reached|not met|not meet)\b|\bunhandled (?:errors?|rejections?|exceptions?)\b/i
+const LIMIT = /coverage\b.*\b(?:thresholds?|below|less than|not reached|not met|not meet)\b/i
+const BESIDE = new RegExp(`${LIMIT.source}|\\bunhandled (?:errors?|rejections?|exceptions?)\\b`, 'i')
 
 /** Copies the changed files into a folder of their own, for a scanner that reads folders only. */
 function copyChanged(files, folder) {
@@ -148,6 +150,8 @@ function failureRecord(step, plan, { code, tail, timedOut, failed, unnamed, roun
     ...browsersOfFailures(step, failed),
     // Without a file for every failure, or when the runner stopped early, only the whole step tells the truth.
     unnamed: unnamed || !files.length || files.includes(null) || stopped,
+    // Every test passed and only the limit was missed: a new test is enough, and none of the others has to run again.
+    ...(!failed.length && count.ran && !timedOut && beside.length && beside.every((l) => LIMIT.test(l)) ? { onlyLimit: true } : {}),
   }
 }
 
@@ -176,7 +180,7 @@ export async function runStep(plan, step, { folder, slice, env, paths, attempt }
   let round = 0
   if (plan.copies) copyChanged(plan.copies, copies)
   const options = {
-    cwd: join(ROOT, step.cwd), env: { ...env, ...stepEnv(step, report) }, log, slice, step: step.id,
+    cwd: join(ROOT, step.cwd), env: { ...env, ...measuredEnv(folder, plan), ...stepEnv(step, report) }, log, slice, step: step.id,
     timeoutMinutes: step.timeoutMinutes,
   }
   const isRed = () => bad.code !== 0 || failed.length > 0 || (hasReport && !count.ran)

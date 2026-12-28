@@ -2,6 +2,8 @@
   "module": "site",
   "about": "What verify.mjs checks of the landing site in site/. The app's token file starts its steps too, because the site takes its colours from it.",
   "scan": { "semgrepRules": ["p/typescript"], "files": ["**/*.{js,jsx,mjs,cjs,ts,tsx,mts,cts}"] },
+  "imports": { "code": ["site/**/*.{js,mjs,ts,tsx}"] },
+  "areas": [{ "code": "site/{src,public}/**", "tests": ["site/**/*.spec.{js,mjs,ts,tsx}"] }],
   "leftovers": ["playwright"],
   "steps": [
     {
@@ -53,7 +55,9 @@
       "id": "site-tests", "kind": "unit", "cwd": "site", "onlyIf": ["site/package.json"], "needs": ["site-install"],
       "inputs": ["site/**", "frontend/src/index.css"],
       "tests": ["site/**/*.test.{js,mjs,ts,tsx}", "!site/scripts/**"],
-      "command": ["pnpm", "test"]
+      "wholeWhen": ["site/{package.json,pnpm-lock.yaml}"],
+      "command": ["pnpm", "test"],
+      "scoped": ["pnpm", "test", "{test}"]
     },
     {
       "id": "site-e2e", "kind": "e2e", "cwd": "site", "onlyIf": ["site/package.json"], "needs": ["site-build"],
@@ -65,6 +69,10 @@
       "command": [
         "pnpm", "test:e2e", "--project={browser}", "--retries=0", "--forbid-only", "--max-failures={stopAfter}",
         "--output={logs}/{step}", "--reporter=line,junit"
+      ],
+      "scoped": [
+        "pnpm", "test:e2e", "{testPattern}", "--project={browser}", "--retries=0", "--forbid-only",
+        "--max-failures={stopAfter}", "--output={logs}/{step}", "--reporter=line,junit"
       ]
     },
     {

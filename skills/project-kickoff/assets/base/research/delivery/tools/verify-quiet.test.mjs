@@ -1,12 +1,14 @@
 // What else the computer does while the checks run: looked at before they start, and kept beside each result.
 import assert from 'node:assert/strict'
-import { spawn } from 'node:child_process'
+import { spawn, spawnSync } from 'node:child_process'
 import { once } from 'node:events'
 import { join } from 'node:path'
 import { describe, it } from 'node:test'
 
 import { busiest, whatIsBusy } from './lib/load.mjs'
+import { alive } from './lib/spawn.mjs'
 import { names, sampleProject, TOGETHER } from './lib/testing-sample.mjs'
+import { until } from './lib/testing.mjs'
 
 const BUSY = { processor: 0.0001, memory: 100, lookSeconds: 0.05 }
 const sample = (t, change = () => {}) =>
@@ -79,5 +81,26 @@ describe('a test run that nobody looks after', TOGETHER, () => {
     await once(lost, 'exit')
     const again = await p.verify('--check')
     assert.equal(again.last.final, true, again.out + again.err)
+  })
+
+  it('is only told when nothing says whose it is, and stops nothing: another project has such runs too', async (t) => {
+    const suite = `lost-suite-${process.pid}` // a name of its own, or a second run of these tests would be seen too
+    const p = sample(t, (verify) => (verify.leftovers = [suite]))
+    p.repo.write(`${suite}.mjs`, 'setTimeout(() => {}, 600_000)\n')
+    p.repo.write('web/src/features/team/team.ts', 'export const team = 2\n')
+    // Started by a relative path, from a program that has ended since.
+    const go = `const c = require('node:child_process').spawn(process.execPath, ['${suite}.mjs'], { detached: true, stdio: 'ignore' }); console.log(c.pid); c.unref()`
+    const pid = Number(spawnSync(process.execPath, ['-e', go], { cwd: p.repo.root, encoding: 'utf8' }).stdout)
+    try {
+      const r = await p.verify('--check')
+      assert.equal(r.last.final, true, r.out + r.err)
+      assert.deepEqual(r.lines.find((l) => l.unsure).unsure.map((o) => o.pid), [pid])
+      const { out, last } = await p.repo.run('machine-lock', ['leftovers'])
+      assert.match(out, new RegExp(`"pid":${pid},.*"unsure":true`))
+      assert.deepEqual([last.leftovers, last.notOurs, last.unsure], [0, 0, 1])
+    } finally {
+      process.kill(pid) // before its folder goes, which Windows would refuse
+      await until(() => !alive(pid), 'its end')
+    }
   })
 })

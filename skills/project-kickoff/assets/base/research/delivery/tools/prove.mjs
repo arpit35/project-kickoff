@@ -13,19 +13,24 @@ import { readJunit, summarise } from './lib/junit.mjs'
 import { laneEnv, laneOf } from './lib/lanes.mjs'
 import { describeOwner, lockEnv, takeLock } from './lib/lock.mjs'
 import { writeJson } from './lib/processes.mjs'
+import { isSameProof, saveProofs, waitingProofs } from './lib/proofs.mjs'
 import { ROOT, UsageError, slashes, treeMap } from './lib/repo.mjs'
 import { endRunning, failingLines, runLogged } from './lib/runner.mjs'
 import { namedFiles } from './lib/select.mjs'
 import { logsOf, openLogs } from './lib/state.mjs'
 
-export const HELP = `usage: node research/delivery/tools/prove.mjs --slice <S-001 | M1> "<test file>::<title>" [more tests] [options]
+export const HELP = `usage: node research/delivery/tools/prove.mjs --slice <S-001> --cause "<why it failed>" "<test file>::<title>" [more tests]
+       node research/delivery/tools/prove.mjs --slice <M1> [--waiting] ["<test file>::<title>" …] [options]
 
 Runs tests many times under the machine lock: each round once alone first, then the rest. It stops at the first failure,
 because one is enough to know that a test is not sound. How often, verify.proofRuns says: "slice" for a slice, "milestone"
-for a milestone, which proves all the tests its pass has repaired in one call. Leaves proof.json and the logs in
+for a milestone or a checkpoint, which proves all repaired tests in one call. A slice names the cause, and its test then
+waits in research/delivery/proofs-waiting.json for those many runs. Leaves proof.json and the logs in
 research/delivery/logs/<slice>/proof-<n>/. The runner has to write a JUnit report ({report} in its command under
 "prove"), because an exit code of 0 does not say that the test ran.
 
+  --cause "<why>"        why the test failed: what a slice has repaired, and not only seen green again
+  --waiting              all the tests in proofs-waiting.json too. Each that holds leaves the list, which is committed
   --times <n>            other than the settings say; a proof with fewer runs says that it is not enough
   --load <cores>         keeps that many processor cores busy beside it, for a test that fails only on a busy computer
   --beside <step>        runs this step of verify.mjs beside it again and again: a real load, with its disk and memory
@@ -52,6 +57,8 @@ export function parseArgs(argv) {
       return value
     }
     if (word === '--help' || word === '-h') args.help = true
+    else if (word === '--waiting') args.waiting = true
+    else if (word === '--cause') args.cause = text()
     else if (word === '--slice') args.slice = text()
     else if (word === '--times') args.times = number()
     else if (word === '--load') args.load = number()
@@ -66,7 +73,10 @@ export function parseArgs(argv) {
   }
   if (args.help) return args
   if (!/^[A-Z][A-Za-z0-9]*(?:-[A-Za-z0-9]+)*$/.test(args.slice ?? '')) throw new UsageError('--slice needs an id such as S-001')
-  if (!args.tests.length) throw new UsageError('name each test as "<test file>::<title>"')
+  args.isMilestone = /^M\d/.test(args.slice)
+  if (args.waiting && !args.isMilestone) throw new UsageError('--waiting is for a checkpoint or a milestone: --slice M1')
+  if (!args.tests.length && !args.waiting) throw new UsageError('name each test as "<test file>::<title>"')
+  if (!args.isMilestone && !args.cause?.trim()) throw new UsageError('say why the test failed, with --cause "<why>": a test that is green again without a cause is not repaired')
   return args
 }
 
@@ -87,20 +97,20 @@ function newFolder(slice) {
 }
 
 /**
- * The tests that one command can run together, each group with its runner. A pattern of titles takes several tests; the
- * plain words of a title are for one.
+ * The tests that one command can run together, each group with its runner and browsers. A pattern of titles takes several
+ * tests; the plain words of a title are for one.
  */
 function groupsOf(tests, runners, paths) {
   const groups = []
-  for (const { file: named, title } of tests) {
+  for (const { file: named, title, browsers } of tests) {
     const [file] = namedFiles([named], { paths, steps: runners })
     const runner = runners.find((p) => matcher(p.tests)(file))
     if (![runner.command, Object.values(runner.env ?? {})].some((words) => usesPlaceholder(words, 'report')))
       throw new UsageError(`the runner for ${file} writes no report, so nobody sees whether the test ran: put {report} into its command or env under "prove"`)
     const test = { id: `${file}::${title}`, file, title }
-    const same = usesPlaceholder(runner.command, 'titlePattern') && groups.find((g) => g.runner === runner)
+    const same = usesPlaceholder(runner.command, 'titlePattern') && groups.find((g) => g.runner === runner && String(g.browsers) === String(browsers))
     if (same) same.tests.push(test)
-    else groups.push({ runner, tests: [test] })
+    else groups.push({ runner, browsers, tests: [test] })
   }
   return groups
 }
@@ -189,10 +199,25 @@ export async function main(argv) {
   const config = loadConfig()
   const { verify } = config
   const paths = new Set(Object.keys(treeMap({ records: verify.records })))
-  const groups = groupsOf(args.tests, verify.prove.map((p) => ({ cwd: '.', ...p })), paths)
+  const isMine = (row) => paths.has(row.test.slice(0, row.test.indexOf('::')))
+  const rows = args.waiting ? waitingProofs(ROOT) : []
+  const lost = rows.filter((row) => !isMine(row))
+  const wanted = [
+    ...args.tests.map((test) => ({ ...test, browsers: args.browsers })),
+    ...rows.filter(isMine).map(({ test, browsers }) => ({ file: test.slice(0, test.indexOf('::')), title: test.slice(test.indexOf('::') + 2), browsers })),
+  ]
+  if (lost.length) {
+    console.log(JSON.stringify({ gone: lost.map((row) => row.test), note: 'their files are gone, so they leave the list' }))
+    saveProofs(ROOT, waitingProofs(ROOT).filter(isMine))
+  }
+  if (!wanted.length) {
+    console.log(JSON.stringify({ done: true, ok: true, line: 'no repaired test waits for its proof' }))
+    return 0
+  }
+  const groups = groupsOf(wanted, verify.prove.map((p) => ({ cwd: '.', ...p })), paths)
   const beside = args.beside && verify.steps.find((s) => s.id === args.beside && s.command)
   if (args.beside && !beside) throw new UsageError(`there is no step ${args.beside} with a command for all of it; the steps are ${verify.steps.map((s) => s.id).join(', ')}`)
-  const asked = verify.proofRuns[/^M\d/.test(args.slice) ? 'milestone' : 'slice']
+  const asked = verify.proofRuns[args.isMilestone ? 'milestone' : 'slice']
   const times = args.times ?? asked
   const folder = newFolder(args.slice)
   const say = (value) => console.log(JSON.stringify(value))
@@ -201,12 +226,13 @@ export async function main(argv) {
     process.exit(4)
   })
   const lock = await takeLock({
-    label: `prove ${args.slice} ${args.tests.map((t) => t.file).join(' ')}`, slice: args.slice, timing: verify.lock,
+    label: `prove ${args.slice} ${wanted.map((t) => t.file).join(' ')}`, slice: args.slice, timing: verify.lock,
     onWait: (o) => say({ waiting: 'the machine lock', heldBy: describeOwner(o) }),
   })
   const env = { ...lockEnv(lock.token), ...verify.env, ...laneEnv(laneOf(ROOT)) }
   const ran = new Map()
-  let failures = []
+  const failures = []
+  const proven = []
   let wrongUse = null
   try {
     for (const [i, group] of groups.entries()) {
@@ -217,18 +243,26 @@ export async function main(argv) {
         if (beside) ends.push(runBeside(beside, { config, folder, env, slice: args.slice }))
       }
       const name = groups.length > 1 ? `run-${i + 1}` : 'run'
-      const seen = await proveGroup(group, times, { folder, name, env, slice: args.slice, paths, browsers: args.browsers, startLoad })
+      const seen = await proveGroup(group, times, { folder, name, env, slice: args.slice, paths, browsers: group.browsers, startLoad })
       for (const end of ends) await end()
-      for (const [id, n] of seen.ran) ran.set(id, n)
-      failures = seen.failures
+      for (const [id, n] of seen.ran) ran.set(id, Math.min(n, ran.get(id) ?? n))
+      failures.push(...seen.failures)
       wrongUse = seen.wrongUse ?? null
-      if (failures.length || wrongUse) break
+      if (wrongUse) break
+      // A red group stops its own runs. The others go on, or each mistake would cost a call of its own.
+      if (!seen.failures.length) proven.push(...group.tests.filter((test) => seen.ran.get(test.id) >= asked).map((test) => ({ test: test.id, browsers: group.browsers })))
     }
   } finally {
     lock.release()
   }
   if (wrongUse) throw new UsageError(wrongUse)
-  const names = groups.flatMap((g) => g.tests.map((t) => t.id))
+  if (proven.length) {
+    const others = waitingProofs(ROOT).filter((row) => !proven.some((p) => isSameProof(p, row)))
+    const own = args.isMilestone ? [] : proven.map((p) => ({ ...p, slice: args.slice, cause: args.cause, at: new Date().toISOString() }))
+    if (own.length || others.length < waitingProofs(ROOT).length) saveProofs(ROOT, [...others, ...own])
+  }
+  const left = waitingProofs(ROOT).length
+  const names = [...new Set(groups.flatMap((g) => g.tests.map((t) => t.id)))]
   const least = Math.min(...names.map((id) => ran.get(id) ?? 0)) // the one that ran least often counts for all
   const isShort = !failures.length && least < asked
   const proof = {
@@ -246,7 +280,7 @@ export async function main(argv) {
   say({
     done: true, ok, ...short,
     ...(failures.length ? { first: failures.slice(0, 5) } : {}),
-    line, proof: slashes(join(folder, 'proof.json')),
+    line, proof: slashes(join(folder, 'proof.json')), ...(left ? { waiting: left } : {}),
   })
   return ok ? 0 : 1
 }

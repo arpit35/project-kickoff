@@ -101,6 +101,20 @@ export function unnamedRules(slice, plan) {
     })
 }
 
+/** The planned slices whose brief make-brief.mjs will refuse, in the plan's order: `[{ id, lines }]`. */
+export const refusedBriefs = (plan) =>
+  inPlanOrder(plan)
+    .filter((s) => s.status === 'planned')
+    .map((s) => ({ id: s.id, lines: unnamedRules(s, plan) }))
+    .filter(({ lines }) => lines.length)
+
+/** One line that names them all, long before their turn comes; an answer given early costs no agent its wait. */
+export function refusedInWords(refused) {
+  const all = (names) => (names.length > 10 ? [...names.slice(0, 9), `${names.length - 9} more`] : names).join(', ').replace(/, ([^,]+)$/, ' and $1')
+  const features = [...new Set(refused.flatMap((s) => s.lines).map((line) => /^(featureSplits )?[^\s:]+/.exec(line)[0]))]
+  return `to do: make-brief.mjs will refuse ${all(refused.map((s) => s.id))}, whose rules nobody has named: see ${all(features)}. For the lines: node research/plan/build-roadmap.mjs`
+}
+
 function howToName(feature, plan) {
   const missing = `"rules" gives no slice ${inWords(homeless(feature, plan))}`
   if (splitOf(feature, plan)?.rules) return missing

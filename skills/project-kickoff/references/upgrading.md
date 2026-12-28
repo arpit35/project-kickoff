@@ -108,13 +108,31 @@ run is the proof.
 Then one line in the decisions log with both versions, and a commit of its own. The first slice after an upgrade is worth
 a closer look: its brief is the first one that the new rules wrote.
 
+## 1.4.0 → 1.4.1
+
+Take it over while no run of `verify.mjs` goes on. Without `"sliceTests": "reached"` a slice runs what it ran before.
+
+| What | Without doing anything | To use it |
+| --- | --- | --- |
+| `"sliceTests": "reached"` | The validator's check now has the slice's own tests and those of the code that uses what changed in one list, each once; the builder's has the slice's own alone | `--list-steps` names under `runsWhole` each suite that still runs whole, and why. A step with tests needs `{test}` or `{file}` in `scoped`, and `imports` or `areas` that lead from the code to its tests. What every test depends on goes under `wholeWhen` |
+| From `own` to `reached` | | The setting, then the texts: the first line of "Verification" and the validator's row in the root `CLAUDE.md`, section 15 of the process, step 5 of the validator's definition and the second step of its checklist. The new versions hold for both settings; correct sentences of your own |
+| Steps files you have changed | They work as before | From the new files of the parts: `scoped` with `{test}` and `wholeWhen` for the services' tests, `golden` for the app's pictures, `scoped` for the site's tests |
+| Coverage in a slice | After a red run the suite is measured anew, unless the runner writes its report for red tests too | The command goes through `changed-coverage.mjs`, and Vitest gets `--coverage.reportOnFailure=true` |
+| Tests too heavy for a slice | With `reached` they run when a slice changes what they use | `"modes": ["checkpoint", "full"]` in their step, and an `own-tests` step beside it for the slice that changes one |
+| A second `--full` or `--checkpoint` | Refused, and so is `--steps` for a suite that has run in it | `--after-fix`, or `--again "<why>"`. Correct scripts of your own that start a run twice |
+| `prove.mjs` in a slice | It asks for `--cause "<why>"`. A brief written before names the command without it | Tell the agent, or write the brief anew |
+| `research/delivery/proofs-waiting.json` | It comes with the first proof of a slice, and no run counts it as a change | Commit it with the slice; `prove.mjs --slice M0 --waiting` at each checkpoint and in the milestone's pass |
+| Slices of a cut feature without `rules` | `next-slices.mjs` and `build-roadmap.mjs --strict` name them in a line `to do:`; nothing is red | `rules` for each half in `featureSplits`, before the slice's turn |
+| Test runs that nobody can place | They are shown as `unsure` and stop no run any more | nothing |
+| The standing rules for agents | `check-records.mjs` says that the process has changed since | Take over the new page, compare it with the process, then `check-records.mjs --digest` |
+
 ## 1.3.0 → 1.4.0
 
 Everything of 1.3.0 is still read. What changes by itself, and what it needs:
 
 | What | Without doing anything | To use it |
 | --- | --- | --- |
-| A slice runs only its own tests | It does from now on: `verify.sliceTests` is `"own"` when nothing is set | `"reached"` keeps the wider run of 1.3.0. Correct sentences of your own rules that ask for more |
+| A slice runs only its own tests | It does from now on: `verify.sliceTests` is `"own"` when nothing is set | `"reached"` also runs the older tests of the code that uses what changed. Correct sentences of your own rules that ask for more |
 | The checkpoint run | Due after so many validated slices (`verify.checkpointEvery`, 5) | 0 turns it off; then what a slice breaks in older code is found at the milestone |
 | Steps of your own in `research/delivery/steps/` | A step for `check` and `full` runs at the checkpoint too, one for `["full"]` alone does not. A changed test that no step runs now keeps a run open | Every part needs a step of the kind `own-tests`, and `e2e-own` when it has browser tests: a slice runs nothing else. Guard tests get `"kind": "guards"` |
 | Repeats and proofs | New tests of an `own-tests` step run once. A plain number in `verify.proofRuns` counts for slices and milestones | `"repeats": true` in a step whose tests use a real service; `{ "slice": 5, "milestone": 20 }` |

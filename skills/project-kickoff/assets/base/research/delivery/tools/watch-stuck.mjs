@@ -22,7 +22,8 @@ Without --once: looks every few minutes and ends with one line as soon as it fin
              long: it waits for a run that died, as after a restart. Continue it by its agent id
   LEFTOVER   a run is still going although whatever started it is gone, a container keeps restarting, or one is left of
              a lane that is closed
-With --once: prints the state of every agent that should be working, and exits. Do it at the start of a session.
+With --once: prints the state of every agent that should be working, and exits. Do it at the start of a session. An
+agent that ended its turn while its run goes on is told from one that works.
 Exit 0 when it found something or --once is done, 2 for wrong use.
 
   --still <minutes>        how long a command may stand still
@@ -61,7 +62,13 @@ export function agentsAtWork(ledger) {
   })
 }
 
-/** When an agent last wrote and whether it has handed back, or null when its session file cannot be found or read. */
+/** A message is written part by part: a text that stands last for less than this may still be followed by a command. */
+const MESSAGE_MS = 60_000
+
+/**
+ * When an agent last wrote, whether it has handed back, and whether its turn has ended without that: a message that asks
+ * for no tool stands last. Null when its session file cannot be found or read.
+ */
 async function lastSign(agent, base) {
   try {
     // Shared with record.mjs and agent-time.mjs: one place knows where Claude Code keeps an agent's session.
@@ -76,10 +83,11 @@ async function lastSign(agent, base) {
         return []
       }
     })
-    const last = events.find((e) => e.type === 'assistant')?.message
-    const parts = Array.isArray(last?.content) ? last.content : []
-    const handedBack = parts.some((p) => p.type === 'tool_use' && /handback/i.test(p.name ?? ''))
-    return { idleMs: Date.now() - statSync(file).mtimeMs, handedBack }
+    const toolsOf = (event) => (Array.isArray(event?.message?.content) ? event.message.content.filter((p) => p.type === 'tool_use') : [])
+    const handedBack = toolsOf(events.find((e) => e.type === 'assistant')).some((p) => /handback/i.test(p.name ?? ''))
+    const last = events.find((e) => ['assistant', 'user'].includes(e.type))
+    const idleMs = Date.now() - statSync(file).mtimeMs
+    return { idleMs, handedBack, hasEnded: last?.type === 'assistant' && !toolsOf(last).length && idleMs >= MESSAGE_MS }
   } catch {
     return null
   }
@@ -98,6 +106,9 @@ const isBusy = (row, runs, waiting, lanes) => {
 
 const minutes = (ms) => Math.round(ms / 60_000)
 
+/** The end of its run wakes it, so this is no alarm; a run that was lost to a restart wakes nobody. */
+const ENDED = 'its turn has ended without a hand-back, and its run goes on: if it stays silent after that run, continue it by its id'
+
 /** What to say of each agent now: `[{ id, agent, verdict, idleMin }]`. */
 export async function lookAtAgents({ ledger, runs, waiting, idleMs, base, lanes = openLanes() }) {
   const out = []
@@ -105,7 +116,7 @@ export async function lookAtAgents({ ledger, runs, waiting, idleMs, base, lanes 
     const sign = await lastSign(row.agent, base)
     const verdict = !sign ? 'unknown: its session file was not found'
       : sign.handedBack ? 'handed back: bring its row up to date'
-        : isBusy(row, runs, waiting, lanes) ? 'working, or waiting for the lock'
+        : isBusy(row, runs, waiting, lanes) ? (sign.hasEnded ? ENDED : 'working, or waiting for the lock')
           : sign.idleMs < idleMs ? 'between two commands'
             : 'ORPHANED'
     out.push({ ...row, verdict, ...(sign ? { idleMin: minutes(sign.idleMs) } : {}) })
@@ -172,7 +183,7 @@ export async function main(argv) {
   let trying = new Set()
   for (;;) {
     const processes = listProcesses()
-    const runs = readRuns()
+    const runs = readRuns(undefined, { processes: processes ?? undefined })
     if (processes) {
       const [still] = standing({ runs, processes, seen, now: Date.now(), stillMs: stillMinutes * 60_000 })
       if (still) {

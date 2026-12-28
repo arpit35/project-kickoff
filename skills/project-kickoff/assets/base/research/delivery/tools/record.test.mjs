@@ -291,7 +291,12 @@ test('a dry run shows the change and writes nothing', () => {
 })
 
 test('while a check runs in this tree a command that would spoil it is refused, and can wait', () => {
-  const owner = { pid: process.pid, host: hostname(), label: 'verify S-009', slice: 'S-009', tree: root, since: T0 }
+  const owner = { pid: process.pid, host: hostname(), label: 'verify S-009', slice: 'S-009', tree: root, since: T0, comparesTree: true }
+  const queued = join(root, 'state/queue/one.json')
+  mkdirSync(join(root, 'state/queue'), { recursive: true })
+  writeFileSync(queued, JSON.stringify({ ...owner, id: 'one', since: Date.now() }))
+  refused(/verify S-009 .* is checking this tree/, 'start', 'S-001', '--role', 'implement', '--agent', BUILDER)
+  rmSync(queued)
   mkdirSync(join(root, 'state/machine.lock'), { recursive: true })
   writeFileSync(join(root, 'state/machine.lock/owner.json'), JSON.stringify(owner))
   refused(/verify S-009 .* is checking this tree.*--later/, 'start', 'S-001', '--role', 'implement', '--agent', BUILDER)
@@ -307,6 +312,14 @@ test('while a check runs in this tree a command that would spoil it is refused, 
   record(33, 'done', 'S-001', '--role', 'implement')
   assert.equal(actuals()[0].split(',')[5], '30', 'the time is the one of the command, not of apply')
   assert.match(record(34, 'apply').said, /nothing was put aside/)
+})
+
+test('a measurement or a proof in this tree reads no plan, so nothing has to wait for it', () => {
+  const owner = { pid: process.pid, host: hostname(), label: 'node trial.mjs', slice: 'S-009', tree: root, since: T0, quiet: true }
+  mkdirSync(join(root, 'state/machine.lock'), { recursive: true })
+  writeFileSync(join(root, 'state/machine.lock/owner.json'), JSON.stringify(owner))
+  record(1, 'start', 'S-001', '--role', 'implement', '--agent', BUILDER)
+  assert.match(rowOf('S-001 implement'), /^in_progress/)
 })
 
 test('of commands put aside, the first refused one stays with all after it', () => {

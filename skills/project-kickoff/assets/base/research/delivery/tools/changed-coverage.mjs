@@ -6,7 +6,8 @@ import { existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs'
 import { dirname, isAbsolute, relative, resolve } from 'node:path'
 
 import { runAsProgram, short } from './lib/cli.mjs'
-import { ROOT, UsageError, changedSince, git, slashes, trueCase } from './lib/repo.mjs'
+import { forgetMeasured, joinMeasured } from './lib/measured.mjs'
+import { ROOT, UsageError, changedSince, git, slashes, treeMap, trueCase } from './lib/repo.mjs'
 import { startPlan } from './lib/spawn.mjs'
 
 export const HELP = `usage: node research/delivery/tools/changed-coverage.mjs --base <commit> --lcov <file> --limit <percent> [--spare <n>] -- <tests…>
@@ -19,7 +20,8 @@ others can write one) and judges lines, branches and functions, over everything 
   --limit <percent>  the least of each measure
   --spare <n>        so many uncovered places in older files are let pass when the new files keep the limit (default 5):
                      in a repair of three lines one of them is a third
-A moved file counts as new. Without "lcov" in the command no coverage is judged, only the tests.
+A moved file counts as new. In verify.mjs --after-fix the few tests that run again add to what the run before has measured,
+also when that one was red: let your runner write its report then too (Vitest: --coverage.reportOnFailure=true). Without "lcov" in the command no coverage is judged, only the tests.
 Exit: 0 within the limit, 1 below it or the tests are red, 2 wrong use, or the tests wrote no report.`
 
 const FLAGS = { '--base': 'base', '--lcov': 'lcov', '--limit': 'limit', '--spare': 'spare' }
@@ -103,14 +105,16 @@ const ranges = (numbers) => {
   return short(out.map(([a, b]) => (a === b ? `${a}` : `${a}-${b}`)), 12).join(', ')
 }
 
+/** A path of the report as the repository names it. */
+const pathIn = (cwd) => (file) => slashes(relative(ROOT, trueCase(isAbsolute(file) ? file : resolve(cwd, file))))
+
 /** The files of the report that changed since the base, each with only the places that count. */
-function changedFiles(report, base, cwd) {
-  const changed = new Set(changedSince(base).filter((c) => !c.deleted).map((c) => c.path))
+function changedFiles(report, { base, changed, pathOf }) {
   const atBase = new Set(git(['ls-tree', '-r', '--name-only', '-z', base]).split('\0'))
   const diff = atBase.size > 1 ? git(['-c', 'core.quotePath=false', 'diff', '-U0', '--no-color', '--no-ext-diff', '--no-renames', '--src-prefix=a/', '--dst-prefix=b/', base, '--']) : ''
   const lines = changedLines(diff)
   return report.flatMap(({ file, ...measures }) => {
-    const path = slashes(relative(ROOT, trueCase(isAbsolute(file) ? file : resolve(cwd, file))))
+    const path = pathOf(file)
     if (!changed.has(path)) return []
     const isNew = !atBase.has(path)
     const counts = (place) => isNew || lines.get(path)?.has(place.line)
@@ -128,19 +132,25 @@ export function main(argv) {
   const file = resolve(cwd, args.lcov)
   rmSync(file, { force: true })
   mkdirSync(dirname(file), { recursive: true }) // coverage.py does not make the folder
+  forgetMeasured()
   const { file: program, args: words, options } = startPlan(args.command, { cwd })
   const ran = spawnSync(program, words, { cwd, stdio: 'inherit', windowsHide: true, ...options })
   if (ran.error) throw new UsageError(`${args.command[0]} could not start: ${ran.error.code ?? ran.error.message}`)
-  if (ran.status !== 0) return 1
+  const asked = { base: args.base, changed: new Set(changedSince(args.base).filter((c) => !c.deleted).map((c) => c.path)), pathOf: pathIn(cwd) }
+  const readReport = () => joinMeasured(readFileSync(file, 'utf8'), { ...asked, map: treeMap() })
+  if (ran.status !== 0) {
+    if (existsSync(file)) readReport() // kept for the run after the repair
+    return 1
+  }
   if (!args.command.some((word) => /lcov/i.test(word))) {
     console.log('coverage: not asked for')
     return 0
   }
   if (!existsSync(file)) throw new UsageError(`the tests wrote no ${args.lcov}: is the lcov report set up, and in this folder?`)
-  const report = readLcov(readFileSync(file, 'utf8'))
-  if (report.length && !report.some((f) => existsSync(resolve(cwd, f.file))))
-    throw new UsageError(`${args.lcov} names files that are not there, such as ${report[0].file}: its paths have to start in this folder`)
-  const files = changedFiles(report, args.base, cwd)
+  const own = readLcov(readFileSync(file, 'utf8'))
+  if (own.length && !own.some((f) => existsSync(resolve(cwd, f.file))))
+    throw new UsageError(`${args.lcov} names files that are not there, such as ${own[0].file}: its paths have to start in this folder`)
+  const files = changedFiles(readLcov(readReport()), asked)
   if (!files.length) {
     console.log('coverage: the report has no file that changed')
     return 0

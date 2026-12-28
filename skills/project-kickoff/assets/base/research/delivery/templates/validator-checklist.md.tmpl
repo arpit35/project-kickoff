@@ -12,7 +12,7 @@ One page from `research/plan/delivery-process.md`, sections 6, 7 and 15. Read a 
 
 - [ ] **Diff**: every changed file is in the write set or explained; the report mentions every changed file. The brief lists what lies outside: judge each reason.
 - [ ] **Older tests**: you searched them for every name, text and state the slice changed, and read what you found. One that is no longer true is changed and
-      belongs to this slice from then on. The others run at the next checkpoint.
+      belongs to this slice from then on.
 - [ ] **Each criterion** has a test you opened. It asserts what the user or caller gets, would fail if the feature broke, sits at the right tier, and does not mock
       what it tests.
 - [ ] **Scope**: all of it, and nothing half-built beside it.
@@ -54,10 +54,11 @@ What the slice has nothing of is `n/a`.
 
 1. Fix each defect inside the write set; for behaviour, the failing test first. Defer only what is too large or needs the owner.
 2. `verify.mjs --slice S-NNN --check --list-steps`, then the same without `--list-steps`, in the background: the slice's own tests and yours, once, in one
-   environment. Touch no file until its last line: a file that moves, or a red cheap check, stops the run (exit code 4).
+   environment, and with `sliceTests: reached` the older tests of the code that uses what changed. Touch no file until its last line: a file that moves,
+   or a red cheap check, stops the run (exit code 4).
 3. Red? All failures first, then all fixes, then `--after-fix`. Cut off? `--resume`. One step again: `--steps`, as often as the tool allows.
 4. Done at `"ok":true` and `"final":true`. What the last line names as not installed goes into the report.
-5. A test that passed only on the second try is still a defect. An advisory blocks only when the slice brought it in; name any other for the
+5. A test that passed only on the second try is still a defect: `prove.mjs --cause`, or record it. An advisory blocks only when the slice brought it in; name any other for the
    coordinator. Nothing else runs here: older suites, other environments, image builds and scans of what the slice did not change are the checkpoint's and
    the milestone's.
 

@@ -130,13 +130,14 @@ test('in pairs the next slice may depend on the one being validated, follow its 
 
 test('after every few validated slices everything is tested once, and no slice starts before that', (t) => {
   const slices = [1, 2, 3].map((n) => slice(n, { status: 'validated' }))
-  const run = (options = {}, { every = 3, summary, open = [slice(4), slice(5)] } = {}) => {
+  const run = (options = {}, { every = 3, summary, open = [slice(4), slice(5)], proofs } = {}) => {
     const root = projectWith(t, (docs) => {
       file(docs, 'slices.json').slices = [...slices, ...open]
       file(docs, 'milestones.json').milestones = [make.milestone('M0', [...slices, ...open].map((s) => s.id))]
       docs['research/delivery/actuals.csv'] =
         `slice,role,finishedAt\n${slices.map((s, i) => `${s.id},validate,2030-01-0${i + 1}T10:00:00Z`).join('\n')}\n`
       if (summary) docs['research/delivery/logs/M0/summary-checkpoint.json'] = { startedAt: '2030-01-02T12:00:00Z', ok: true, final: true, ...summary }
+      if (proofs) docs['research/delivery/proofs-waiting.json'] = { waiting: proofs }
       Object.assign(docs['research/delivery/delivery.config.json'], { verify: { checkpointEvery: every }, ...options })
     })
     return nextSlices(loadPlan(root))
@@ -145,6 +146,11 @@ test('after every few validated slices everything is tested once, and no slice s
   assert.deepEqual([due.group, due.ready], [[], []])
   assert.equal(reasonFor(due, 'S-004'), 'waits for the checkpoint of M0')
   assert.match(due.advice, /checkpoint of M0 is due: 3 slices .*\n.*verify\.mjs --slice M0 --checkpoint/)
+  assert.doesNotMatch(due.advice, /prove\.mjs/)
+  assert.match(run({}, { proofs: [{ test: 'a.test.ts::b' }] }).advice, /--checkpoint\n.*prove\.mjs --slice M0 --waiting {2}\(1 repaired test waits/)
+  assert.equal(due.checkpoint, 'checkpoint: 3 slices of M0 validated since it began, one is due after every 3')
+  assert.equal(run({}, { summary: {} }).checkpoint, 'checkpoint: 1 slice of M0 validated since the last one, one is due after every 3')
+  assert.equal(run({}, { every: 0 }).checkpoint, null)
   assert.deepEqual(run({}, { every: 4 }).group, ['S-004'])
   assert.deepEqual(run({}, { every: 0 }).group, ['S-004'], '0 turns it off')
   assert.deepEqual(run({}, { summary: {} }).group, ['S-004'], 'one slice was validated since the last one')
@@ -246,8 +252,26 @@ test('a blocked slice is named and never started', (t) => {
   assert.match(result.advice, /look at the blocked slices first/)
 })
 
+test('a slice whose brief would be refused is named long before its turn', (t) => {
+  const root = projectWith(t, (docs) => {
+    const [first, second, third] = file(docs, 'slices.json').slices
+    Object.assign(first, { status: 'in_progress' })
+    Object.assign(second, { acceptance: ['ONE-01 #1'] })
+    Object.assign(third, { featureIds: ['ONE-01', 'ONE-02'], acceptance: ['ONE-01 #2'] })
+    file(docs, 'slices.json').featureSplits = [{ featureId: second.featureIds[0], sliceIds: [second.id, third.id], reason: 'Too much at once.' }]
+  })
+  const { stdout } = script('next-slices.mjs', root)
+  assert.match(stdout, /^to do: make-brief\.mjs will refuse S-002 and S-003, whose rules nobody has named: see featureSplits ONE-01\. /m)
+  const named = JSON.parse(script('next-slices.mjs', root, '--json').stdout).refused
+  assert.deepEqual(named.map((s) => s.id), ['S-002', 'S-003'])
+  assert.match(named[0].lines[0], /featureSplits ONE-01: "rules" gives no slice behaviour/)
+  assert.match(script('build-roadmap.mjs', root, '--strict', '--quiet').stdout, /^to do: make-brief\.mjs will refuse S-002 and S-003/m)
+  assert.doesNotMatch(script('next-slices.mjs', projectWith(t)).stdout, /to do:/)
+})
+
 test('the command prints text or JSON, and refuses a wrong number of lanes', (t) => {
   const root = projectWith(t)
+  assert.match(script('next-slices.mjs', root).stdout, /^checkpoint: 0 slices of M0 validated since it began, one is due after every \d+$/m)
   assert.match(script('next-slices.mjs', root).stdout, /May start together: S-001/)
   assert.deepEqual(JSON.parse(script('next-slices.mjs', root, '--json', '--lanes', '2').stdout).group, ['S-001'])
   for (const lanes of ['0', 'two', '1.5']) assert.equal(script('next-slices.mjs', root, '--lanes', lanes).status, 2)

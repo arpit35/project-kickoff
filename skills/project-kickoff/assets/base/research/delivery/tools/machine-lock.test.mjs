@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { once } from 'node:events'
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { hostname } from 'node:os'
-import { join } from 'node:path'
+import { basename, dirname, join } from 'node:path'
 import { after, before, beforeEach, describe, it } from 'node:test'
 
 import { makeRepo, until } from './lib/testing.mjs'
@@ -94,13 +94,32 @@ describe('the machine lock', () => {
     repo.write('research/delivery/delivery.config.json', CONFIG)
   })
 
+  it('is told with the locks that the repositories beside this one hold: they share the computer', async (t) => {
+    const beside = join(dirname(repo.root), `delivery-beside-${process.pid}`)
+    t.after(() => rmSync(beside, { recursive: true, force: true }))
+    const hold = (lock, owner) => {
+      mkdirSync(join(beside, '.git', lock), { recursive: true })
+      writeFileSync(join(beside, '.git', lock, 'owner.json'), JSON.stringify({ host: hostname(), label: 'their suite', tree: beside, since: 'x', ...owner }))
+    }
+    const theirs = async () => (await status()).otherRepositories?.filter((o) => o.repository.endsWith(basename(beside)))
+    mkdirSync(join(beside, '.git'), { recursive: true })
+    writeFileSync(join(beside, '.git/HEAD'), 'ref: refs/heads/main\n')
+    hold('delivery/machine.lock', { pid: 2 ** 22 + 1 })
+    assert.deepEqual(await theirs() ?? [], [], 'whoever held it is gone')
+    hold('delivery/machine.lock', { pid: process.pid })
+    hold('heavy.lock', { pid: process.pid, label: 'another tool' })
+    assert.deepEqual((await theirs()).map((o) => o.by).sort(), ['another tool', 'their suite'])
+    assert.equal((await status()).lock, 'free', 'it is theirs, and nobody here waits for it')
+  })
+
   it('answers wrong use with one line', async () => {
     for (const [args, words] of [[['light'], /light needs a command/], [['light', '--quiet', '--', 'node'], /light does not know --quiet/], [['run'], /run needs a command/], [['run', '--', 'pnpm test --all'], /words of their own/], [['free'], /unknown command free/], [['status', 'x'], /takes no arguments/]]) {
       const r = await lock(...args)
       assert.equal(r.code, 2)
       assert.match(r.err, words)
     }
-    assert.equal((await lock('run', '--', 'no-such-program-here')).code, 127)
+    const none = await lock('run', '--', 'no-such-program-here')
+    assert.equal(none.code, 127, none.err)
   })
 })
 

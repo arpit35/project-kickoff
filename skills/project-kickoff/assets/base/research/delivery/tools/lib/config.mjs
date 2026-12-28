@@ -5,6 +5,7 @@ import { existsSync, readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
 
 import { globToRegExp } from './globs.mjs'
+import { PROOFS } from './proofs.mjs'
 import { ROOT, UsageError, WORKTREES } from './repo.mjs'
 
 export const CONFIG_FILE = 'research/delivery/delivery.config.json'
@@ -21,17 +22,17 @@ const CHECKED = ['check', 'checkpoint', 'full']
 const LATER = ['checkpoint', 'full']
 /**
  * What a kind of step does when its settings do not say: where it runs, when, and whether it is one of the cheap checks.
- * `reached` are its runs when `verify.sliceTests` asks for more than a slice's own tests.
+ * `reached` are its runs when `verify.sliceTests` asks for more than a slice's own tests. The builder's never grow by it.
  */
 export const KINDS = {
   static: { modes: MODES, cheap: true, order: 0 },
   guards: { modes: LATER, reached: CHECKED, cheap: true, order: 0 },
   build: { modes: MODES, order: 1 },
-  'own-tests': { modes: ['own', 'check'], reached: ['own'], picksTests: true, ownOnly: true, order: 2 },
+  'own-tests': { modes: ['own', 'check'], picksTests: true, ownOnly: true, order: 2 },
   'related-unit': { modes: LATER, reached: CHECKED, picksTests: true, order: 2 },
   unit: { modes: LATER, reached: CHECKED, order: 2 },
   custom: { modes: CHECKED, order: 2 },
-  'e2e-own': { modes: ['own', 'check'], reached: ['own'], picksTests: true, ownOnly: true, repeats: true, order: 3 },
+  'e2e-own': { modes: ['own', 'check'], picksTests: true, ownOnly: true, repeats: true, order: 3 },
   e2e: { modes: LATER, reached: CHECKED, picksTests: true, order: 3 },
   docker: { modes: CHECKED, order: 4 },
   scan: { modes: CHECKED, order: 5 },
@@ -81,7 +82,7 @@ const DEFAULTS = {
 const GROUPS = ['lock', 'watch', 'quiet']
 const STEP_KEYS = new Set([
   ...['id', 'kind', 'cwd', 'command', 'scoped', 'rerun', 'coverageArgs', 'argsIf', 'files', 'sources', 'tests', 'inputs'],
-  ...['wholeWhen', 'onlyIf', 'runIfMissing', 'modes', 'browsers', 'lock', 'cheap', 'order', 'group', 'needs', 'env'],
+  ...['golden', 'wholeWhen', 'onlyIf', 'runIfMissing', 'modes', 'browsers', 'lock', 'cheap', 'order', 'group', 'needs', 'env'],
   ...['stopAfter', 'program', 'ifMissing', 'off', 'timeoutMinutes', 'proves', 'repeats', 'quiet', 'note'],
 ])
 /** Folders and files that any command makes again, so nobody misses them when a lane is closed. */
@@ -103,12 +104,13 @@ const stepsOf = (part) => (Array.isArray(part?.steps) ? part.steps : [])
 /**
  * The runs a step takes part in. What its settings say counts, and a step that runs in `check` and in `full` also runs in
  * between: settings from before there was a checkpoint name only those two. A step that names its test files is one of
- * tests, whatever its kind is called.
+ * tests, whatever its kind is called. Browser tests that no command can choose are never a slice's: all of them would run.
  */
 function modesOf(step, sliceTests) {
   const { modes, reached = modes } = KINDS[step.kind]
+  const choosesTests = step.scoped?.some((word) => TEST_WORDS.some((name) => word.includes(`{${name}}`)))
   if (step.modes) return step.modes.includes('check') && step.modes.includes('full') ? MODES.filter((m) => m === 'checkpoint' || step.modes.includes(m)) : step.modes
-  if (sliceTests === 'reached') return reached
+  if (sliceTests === 'reached') return step.kind === 'e2e' && !choosesTests ? LATER : reached
   return step.kind === 'custom' && step.tests ? LATER : modes
 }
 
@@ -149,7 +151,7 @@ function checkStep(step, at, say) {
   }
   if (step.argsIf && !(isObject(step.argsIf) && Object.values(step.argsIf).every(isStrings)))
     say(`${at}: argsIf needs a list of words for each file, such as { "scan.toml": ["--config", "{root}/scan.toml"] }`)
-  for (const key of ['files', 'sources', 'tests', 'inputs', 'wholeWhen', 'onlyIf', 'needs'])
+  for (const key of ['files', 'sources', 'tests', 'golden', 'inputs', 'wholeWhen', 'onlyIf', 'needs'])
     if (step[key] !== undefined && !isStrings(step[key])) say(`${at}: ${key} must be a list of texts`)
   if (step.modes && !(isStrings(step.modes) && step.modes.every((m) => MODES.includes(m))))
     say(`${at}: modes takes ${MODES.join(', ')}`)
@@ -248,7 +250,8 @@ export function configProblems(config, parts = []) {
   checkOrder(verify, say)
   try {
     const globs = [...verify.records, ...verify.sharedCode, ...verify.areas.map((a) => a.code), ...[...verify.notChecked, ...verify.notScanned].flatMap((n) => n.files)]
-    for (const s of verify.steps) for (const key of ['files', 'sources', 'tests', 'inputs', 'wholeWhen']) globs.push(...(s[key] ?? []))
+    globs.push(...verify.mainFlows)
+    for (const s of verify.steps) for (const key of ['files', 'sources', 'tests', 'golden', 'inputs', 'wholeWhen']) globs.push(...(s[key] ?? []))
     for (const g of globs) globToRegExp(g.replace(/^!/, ''))
   } catch (e) {
     say(e.message)
@@ -280,6 +283,7 @@ export function withDefaults(config, parts = []) {
   const versions = all.flatMap(({ file, data }) => (data.versions ?? []).map((v) => ({ ...v, file })))
   for (const key of PART_LISTS) verify[key] = all.flatMap(({ data }) => data[key] ?? [])
   verify.versions = versions
+  verify.records = [...new Set([...verify.records, PROOFS])] // prove.mjs writes it after the check, whatever a project's list says
   verify.imports = all.map(({ data }) => data.imports).filter((i) => i?.code) // two parts may give "@/" two meanings
   verify.steps = steps.map((step, i) => {
     const kind = KINDS[step.kind]

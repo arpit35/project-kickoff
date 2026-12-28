@@ -14,10 +14,10 @@ import { directUsers, importGraph, usersOfAny } from './imports.mjs'
 import { readJunit, summarise } from './junit.mjs'
 import { lanePorts } from './lanes.mjs'
 import { planStep } from './plan.mjs'
-import { bootedAt, clockSeconds, parsePs, readRuns, survivors, treeNamed } from './processes.mjs'
+import { bootedAt, clockSeconds, findLeftovers, parsePs, readRuns, survivors, treeNamed } from './processes.mjs'
 import { findBase } from './repo.mjs'
 import { failingLines } from './runner.mjs'
-import { makeSelector } from './select.mjs'
+import { mainFlowsOf, makeSelector } from './select.mjs'
 import { descendants, findProgram, shownCommand, shownProcess, startPlan } from './spawn.mjs'
 import { makeRepo } from './testing.mjs'
 
@@ -73,6 +73,11 @@ describe('imports', () => {
     assert.deepEqual([...directUsers(graph, 'web/src/day.ts')], ['web/src/list.tsx'])
     assert.deepEqual([...usersOfAny(graph, ['web/src/day.ts'])].sort(), ['web/src/app.ts', 'web/src/day.ts', 'web/src/lib/index.ts', 'web/src/list.tsx'])
     assert.equal(usersOfAny(graph, ['api/app/db.py']).has('api/tests/test_main.py'), true)
+  })
+  it('hold what pytest gives a test without an import: the conftest.py of its folder and of those above', () => {
+    const files = { 'api/app/main.py': '', 'api/tests/conftest.py': 'from app.main import app\n', 'api/tests/db/test_rows.py': 'def test_a(client): ...\n', 'api/other/test_b.py': '' }
+    const { users } = importGraph(Object.keys(files), { read: (p) => files[p], pythonRoots: ['api'] })
+    assert.deepEqual([...usersOfAny({ users }, ['api/app/main.py'])].sort(), ['api/app/main.py', 'api/tests/conftest.py', 'api/tests/db/test_rows.py'])
   })
 })
 
@@ -166,6 +171,40 @@ describe('programs and processes', () => {
       rmSync(dir, { recursive: true, force: true })
     }
   })
+  it('are looked after by whoever began them, and not by a later program with that number', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'delivery notes-'))
+    process.env.DELIVERY_STATE_DIR = dir
+    try {
+      mkdirSync(join(dir, 'runs'))
+      const at = Date.now()
+      const livesOn = (born, ownerBorn) => {
+        writeFileSync(join(dir, 'runs/a.json'), JSON.stringify({ pid: 1, owner: process.ppid, ownerBorn, tree: '/p', command: 'x', at }))
+        return readRuns(undefined, { processes: [{ pid: process.ppid, ppid: 0, born }] })[0].ownerAlive
+      }
+      assert.equal(livesOn(at - 60_000, at - 60_000), true)
+      assert.equal(livesOn(at + 60_000, at - 60_000), false, 'the number was given out again')
+      assert.equal(livesOn(at + 60_000, undefined), false, 'a note from before the birth was kept')
+      assert.equal(livesOn(at - 60_000, at - 3_600_000), true, 'the clock was set: whoever was there before the note is the owner')
+      assert.equal(readRuns(undefined, { processes: null })[0].ownerAlive, true, 'nobody can tell, so nothing is taken for left behind')
+    } finally {
+      delete process.env.DELIVERY_STATE_DIR
+      rmSync(dir, { recursive: true, force: true })
+    }
+  })
+  it('are unsure when nothing says whose they are, and then hold nobody up', (t) => {
+    const repo = makeRepo({ config: {} })
+    t.after(() => repo.remove())
+    const found = (command, { ppid = 1, more = [] } = {}) => {
+      const processes = [{ pid: 700, ppid, born: 5, cpuS: 1, command }, ...more]
+      return findLeftovers({ patterns: ['vitest'], cwd: repo.root, processes, runs: [] }).others.map((o) => Boolean(o.unsure))
+    }
+    const node = '"C:\\Program Files\\nodejs\\node.exe"'
+    assert.deepEqual(found(`${node} node_modules/vitest/vitest.mjs run`), [true], 'a relative path, and whoever started it is gone')
+    assert.deepEqual(found(`${node} ${join(repo.root, 'web/node_modules/vitest/vitest.mjs')} run`), [false], 'it names this repository')
+    assert.deepEqual(found(`${node} C:\\other\\node_modules\\vitest\\vitest.mjs run`), [], 'it names another place')
+    assert.deepEqual(found('/usr/bin/node /srv/other/node_modules/vitest/vitest.mjs run'), [])
+    assert.deepEqual(found('node node_modules/vitest/vitest.mjs run', { ppid: 600, more: [{ pid: 600, ppid: 1, born: 4, command: 'sh' }] }), [], 'somebody still waits for it')
+  })
   it('belong to the worktree they name, not to the main tree around it', () => {
     const trees = ['C:\\p', 'C:\\p\\.claude\\worktrees\\S-002']
     assert.equal(treeNamed('node c:/p/.claude/worktrees/S-002/web/run.js', trees, 'win32'), trees[1])
@@ -209,9 +248,9 @@ describe('settings', () => {
   it('put a step into the runs of its kind, and those of an older project into the checkpoint too', () => {
     const modesOf = (step, verify = {}) => withDefaults({ ...good, verify: { ...verify, steps: [{ id: 'a', command: ['x'], tests: ['x'], ...step }] } }).verify.steps[0].modes.join()
     assert.equal(modesOf({ kind: 'e2e' }), 'checkpoint,full')
-    assert.equal(modesOf({ kind: 'e2e' }, { sliceTests: 'reached' }), 'check,checkpoint,full')
-    assert.equal(modesOf({ kind: 'own-tests' }), 'own,check')
-    assert.equal(modesOf({ kind: 'own-tests' }, { sliceTests: 'reached' }), 'own')
+    assert.equal(modesOf({ kind: 'e2e', scoped: ['x', '{test}'] }, { sliceTests: 'reached' }), 'check,checkpoint,full')
+    assert.equal(modesOf({ kind: 'e2e' }, { sliceTests: 'reached' }), 'checkpoint,full', 'a slice would run all of them')
+    for (const sliceTests of ['own', 'reached']) assert.equal(modesOf({ kind: 'own-tests' }, { sliceTests }), 'own,check')
     assert.equal(modesOf({ kind: 'unit', modes: ['check', 'full'] }), 'check,checkpoint,full')
     assert.equal(modesOf({ kind: 'custom', modes: ['full'] }), 'full', 'for the milestone alone')
   })
@@ -223,11 +262,10 @@ describe('settings', () => {
     const repeats = (step) => of({ repeats: 4, steps: [{ id: 'a', scoped: ['x'], tests: ['x'], ...step }] }).steps[0].repeats
     assert.deepEqual([repeats({ kind: 'e2e-own' }), repeats({ kind: 'own-tests' }), repeats({ kind: 'own-tests', repeats: true }), repeats({ kind: 'e2e-own', repeats: 2 })], [4, 1, 4, 2])
   })
-  it('in the examples of README.md are sound', () => {
+  it('in the examples of README.md are sound, however many a project has kept', () => {
     const readme = readFileSync(new URL('../README.md', import.meta.url), 'utf8')
     const parts = [...readme.matchAll(/^```json\r?\n(\{\r?\n[\s\S]*?\n\})\r?\n```/gm)].map((m, i) => ({ file: `example-${i + 1}.json`, data: JSON.parse(m[1]) }))
       .filter(({ data }) => data.steps) // the others are for CI
-    assert.ok(parts.length > 4, 'found the examples')
     // Those of one kind of project may use the same step ids, so each is judged alone. A need may be met in the one before.
     for (const [i, part] of parts.entries()) {
       const alone = configProblems(good, [part])
@@ -321,6 +359,11 @@ describe('the plan of a step', () => {
     assert.equal(wrong({ semgrepRules: ['all'] }), '')
     assert.match(wrong({ files: ['**/*.go'] }), /scan needs semgrepRules/)
     assert.match(wrong(undefined, { semgrepRules: ['go'] }), /x\.json: scan needs files, the languages/)
+  })
+  it('knows the main flows by patterns, and the pattern that is there for no file', () => {
+    const paths = ['web/e2e/words.spec.ts', 'web/e2e/sign-in.spec.ts', 'web/e2e/a11y.spec.ts']
+    assert.deepEqual(mainFlowsOf(['web/e2e/{words,sign-in}.spec.ts', 'web/e2e/pay*.spec.ts'], paths), { flows: paths.slice(0, 2), missing: ['web/e2e/pay*.spec.ts'] })
+    assert.deepEqual(mainFlowsOf(['web/e2e/*.spec.ts', '!web/e2e/a11y.spec.ts'], paths), { flows: paths.slice(0, 2), missing: [] })
   })
   it('finds the tests of a package whose folder is given as a pattern', () => {
     const { related } = makeSelector({ config: { verify }, paths: new Set(Object.keys(texts)), read: (p) => texts[p] })

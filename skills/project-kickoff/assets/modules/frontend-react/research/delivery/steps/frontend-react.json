@@ -96,7 +96,9 @@
       "id": "frontend-opens", "kind": "build", "modes": ["checkpoint", "full"], "proves": false, "cwd": "frontend",
       "onlyIf": ["frontend/package.json"], "needs": ["frontend-build"],
       "note": "One load of the app before the browser tests, which can take hours: an app that does not open turns every one of them red",
-      "inputs": ["frontend/**", "!frontend/tests/**", "!frontend/**/*.md", "shared/**"],
+      "inputs": [
+        "frontend/**", "!frontend/tests/**", "!frontend/e2e/__screenshots__/**", "!frontend/**/*.md", "shared/**"
+      ],
       "command": [
         "pnpm", "exec", "playwright", "test", "opens.spec.ts", "--project=chromium-desktop", "--retries=0",
         "--output={logs}/{step}", "--reporter=line"
@@ -137,9 +139,11 @@
         "frontend/tests/setup.ts", "shared/**"
       ],
       "command": [
-        "pnpm", "exec", "vitest", "run", "--reporter=default", "--reporter=junit", "--outputFile.junit={report}",
-        "--coverage", "--coverage.thresholds.statements={coverage}", "--coverage.thresholds.branches={coverage}",
-        "--coverage.thresholds.functions={coverage}", "--coverage.thresholds.lines={coverage}"
+        "node", "../research/delivery/tools/changed-coverage.mjs", "--base", "{base}", "--lcov",
+        "{logs}/{step}/lcov.info", "--limit", "{coverage}", "--", "pnpm", "exec", "vitest", "run",
+        "--reporter=default", "--reporter=junit", "--outputFile.junit={report}", "--coverage",
+        "--coverage.reporter=lcovonly", "--coverage.reportsDirectory={logs}/{step}",
+        "--coverage.reportOnFailure=true"
       ],
       "scoped": [
         "node", "../research/delivery/tools/changed-coverage.mjs", "--base", "{base}", "--lcov",
@@ -148,7 +152,7 @@
       ],
       "coverageArgs": [
         "--coverage", "--coverage.include={source}", "--coverage.reporter=lcovonly",
-        "--coverage.reportsDirectory={logs}/{step}"
+        "--coverage.reportsDirectory={logs}/{step}", "--coverage.reportOnFailure=true"
       ],
       "rerun": [
         "pnpm", "exec", "vitest", "run", "--reporter=default", "--reporter=junit", "--outputFile.junit={report}",
@@ -161,8 +165,8 @@
       "env": { "PLAYWRIGHT_JUNIT_OUTPUT_FILE": "{report}" },
       "browsers": { "slice": ["chromium-desktop"], "full": ["*"] },
       "inputs": [
-        "frontend/**", "!frontend/tests/**", "!frontend/**/*.md", "shared/**", "infra/docker/web/**",
-        "infra/docker/web.Dockerfile"
+        "frontend/**", "!frontend/tests/**", "!frontend/e2e/__screenshots__/**", "!frontend/e2e/**/*.visual.spec.ts",
+        "!frontend/**/*.md", "shared/**", "infra/docker/web/**", "infra/docker/web.Dockerfile"
       ],
       "tests": ["frontend/e2e/**/*.spec.ts", "!frontend/e2e/**/*.visual.spec.ts"],
       "stopAfter": 50,
@@ -180,7 +184,7 @@
       "id": "frontend-own-pictures", "kind": "e2e-own", "cwd": "frontend", "program": "docker", "ifMissing": "note",
       "onlyIf": ["frontend/package.json", "frontend/e2e/__screenshots__"], "needs": ["frontend-install"], "repeats": 1,
       "env": { "PLAYWRIGHT_JUNIT_OUTPUT_FILE": "{report}" },
-      "tests": ["frontend/e2e/**/*.visual.spec.ts"],
+      "tests": ["frontend/e2e/**/*.visual.spec.ts"], "golden": ["frontend/e2e/__screenshots__/**"],
       "stopAfter": 50,
       "scoped": [
         "node", "scripts/playwright-docker.ts", "pictures", "{testPattern}", "--max-failures={stopAfter}",

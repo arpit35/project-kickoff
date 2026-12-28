@@ -36,7 +36,7 @@ Write each step's section in the report before you start the next step.
 
 <!-- only: server -->
    Has it a step `stack-starts`? Look at that as soon as it has a result. When the local stack does not start, end the run, mend that and
-   begin again: every test that needs the stack would fail for this one reason.
+   go on with `--after-fix`: every test that needs the stack would fail for this one reason.
 <!-- /only -->
    Read **every** failure before the first fix, because one cause often breaks tests in several suites. Then fix them together (step 5).
    The last line names tools that are not installed here: what they would have checked goes into the report as not done.
@@ -47,7 +47,8 @@ Write each step's section in the report before you start the next step.
 <!-- /only -->
 4. **The wide runs.**
 <!-- only: screens -->
-   First every browser test in the matrix's other browsers. At every size assert that nothing is cut off and nothing scrolls sideways.
+   First the browser tests in those browsers of the matrix that the whole run left out (`--list-steps` shows them); none when it had all.
+   At every size assert that nothing is cut off and nothing scrolls sideways.
 <!-- /only -->
    Then the scenarios in every cell of the brief's matrix. Section 8 of the
    process says where each system runs. Let every run write its JUnit report into `research/delivery/logs/MN/matrix/`, named after its
@@ -60,10 +61,12 @@ Write each step's section in the report before you start the next step.
    - Your write set: the union of the slices' write sets (in their briefs), the scenario tests and their helpers, and
      `research/delivery/milestones/MN/`.
    - After the fixes, `--slice MN --full --after-fix` runs the failed tests where they failed and the tests of the code you changed, and for
-     shared code the main flows, everywhere the whole run had them. **Never the whole run, the wide run or the matrix a second time.** What it leaves out
-     (`--list-steps` says it) the next checkpoint finds. Collect the failures of a run and fix them together, or you pay for each one.
+     shared code the main flows, everywhere the whole run had them. **Never the whole run, the wide run or the matrix a second time**:
+     `verify.mjs` refuses it without `--again "<why>"`. What is left out (`--list-steps` says it) the next checkpoint finds. Collect the
+     failures of a run and fix them together, or you pay for each one.
    - A test that fails only sometimes is a defect: fix the cause. There is no list of known flaky tests. When the last repair is in, prove
-     all repaired tests of the pass together, once: `prove.mjs --slice MN "<file>::<title>" …`.
+     all repaired tests together, once, with those that wait from the slices: `prove.mjs --slice MN --waiting "<file>::<title>" …`. A `go`
+     is refused while one waits.
    - So is whatever a user would not expect, also when no scenario names it. A remark in your report reaches nobody.
    - Defer only what is too large for this session, needs the owner, or lies outside the write set. The coordinator turns it into a fix
      slice.

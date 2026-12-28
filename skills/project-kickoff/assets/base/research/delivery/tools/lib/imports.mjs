@@ -51,6 +51,11 @@ function resolvePython(from, { dots, module, names }, { has, pythonRoots }) {
   return []
 }
 
+const PY_TEST = /(?:^|\/)(?:test_[^/]*|[^/]*_test)\.py$/
+/** pytest gives each test the `conftest.py` of its folder and of those above it, without an import that could be read. */
+const conftestsOf = (file, has) =>
+  PY_TEST.test(file) ? file.split('/').slice(0, -1).reduce((list, part) => [...list, `${list.at(-1)}${part}/`], ['']).map((f) => `${f}conftest.py`).filter(has) : []
+
 /**
  * `{ uses, users }`: for each code file the files it imports, and the files that import it. `settingsOf(file)` gives
  * the aliases and Python roots of the part a file belongs to, when they differ from part to part.
@@ -66,7 +71,7 @@ export function importGraph(files, { read, aliases = {}, pythonRoots = [''], set
     if (text === null) continue
     const own = { has, aliases, pythonRoots, ...settingsOf(file) }
     const found = file.endsWith('.py')
-      ? pythonImports(text).flatMap((i) => resolvePython(file, i, own))
+      ? [...pythonImports(text).flatMap((i) => resolvePython(file, i, own)), ...conftestsOf(file, has)]
       : jsImports(text).flatMap((i) => resolveJs(file, i, own))
     for (const to of new Set(found)) {
       if (to === file) continue

@@ -160,19 +160,19 @@ bug was there and keeps it away. The tier follows from what changed:
 
 - Name the behaviour, not the function. Assert what the user or the caller gets, not how it is made.
 - Comment why when a test holds a real constraint, or the next person deletes it.
-- **A test that fails only sometimes is a defect.** Fix the cause (wait for the state, not for a time; share nothing between tests), with the evidence.
+- **A test that fails only sometimes is a defect.** Fix the cause (wait for the state, not for a time; share nothing between tests), name it and prove it (`prove.mjs`).
   A re-run that passes does not clear it, and there is no list of known flaky tests.
 - Never lower a threshold, skip a test or disable a rule to get green.
 
 ## Verification
 
-**A slice runs its own tests and nothing else; the milestone runs everything.** What a slice breaks in older code is found by the checkpoint run every few slices.
+**A builder runs the slice's own tests and nothing else, the milestone everything.** What a slice breaks in older code is found by the checkpoint run every few slices.
 One tool runs the checks, prints one JSON line per step and keeps the logs in `research/delivery/logs/` ([how it works](research/delivery/tools/README.md)):
 
 | Who              | When                             | Command after `node research/delivery/tools/verify.mjs` | What it runs                                                                                                   |
 | ---------------- | -------------------------------- | ------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
 | Implementer      | once, when the slice is built    | `--slice S-NNN --own`                                   | The tests it added or changed; static checks, secrets and static analysis of what changed; types and the build |
-| Validator        | once, after reviewing and fixing | `--slice S-NNN --check`                                 | The same, and its own tests                                                                                    |
+| Validator        | once, after reviewing and fixing | `--slice S-NNN --check`                                 | The same, and its own tests; with `sliceTests: reached` the older ones of the code that uses what changed      |
 | Coordinator      | after every few validated slices | `--checkpoint`                                          | Every test in the slices' one environment, the build and the local stack, all scans                            |
 | Milestone tester | one pass                         | `--slice M0 --full`, then the milestone's `matrix`      | Everything, in every environment of the matrix                                                                 |
 

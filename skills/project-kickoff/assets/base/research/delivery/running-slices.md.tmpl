@@ -120,12 +120,14 @@ Do not wait for CI either: what it finds is fixed before the next push. A reject
 
 ## The checkpoint run
 
-A slice runs only its own tests, so nobody has run the others since the last milestone. After every fifth validated slice of a milestone
-(`verify.checkpointEvery` in [`delivery.config.json`](delivery.config.json); 0 turns it off) `next-slices.mjs` says "checkpoint due". You run
-it when no agent is at work and everything is committed:
+No slice runs every test, so what one breaks elsewhere is found here. After every fifth validated slice of a milestone
+(`verify.checkpointEvery` in [`delivery.config.json`](delivery.config.json); 0 turns it off) a checkpoint is due; `next-slices.mjs` counts
+in one line how far it is, and says when. You run it when no agent is at work and everything is committed, and with it the long proof of
+the tests that the slices have repaired, if some wait for it:
 
 ```bash
 node research/delivery/tools/verify.mjs --slice M0 --checkpoint
+node research/delivery/tools/prove.mjs --slice M0 --waiting
 ```
 
 It runs in the background: every test of every kind on this computer, in the slices' one environment, with the images, the local stack and all

@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
 
-import { argsOf, names, sampleProject, TOGETHER } from './lib/testing-sample.mjs'
+import { argsOf, fake, names, sampleProject, TOGETHER } from './lib/testing-sample.mjs'
 
 const plain = (args) => args.filter((a) => !a.startsWith('--report'))
 const why = (r) => (r.last?.notFinal ?? []).join('\n')
@@ -168,5 +168,104 @@ describe('a milestone that runs everything once', TOGETHER, () => {
     const last = await milestone(p)('--steps', 'unit')
     assert.deepEqual(argsOf(p.repo.calls(), 'unit').map((a) => a[0]), ['--all'])
     assert.equal(last.last.final, true, last.out)
+  })
+})
+
+describe('a slice that also runs the tests of the code that uses its files', TOGETHER, () => {
+  /** The sample with a service whose tests can be chosen, a guard, and one step for the pictures of the browser tests. */
+  const reached = (more = () => {}) => (verify, steps) => {
+    verify.notChecked = [{ files: ['.gitignore', 'fake.mjs'], why: 'they belong to the test' }]
+    steps.guards.kind = 'guards'
+    Object.assign(steps.api, { scoped: fake('api', '{test}', '--report={report}'), wholeWhen: ['api/uv.lock'] })
+    verify.steps.push(
+      { id: 'own-pictures', kind: 'e2e-own', repeats: 1, cwd: 'web', scoped: fake('own-pictures', '{testPattern}'), tests: ['web/e2e/*.visual.ts'], golden: ['web/e2e/pictures/**'] },
+      { id: 'pictures', kind: 'e2e', cwd: 'web', command: fake('pictures'), tests: ['web/e2e/*.visual.ts'], inputs: ['web/**'] },
+    )
+    more(verify, steps)
+  }
+
+  it('leaves them to the validator, who runs each test once', async (t) => {
+    const p = sampleProject(t, reached())
+    p.repo.write('web/src/features/team/team.ts', 'export const team = 2\n')
+    p.repo.write('web/tests/team.test.ts', "import { team } from '@/features/team/team' // new\n")
+    p.repo.write('web/e2e/team.spec.ts', 'y\n')
+    p.repo.write('api/app.py', 'x = 2\n')
+    const own = await p.verify('--own')
+    assert.equal(own.last.final, true, own.out + own.err)
+    const built = p.repo.calls()
+    assert.deepEqual(names(built).filter((n) => ['guards', 'unit', 'api', 'e2e'].includes(n)), [], 'the builder runs its own tests only')
+    assert.deepEqual(plain(argsOf(built, 'own-unit')[0]), ['tests/team.test.ts'])
+    const r = await p.verify('--check')
+    assert.equal(r.last.final, true, r.out + r.err)
+    const calls = p.repo.calls()
+    assert.deepEqual(names(calls).sort(), ['api', 'build', 'e2e', 'guards', 'lint', 'types', 'unit'], 'no test runs a second time as one of its own')
+    assert.deepEqual(plain(argsOf(calls, 'api')[0]), ['tests/test_app.py'], 'only the test that uses it')
+    assert.deepEqual(plain(argsOf(calls, 'e2e')[0]), ['e2e/team.spec.ts', '--project=one'])
+    const { skipped } = r.lines.find((l) => l.skipped)
+    assert.match(skipped['own-unit'], /unit runs/)
+  })
+
+  it('runs a whole suite only when nothing tells which tests use a file, and names that file', async (t) => {
+    const p = sampleProject(t, reached())
+    const listed = async () => (await p.verify('--check', '--list-steps')).last.runsWhole
+    p.repo.write('web/src/app/shell.ts', '// shared code\n')
+    p.repo.write('api/app.py', 'x = 2\n')
+    p.repo.write('api/lonely.py', 'x = 2\n')
+    assert.deepEqual(await listed(), {}, 'shared code has the main flows, and that no test imports a module is known')
+    p.repo.write('api/uv.lock', 'x\n')
+    p.repo.write('web/package.json', '{"v":2}\n')
+    assert.deepEqual(await listed(), { unit: 'web/package.json', api: 'api/uv.lock' })
+    p.repo.git('rm', '-q', '--cached', '--ignore-unmatch', 'api/uv.lock')
+    p.repo.git('clean', '-fdq', 'api/uv.lock')
+    p.repo.write('api/limits.yaml', 'x\n')
+    assert.deepEqual(await listed(), { unit: 'web/package.json', api: 'api/limits.yaml' })
+  })
+
+  it('runs only the pictures that it added or changed, and leaves all of them to the checkpoint', async (t) => {
+    const p = sampleProject(t, reached())
+    for (const name of ['team', 'habits']) p.repo.write(`web/e2e/${name}.visual.ts`, 'x\n')
+    p.repo.write('web/e2e/pictures/win32/habits.visual.ts/page.png', 'x\n')
+    p.repo.commit()
+    p.repo.write('web/src/features/team/team.ts', 'export const team = 2\n')
+    const none = await p.verify('--check')
+    assert.deepEqual(names(p.repo.calls()).filter((n) => n.includes('pictures')), [])
+    assert.match(none.lines.find((l) => l.skipped).skipped.pictures, /left to the checkpoint/)
+    p.repo.write('web/e2e/pictures/win32/habits.visual.ts/page.png', 'y\n')
+    p.repo.write('web/e2e/team.visual.ts', 'y\n')
+    const r = await p.verify('--check')
+    assert.deepEqual(argsOf(p.repo.calls(), 'own-pictures').map(plain), [['e2e/habits\\.visual\\.ts', 'e2e/team\\.visual\\.ts']])
+    assert.doesNotMatch(why(r), /no step reads/)
+  })
+
+  it('runs nothing whole after a repair, whatever the repair changed', async (t) => {
+    const p = sampleProject(t, reached())
+    p.repo.write('web/src/features/team/team.ts', 'export const team = 2\n')
+    p.repo.write('api/app.py', 'x = 2\n')
+    p.repo.fake('api', { fail: ['tests/test_app.py'], always: true })
+    assert.deepEqual((await p.verify('--check')).last.red, ['api'])
+    p.repo.calls()
+    p.repo.fake('api', {})
+    p.repo.write('web/package.json', '{"v":2}\n')
+    p.repo.write('api/uv.lock', 'x\n')
+    const r = await p.verify('--after-fix')
+    const calls = p.repo.calls()
+    assert.deepEqual(argsOf(calls, 'api').map(plain), [['tests/test_app.py']])
+    assert.deepEqual(argsOf(calls, 'unit').filter((a) => a.includes('--all')), [])
+    assert.equal(r.last.final, true, r.out + r.err)
+    assert.ok(r.lines[0].notRunAgain.some((l) => l.startsWith('unit: ')))
+  })
+
+  it('takes the main flows by patterns, and refuses one that is there for no file', async (t) => {
+    const p = sampleProject(t, reached((verify) => (verify.mainFlows = ['web/e2e/{main,team}.spec.ts'])))
+    p.repo.write('web/src/app/shell.ts', '// shared code\n')
+    p.repo.fake('e2e', { fail: ['e2e/main.spec.ts', 'e2e/team.spec.ts'] })
+    const r = await p.verify('--check')
+    assert.deepEqual(plain(argsOf(p.repo.calls(), 'e2e')[0] ?? []), ['e2e/main.spec.ts', 'e2e/team.spec.ts', '--project=one'], r.out + r.err)
+    assert.match(r.last.next, /2 main flows failed/)
+    const gone = sampleProject(t, reached((verify) => (verify.mainFlows = ['web/e2e/{main,team}.spec.ts', 'web/e2e/gone-*.spec.ts'])))
+    gone.repo.write('web/src/app/shell.ts', '// shared code\n')
+    const no = await gone.verify('--check')
+    assert.equal(no.code, 2)
+    assert.match(no.err, /verify\.mainFlows names web\/e2e\/gone-\*\.spec\.ts, which is not there/)
   })
 })

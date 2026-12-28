@@ -10,7 +10,7 @@ import { parseArgs } from 'node:util'
 import { runAsProgram } from './lib/cli.mjs'
 import { keepRun, parse } from './lib/evidence.mjs'
 import { matcher } from './lib/globs.mjs'
-import { describeOwner, lockOwner } from './lib/lock.mjs'
+import { describeOwner, lockOwner, waitingRuns } from './lib/lock.mjs'
 import { after, buildPages } from './lib/records/after.mjs'
 import { ChangeSet } from './lib/records/change-set.mjs'
 import { decision, followup, next, ownerAction, row, slice } from './lib/records/lists.mjs'
@@ -121,19 +121,18 @@ function readCommand(argv) {
 }
 
 /**
- * The check that runs in this tree right now and would see these files change, or null. A run compares the tree
- * before and after; what `verify.records` in the configuration lists is not part of that.
+ * The run of verify.mjs that works or waits in this tree right now and would see these files change, or null. It compares
+ * the tree before and after; what `verify.records` lists is not part of that. A measurement or a proof reads no plan.
  */
 function runningCheck(root, paths, { runRecords }) {
-  let owner
+  const isRecord = matcher(runRecords)
+  if (paths.every(isRecord)) return null
   try {
-    owner = lockOwner(root)
+    const isCheck = (run) => run?.comparesTree && alive(run.pid) && trueCase(run.tree) === trueCase(root)
+    return [lockOwner(root), ...waitingRuns(root)].find(isCheck) ?? null
   } catch {
     return null // no git here, so no lock either
   }
-  if (!owner?.slice || !alive(owner.pid) || trueCase(owner.tree) !== trueCase(root)) return null
-  const isRecord = matcher(runRecords)
-  return paths.some((p) => !isRecord(p)) ? owner : null
 }
 
 function execute(argv, { root, now, claudeDir, say, warn }) {

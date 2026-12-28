@@ -87,7 +87,7 @@ describe('after a red run', TOGETHER, () => {
     assert.deepEqual(argsOf(p.repo.calls(), 'e2e')[0].filter((a) => all.includes(a)), ['e2e/team.spec.ts'], 'below the limit only what failed')
   })
 
-  it('chooses tests by imports for a runner that cannot, and runs all when none is known', async (t) => {
+  it('chooses tests by imports for a runner that cannot, and says for what none is known', async (t) => {
     const p = sampleProject(t)
     p.repo.write('api/app.py', 'x = 2\n')
     assert.equal((await p.verify('--check')).code, 0)
@@ -96,8 +96,9 @@ describe('after a red run', TOGETHER, () => {
     await p.verify('--after-fix')
     assert.equal(argsOf(p.repo.calls(), 'api')[0][0], 'tests/test_app.py')
     p.repo.write('api/lonely.py', 'x = 21\n')
-    await p.verify('--after-fix')
-    assert.equal(argsOf(p.repo.calls(), 'api')[0].length, 1, 'only the report argument: the whole suite')
+    const r = await p.verify('--after-fix')
+    assert.deepEqual(argsOf(p.repo.calls(), 'api'), [], 'a repair brings no whole suite')
+    assert.deepEqual(r.last.noTestKnownFor, ['api/lonely.py'])
   })
 
   it('runs one red step again at most twice on the same tree, and never takes chance for a pass', async (t) => {
@@ -166,10 +167,13 @@ describe('a run that is disturbed', TOGETHER, () => {
     const cutAt = async (step, args) => {
       p.repo.fake(step, { hold: true })
       const { child, done } = p.repo.startTool('verify', ['--slice', p.slice, ...args])
-      await until(() => p.repo.has('.fake/calls') && names(p.repo.calls()).includes(step), step)
+      t.after(() => child.kill('SIGKILL'))
+      // Looked at, not taken: calls() empties the list, and the step may write its line in that very moment.
+      await until(() => p.repo.has('.fake/calls') && p.repo.read('.fake/calls').includes(`{"name":"${step}"`), step)
       await until(() => p.repo.noted(child, step), 'the note')
       child.kill('SIGKILL')
       await done
+      p.repo.calls()
       p.repo.fake(step, {})
     }
     await cutAt('api', ['--check'])

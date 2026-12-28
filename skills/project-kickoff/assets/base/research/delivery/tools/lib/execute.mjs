@@ -61,7 +61,9 @@ export async function execute({ state, config, map, folder, env, say }) {
     // Beside a milestone nothing runs. A slice shares the computer with the other lanes, and theirs are not its concern.
     const found = findLeftovers({ patterns: leftovers }).others
     if (!found) say({ note: 'this system did not list its processes, so nobody has looked for test runs that were left behind' })
-    const others = (found ?? []).filter((o) => state.mode === 'full' || !o.tree || trueCase(o.tree) === ROOT)
+    const unsure = (found ?? []).filter((o) => o.unsure)
+    if (unsure.length) say({ unsure, note: 'these may be of another project, so nothing waits for them: end one only when you started it' })
+    const others = (found ?? []).filter((o) => !o.unsure && (state.mode === 'full' || trueCase(o.tree) === ROOT))
     if (others.length) return stop({ by: 'others', processes: others.map((o) => `${o.command} (process ${o.pid})`) })
   }
   const busy = state.mode === 'full' && run.kind === 'run' && !run.pastLoad ? await whatIsBusy(limits) : null
@@ -89,6 +91,7 @@ export async function execute({ state, config, map, folder, env, say }) {
           slice: state.slice,
           timing,
           quiet,
+          comparesTree: true,
           onWait: (owner) => say({ waiting: 'the machine lock', heldBy: describeOwner(owner) }),
         })
       : null

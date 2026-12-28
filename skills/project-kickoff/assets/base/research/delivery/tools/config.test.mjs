@@ -10,6 +10,8 @@ import { CONFIG_FILE, STEPS_FOLDER, configProblems, readParts, withDefaults } fr
 import { runByNone } from './lib/final.mjs'
 import { matcher } from './lib/globs.mjs'
 import { settingsOf } from './lib/records/settings.mjs'
+import { treeMap } from './lib/repo.mjs'
+import { mainFlowsOf } from './lib/select.mjs'
 
 const at = (path) => new URL(path, import.meta.url)
 // A template holds marks for the forms of the set-up; here it is read as the whole one.
@@ -66,6 +68,13 @@ describe('the settings', () => {
     const follows = ({ code, tests }) =>
       steps.some((s) => s.modes.includes('full') && s.tests && tests.map(sample).some(matcher(s.tests)) && matcher(s.inputs ?? ['**'])(sample(code)))
     assert.deepEqual(areas.filter((a) => !follows(a)).map((a) => a.code), [])
+  })
+
+  it('name main flows that are there and that a step runs', () => {
+    const { mainFlows, steps } = withDefaults(config, parts).verify
+    const { flows, missing } = mainFlowsOf(mainFlows, inProject && mainFlows.length ? Object.keys(treeMap()) : [])
+    assert.deepEqual(missing, [])
+    assert.deepEqual(flows.filter((f) => !steps.some((s) => s.kind === 'e2e' && matcher(s.tests)(f))), [])
   })
 
   // One step that seems to run everything is enough to hide the tests of a new package, which nobody would see red.

@@ -8,10 +8,10 @@
 import { randomUUID } from 'node:crypto'
 import { mkdirSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { hostname } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { setTimeout as pause } from 'node:timers/promises'
 
-import { bootedAt, endOrphans, readJson, runsOfOthers, stateDir, writeJson } from './processes.mjs'
+import { bootedAt, endOrphans, gitBeside, readJson, runsOfOthers, stateDir, writeJson } from './processes.mjs'
 import { whatIsBusy } from './load.mjs'
 import { ROOT } from './repo.mjs'
 import { alive, shownCommand } from './spawn.mjs'
@@ -39,8 +39,26 @@ const ageOf = (path) => {
 /** Who holds the lock, or null. */
 export const lockOwner = (cwd = ROOT) => readJson(ownerFile(paths(cwd).lock))
 
+/**
+ * The locks that repositories beside this one hold on this computer now: `[{ repository, owner }]`. They are only told: two
+ * projects share its processor and memory, and neither waits for the other. A holder that is gone is left out.
+ */
+export function otherLocks(cwd = ROOT) {
+  const locksIn = (dir) => {
+    try {
+      return readdirSync(dir).filter((name) => name.endsWith('.lock')).map((name) => join(dir, name))
+    } catch {
+      return []
+    }
+  }
+  return gitBeside(cwd)
+    .flatMap((git) => [...locksIn(git), ...locksIn(join(git, 'delivery'))].map((lock) => ({ repository: dirname(git), owner: readJson(ownerFile(lock)) })))
+    .filter(({ owner }) => owner?.pid && owner.host === hostname() && alive(owner.pid))
+}
+
+/** `since` is a time in words for a holder and in milliseconds for one that waits. */
 export const describeOwner = (owner) =>
-  owner ? `${owner.label} (process ${owner.pid}, in ${owner.tree}, since ${owner.since})` : 'a run that is starting'
+  owner ? `${owner.label} (process ${owner.pid}, in ${owner.tree}, since ${Number.isFinite(owner.since) ? new Date(owner.since).toISOString() : owner.since})` : 'a run that is starting'
 
 /** The commands that wait for the lock, the one that asked first at the top. The entries of dead ones are deleted. */
 export function waitingRuns(cwd = ROOT) {
@@ -110,9 +128,10 @@ function clearDead(cwd, isDead) {
 /**
  * Waits for the lock and takes it. Returns `{ token, waitedS, ended, release }`; `ended` are runs of dead owners it
  * ended first. Inside a command that already runs under the lock it returns at once and releases nothing.
- * `timing` is `verify.lock` of the configuration; `quiet` says that nothing else is to run beside it.
+ * `timing` is `verify.lock` of the configuration; `quiet` says that nothing else is to run beside it, and `comparesTree`
+ * that a file which changes meanwhile spoils the run.
  */
-export async function takeLock({ label, slice = null, cwd = ROOT, onWait = () => {}, timing, quiet = false }) {
+export async function takeLock({ label, slice = null, cwd = ROOT, onWait = () => {}, timing, quiet = false, comparesTree = false }) {
   const lookMs = timing.lookSeconds * 1000
   const { dir, lock, queue } = paths(cwd)
   const held = lockOwner(cwd)
@@ -121,15 +140,16 @@ export async function takeLock({ label, slice = null, cwd = ROOT, onWait = () =>
   mkdirSync(queue, { recursive: true })
   const asked = Date.now()
   const id = randomUUID()
+  const who = { pid: process.pid, host: hostname(), label: shownCommand(label), slice, tree: ROOT, ...(comparesTree ? { comparesTree } : {}) }
   const place = join(queue, `${id}.json`)
   let shown = 0
   const showLife = () => {
     if (Date.now() - shown < beatMs(timing)) return
     shown = Date.now()
-    writeJson(place, { id, pid: process.pid, host: hostname(), since: asked, beat: shown, label: shownCommand(label), slice, tree: ROOT })
+    writeJson(place, { id, ...who, since: asked, beat: shown })
   }
   const token = randomUUID()
-  const record = { token, pid: process.pid, host: hostname(), label: shownCommand(label), slice, tree: ROOT, ...(quiet ? { quiet } : {}) }
+  const record = { token, ...who, ...(quiet ? { quiet } : {}) }
   const leaveQueue = () => rmSync(place, { force: true })
   process.once('exit', leaveQueue)
   let told = 0

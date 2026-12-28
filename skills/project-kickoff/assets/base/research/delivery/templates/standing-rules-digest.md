@@ -36,20 +36,20 @@ for the slice's scope.
   a test that fails.
 - A test asserts what the user or caller gets, not how the code does it. Its name says the behaviour.
 - **You run the test files you added or changed, and no others**: no older test "to be sure", no whole suite,
-  no coverage, no second environment, no job that runs elsewhere. All of that belongs to the checkpoint run and
-  to the milestone. Search the older tests for each name, text and state you changed, and read them; one that
-  is no longer true you change, and then it is yours.
+  no coverage, no job that runs elsewhere, and no second environment but the one your check brings itself for
+  stored results. The rest belongs to the validator, the checkpoint and the milestone. Search the older tests for
+  each name, text and state you changed, and read them; one that is no longer true you change, and then it is yours.
 - A criterion that names several environments has its tests written for all of them. You prove it in the slice's
   own one on this computer, and your report names what is left to the milestone.
 - Your own check, once, when the slice is built: `node research/delivery/tools/verify.mjs --slice S-NNN --own`.
   It finds your tests and files itself. When a step is red, read every failure, fix them together, then use
   `--own --after-fix`, which runs only what failed and what the fix touches. A run that stopped partway is
-  finished with `--resume`, not started again.
+  finished with `--resume`, not started again. It counts at `"ok":true` and `"final":true` in its last line.
 - A test that fails only sometimes, or only on a busy machine, is a defect. Fix it at the root: wait for the
   state it checks and not for a time, and share nothing between tests, no file, name or port. Prove it with
-  `node research/delivery/tools/prove.mjs --slice S-NNN "<test file>::<title>"`. If the cause is outside your
-  write set, record it in your report. A passing re-run does not clear it, and there is no list of known
-  flaky tests.
+  `node research/delivery/tools/prove.mjs --slice S-NNN --cause "<why>" "<test file>::<title>"`. If the cause is
+  outside your write set, record it in your report. A passing re-run does not clear it, and there is no list of
+  known flaky tests.
 - Never weaken a test, a threshold, a timeout, a lint rule or a scanner to get green.
 
 ## The machine
@@ -66,8 +66,9 @@ for the slice's scope.
 - Leave nothing running. `node research/delivery/tools/machine-lock.mjs leftovers` must find nothing of yours
   after you stop a task, because its child process can live on, and before you hand back. End only what you
   started; name anything else in your report.
-- Docker belongs to the owner's other projects too. You may use it when it runs. Never restart, update, clear
-  or reconfigure it, and never touch anything of another project there; if it does not answer, say so.
+- Docker belongs to the owner's other projects too. You may start it when it is off, and start and stop what
+  this project runs in it. Never stop, restart, update, clear or reconfigure Docker itself, and never touch
+  anything of another project there; if it does not answer, say so.
 - **Told to pause?** Finish the edit you are at, or take it back. Start nothing more. End your own runs, write
   the exact next command into your report, and hand back. In the shared tree set your ledger row to `paused`.
 

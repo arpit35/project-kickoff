@@ -20,7 +20,7 @@ Each one replaces something that agents do differently every time, and that went
 |---|---|
 | `verify.mjs` | Every agent decides for itself what "tested" means, runs everything three times, or forgets the check that matters. Whole test logs fill its context. After a crash it starts from the beginning |
 | `machine-lock.mjs` | Two agents test on one computer, and each sees failures that are not its own. Hung runs of a lost agent slow down everybody for hours |
-| `prove.mjs` | A test that fails sometimes is run again until it is green, and comes back in the milestone |
+| `prove.mjs` | A test that fails sometimes is run again until it is green, nobody says why, and it comes back in the milestone |
 | `advisories.mjs` | An advisory published this morning stops a slice that has nothing to do with it, or all of them are ignored |
 | `bundle-size.mjs` | The page gets a little heavier with every slice, and nobody notices until it is slow |
 | `matrix-report.mjs` | "Tested on every system and in every browser" stands in the report, and nobody notices the cell that never ran |
@@ -44,7 +44,8 @@ is not there yet is told as "not set up yet". So:
    rule sets for your language go under `scan` in the new file.
 3. **Existing project.** Take the commands its developers and its CI use today, not better ones. If the whole repository is below the coverage limit, set the limit of the full form to today's value and keep the normal one for what a slice writes. A runner that writes lcov can be judged by `changed-coverage.mjs`: then an old file counts only where the slice changed it.
 4. **For each check ask five things**: which command checks everything, which one only the changed files, which files it reads (`inputs`), after which change it must run whole (`wholeWhen`), and how it writes a JUnit report. If there is
-   no form for changed files, leave `scoped` out: the step then runs whole when its inputs changed.
+   no form for changed files, leave `scoped` out: the step then runs whole when its inputs changed. A step with tests takes `{test}` in `scoped`, or with `sliceTests: "reached"` each slice pays for the whole suite. Tests that are too heavy for a slice are a step of their own with
+   `"modes": ["checkpoint", "full"]`; stored pictures and results go under `golden`.
 5. **Shared code** (`sharedCode`): what most of the product uses. Ask "if I break this, how many screens or commands break?" Leave ordinary features out, or every slice becomes a large one.
 6. **Tests of the code's users** (`areas`, `imports`): if the browser tests carry the name of the feature they test, one line under `areas` connects them. Agree on that naming now, because it costs nothing at the start.
 7. **Files that nobody has to check** (`notChecked`): a changed file that no step reads, or a changed test that no step runs, keeps a run from being final. Documents and records are excused already. Before you excuse anything else, ask which step should read it.
@@ -52,7 +53,7 @@ is not there yet is told as "not set up yet". So:
 9. **Numbers.** Keep the defaults unless this project gives a reason: money, health or data that cannot be restored is one for more `repeats` and `coverage`; a prototype that is thrown away is one for less. Write the reason into the decisions log.
 10. **Versions** (`versions`): one line for each program whose version decides the result, with the file that pins it. A run with another version is refused before it starts.
 
-Leave `mainFlows` empty until the tests exist: a name that is not there is an error, so that a renamed test cannot drop out unnoticed.
+Leave `mainFlows` empty until the tests exist: a name or pattern that finds nothing is an error, so that a renamed test cannot drop out unnoticed.
 
 ## What the first slices have to provide
 
@@ -120,7 +121,9 @@ These belong to a mature product. Each costs care for ever, so wait for the sign
 ## When the tools get in the way
 
 - **A step is red and nobody is to blame**: a scanner's false alarm, an advisory without a fix. It is not silenced by an agent. The coordinator brings the exact entry to the owner; exceptions have a reason and an end.
-- **Slices take long.** Measure first: `agent-time.mjs --all`. Usually one step runs whole although it could run scoped, or `inputs` is missing and it runs in every slice.
+- **Slices take long.** Measure first: `agent-time.mjs --all`. Usually one step runs whole although it could run scoped, or `inputs` is missing and it runs in every slice. `runsWhole` in the last line of `--list-steps` names the suite and the
+  file that brings it: a line under `imports` or `areas` that leads from that file to its tests ends it.
+- **Another project runs on the same computer.** Its commands are told as `unsure` or `otherRepositories` and never waited for or ended. For a milestone's pass or a measurement ask the owner for the computer.
 - **A red run for a reason that is only the machine's** (no memory, no disk, a second program): settle that, then `--resume` or `--steps`. Do not raise the limits of tests.
 - **A very small project** uses `verify.mjs`, `check-records.mjs` and `record.mjs` and never notices the rest. Do not delete the others: they cost nothing, and their tests run only when a tool changed and at the milestone.
 - **A tool is wrong.** Fix it in a tooling step with a test that shows the mistake, not inside a slice. Its defaults are meant to be changed in the settings; if you have to change the code for that, a setting is missing.

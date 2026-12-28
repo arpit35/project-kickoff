@@ -4,7 +4,7 @@
 import { spawnSync } from 'node:child_process'
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { hostname, uptime } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 
 import { ROOT, commonDir, listTrees, slashes, trueCase } from './repo.mjs'
 import { alive, descendants, endTree, shownCommand, shownProcess } from './spawn.mjs'
@@ -56,12 +56,15 @@ export const withinEnv = () => ({ [WITHIN]: [...wrappers(), process.pid].join(',
 export const runsOfOthers = (cwd = ROOT) =>
   readRuns(cwd).filter((r) => r.alive && r.ownerAlive && r.owner !== process.pid && !wrappers().includes(r.owner))
 
+/** When this process began. */
+const BORN = Date.now() - process.uptime() * 1000
+
 /** Notes a started command until the function returned is called. A note that cannot be written stops nothing. */
 export function noteRun({ pid, command, slice = null, step = null, log = null, cwd = ROOT }) {
   const file = join(notesDir(cwd), `${pid}.json`)
   try {
     mkdirSync(notesDir(cwd), { recursive: true })
-    const note = { pid, owner: process.pid, tree: ROOT, slice, step, log, at: Date.now() }
+    const note = { pid, owner: process.pid, ownerBorn: BORN, tree: ROOT, slice, step, log, at: Date.now() }
     writeJson(file, { ...note, command: shownCommand(command) })
   } catch {
     return () => {}
@@ -69,8 +72,30 @@ export function noteRun({ pid, command, slice = null, step = null, log = null, c
   return () => rmSync(file, { force: true })
 }
 
-/** Every note, each with whether its owner and its own process are alive. One from before the last start is deleted. */
-export function readRuns(cwd = ROOT) {
+const bornNow = { at: 0, list: null }
+/** When the process with this number began, or null. Its list is slow to get on Windows, so one is good for a minute. */
+function bornOf(pid, processes) {
+  if (pid === process.pid) return BORN
+  if (processes === undefined && (Date.now() - bornNow.at > 60_000 || !bornNow.list?.some((p) => p.pid === pid)))
+    Object.assign(bornNow, { at: Date.now(), list: listProcesses() })
+  return (processes === undefined ? bornNow.list : processes)?.find((p) => p.pid === pid)?.born || null
+}
+
+/**
+ * Whether the owner of a note still lives. A number alone does not say so, because it is given out again: whoever has it
+ * now and began after the note was written is somebody else. When nobody can tell, it counts as the owner.
+ */
+function ownerLives({ owner, ownerBorn, at }, processes) {
+  if (!alive(owner)) return false
+  const born = bornOf(owner, processes)
+  return born === null || born <= at + SAME_MS || Math.abs(born - ownerBorn) < SAME_MS
+}
+
+/**
+ * Every note, each with whether its owner and its own process are alive. One from before the last start is deleted.
+ * `processes` is the list of them when the caller has it already.
+ */
+export function readRuns(cwd = ROOT, { processes } = {}) {
   const dir = notesDir(cwd)
   if (!existsSync(dir)) return []
   const booted = bootedAt()
@@ -81,7 +106,7 @@ export function readRuns(cwd = ROOT) {
       if (note.at < booted) rmSync(note.file, { force: true })
       return Number.isInteger(note.pid) && note.at >= booted
     })
-    .map((note) => ({ ...note, ownerAlive: alive(note.owner), alive: alive(note.pid) }))
+    .map((note) => ({ ...note, ownerAlive: ownerLives(note, processes), alive: alive(note.pid) }))
 }
 
 // ------------------------------------------------------------------ the process list
@@ -138,7 +163,7 @@ export function listProcesses(platform = process.platform) {
 const SAME_MS = 15_000
 
 /** The process that this tool runs in, noted so that nobody takes a later one with the same number for it. */
-export const myself = () => ({ pid: process.pid, host: hostname(), born: Date.now() - process.uptime() * 1000 })
+export const myself = () => ({ pid: process.pid, host: hostname(), born: BORN })
 
 /** Whether the process of a note made with `myself` still lives. Asks for the process list only when the number is in use. */
 export function stillRuns({ pid, host, born }) {
@@ -182,6 +207,14 @@ export function endRest(pid, began) {
   for (const child of rest) endTree(child.pid)
 }
 
+/** The processes that the repositories beside this one have noted as theirs, with all they started. */
+const notedBeside = (cwd, processes) =>
+  new Set(gitBeside(cwd).flatMap((git) => {
+    const dir = join(git, 'delivery/runs')
+    const notes = existsSync(dir) ? readdirSync(dir).map((name) => readJson(join(dir, name))) : []
+    return notes.flatMap((note) => [note?.pid, note?.owner]).filter(Number.isInteger).flatMap((id) => descendants(id, processes))
+  }))
+
 const howToEnd = (pid) => (process.platform === 'win32' ? `taskkill /T /F /PID ${pid}` : `kill -9 -- -${pid}`)
 
 /** Which of the repository's trees a command line names: the longest, so a worktree inside the main tree wins. */
@@ -192,11 +225,25 @@ export function treeNamed(command, trees, platform = process.platform) {
   return longest.find((tree) => line.includes(`${plain(tree)}/`)) ?? null
 }
 
+/** The other repositories in the folder that holds this one, as their git folders. */
+export function gitBeside(cwd = ROOT) {
+  const own = dirname(commonDir(cwd))
+  try {
+    return readdirSync(dirname(own)).map((name) => join(dirname(own), name, '.git')).filter((git) => dirname(git) !== own && existsSync(join(git, 'HEAD')))
+  } catch {
+    return []
+  }
+}
+
+/** Whether a command line names a place of its own, after its program: another project's then, when it is not ours. */
+const namesAPlace = (command) => /(?:^|[\s"'=])(?:[A-Za-z]:[\\/]|\/[^\s"'/]+\/)/.test(shownProcess(command, 10_000).replace(/^\S+/, ''))
+
 /**
- * The runs still going whose owner is gone (`leftovers`), and what is told and never counted (`others`): test runs of
- * this repository that no tool of ours started, and processes that may or may not be what a run left behind.
+ * The runs still going whose owner is gone (`leftovers`), and what is told and never counted among them (`others`): test
+ * runs of this repository that no tool of ours started. With `unsure: true` it may be anybody's, such as a run by a
+ * relative path whose parent is gone: it is shown, and nobody waits for it, stops for it or ends it.
  */
-export function findLeftovers({ patterns = [], cwd = ROOT, processes = listProcesses(), runs = readRuns(cwd) } = {}) {
+export function findLeftovers({ patterns = [], cwd = ROOT, processes = listProcesses(), runs = readRuns(cwd, { processes: processes ?? undefined }) } = {}) {
   const trees = listTrees(cwd).map((t) => t.path)
   const left = []
   const unsure = []
@@ -207,17 +254,23 @@ export function findLeftovers({ patterns = [], cwd = ROOT, processes = listProce
     for (const { pid } of found.filter((f) => f.sure))
       left.push({ pid, slice, step, tree, started: new Date(r.at).toISOString(), command, end: howToEnd(pid) })
     for (const { pid } of found.filter((f) => !f.sure))
-      unsure.push({ pid, command: shownProcess(processes.find((p) => p.pid === pid).command), note: `began after "${command}" was cut off, under its number: look before you end it` })
+      unsure.push({ pid, unsure: true, command: shownProcess(processes.find((p) => p.pid === pid).command), note: `began after "${command}" was cut off, under its number: look before you end it` })
   }
   if (!processes) return { leftovers: left, others: null }
   const ours = new Set([...runs.flatMap((r) => [r.owner, r.pid]), ...left.map((l) => l.pid)].flatMap((id) => descendants(id, processes)))
   const wanted = patterns.map((p) => new RegExp(p, 'i'))
-  const others = processes
+  const runsNow = processes
     .filter((p) => !ours.has(p.pid) && p.pid !== process.pid && p.pid !== process.ppid)
     .filter((p) => wanted.some((w) => w.test(p.command)) && !/language.?server|[\\/]extensions[\\/]|lsp/i.test(p.command))
-    .map((p) => ({ pid: p.pid, tree: treeNamed(p.command, trees), cpuS: p.cpuS, command: shownProcess(p.command) }))
-    .filter((p) => p.tree)
-  return { leftovers: left, others: [...others, ...unsure] }
+    .map((p) => ({ ...p, tree: treeNamed(p.command, trees) }))
+  const shown = ({ pid, tree, cpuS, command }) => ({ pid, tree, cpuS, command: shownProcess(command) })
+  // Outside Windows a process whose parent has ended belongs to number 1.
+  const isAlone = (p) => p.ppid <= 1 || !processes.some((q) => q.pid === p.ppid && q.born <= p.born)
+  const nameless = runsNow.filter((p) => !p.tree && !namesAPlace(p.command) && isAlone(p))
+  const theirs = nameless.length ? notedBeside(cwd, processes) : new Set()
+  for (const p of nameless.filter((q) => !theirs.has(q.pid)))
+    unsure.push({ ...shown(p), unsure: true, note: 'it names no repository, and whatever started it is gone: end it only when you started it' })
+  return { leftovers: left, others: [...runsNow.filter((p) => p.tree).map(shown), ...unsure] }
 }
 
 /**

@@ -69,17 +69,17 @@ Write the report as you go. Start no large test run before step 5: it would desc
    node research/delivery/tools/verify.mjs --slice S-NNN --check
    ```
 
-   It runs the tests the slice added or changed, once, with the static checks and the scans of the change, and a thing the slice changed
-   itself (an image, the local stack, a dependency) is built or scanned once. Everything else is the checkpoint's or the milestone's: you add
-   no older test, no second environment, no complete run and no job that runs elsewhere. Where the project set `verify.sliceTests` to `reached`, it also runs the tests
-   that use the changed files, and `--specs <files>` names more.
+   It runs the tests the slice added or changed, once, with the static checks and the scans of the change, and builds or scans what the
+   slice changed itself (an image, the local stack, a dependency). Where `verify.sliceTests` is `reached`, it also finds the older tests of
+   the code that uses the changed files, and `--specs <files>` adds one you suspect. Everything else is the checkpoint's or the milestone's:
+   no whole suite, no complete run, no job that runs elsewhere, and no second environment but the one a step brings itself for stored results.
    - Start it in the background and end your turn. Change no code, test, configuration or document until its last line: a run
      describes one tree, and a file that moves stops it.
    - Red? Read **all** failures first, fix them together, then `--check --after-fix`. Never the whole check again.
    - Cut off? `--resume` on the unchanged tree. One step again on the same tree: `--steps <step>`, only as often as the tool allows.
    - It counts when its last line says `"ok":true` and `"final":true`. That line names what keeps it from being final, and tools that are not
      installed; both go into the report.
-   - A test that failed and passed on the second try is still a defect. Fix the cause and prove it with `prove.mjs`, or record it.
+   - A test that failed and passed on the second try is still a defect. Fix the cause and prove it with `prove.mjs --cause "<why>"`, or record it.
    - Advisories the slice did not bring in do not block it. Name them in the report for the coordinator.
 6. **Record and verdict.** The report, the JSON record, then `node research/delivery/tools/check-records.mjs --validation S-NNN`.
 

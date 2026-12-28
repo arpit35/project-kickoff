@@ -2,6 +2,41 @@
 
 What is new in the skill, and what a project that is already set up has to do by hand. How such a project takes over a newer version: [references/upgrading.md](references/upgrading.md).
 
+## 1.4.1
+
+**A slice can run the tests of the code it touches, and still be quick**
+
+- With `"sliceTests": "reached"` the validator's check runs the slice's own tests and the older ones of the code that uses what changed, each once and in one browser. For code that most of the product uses it adds the main flows. The builder runs only the slice's own. A whole suite runs only where nobody can tell which of its tests use a file, and `--list-steps` names that file.
+- After a repair only the failed tests, those of the repaired code and the cheap checks run. Coverage that was measured before is kept, so no suite runs twice for its figure.
+- When a slice changes a stored picture or result, the test it belongs to runs, and not all of them.
+- `mainFlows` takes patterns, and the tools' own tests say when one finds nothing.
+
+**Once really means once**
+
+- The whole run of a milestone or a checkpoint has one record, also when it is made of several commands. A second one, or a suite that has run already, is refused. `--again "<why>"` lets it through and keeps the reason.
+- A slice that repairs a test which failed only sometimes says why it failed and proves it with a few runs. The long proof comes once for all of them, at the next checkpoint or in the milestone's pass (`prove.mjs --waiting`), and no milestone gets its `go` before that.
+- `next-slices.mjs` counts in one line how far the next checkpoint is.
+
+**Two projects on one computer leave each other alone**
+
+- A command that may be another project's is shown, and never counted, waited for or ended. `machine-lock.mjs status` names the locks that other repositories hold.
+- Whether the program that started a run still lives is known by when it began, and not only by its number, which another program may have by now.
+
+**The records say more, and stop you less**
+
+- Slices whose brief would be refused, because nobody has said which part of a cut feature builds which rule, are named long before their turn.
+- `record.mjs` asks for `--later` only while a check reads the tree. A measurement or a proof stops nothing, and a check that waits for the machine lock counts too.
+- `watch-stuck.mjs --once` tells an agent that ended its turn while its run goes on from one that works.
+
+**Corrected**
+
+- The short rules for agents forbade what the process asks: starting Docker when it is off, and pictures made in an image.
+- The order of a milestone's pass had every browser test run twice where its whole run already used all browsers.
+- The builder's definition now says when a run counts.
+- After a red run the way on is `--after-fix` alone, as the briefs say.
+- One of the tools' own tests could wait for ever, and one was red in a project that had shortened the tools' README.
+- What a project has to do by hand: [references/upgrading.md](references/upgrading.md), "1.4.0 → 1.4.1".
+
 ## 1.4.0
 
 A first real product was set up with 1.3.0. Every file it was given was compared with what its agents had to change, and this version takes that in.

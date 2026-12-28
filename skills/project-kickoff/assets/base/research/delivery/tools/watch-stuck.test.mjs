@@ -59,6 +59,32 @@ describe('what the watch thinks of an agent', () => {
   })
 })
 
+describe('an agent whose turn has ended while its run goes on', () => {
+  const NAME = 'agent-six6'
+  const ledger = LEDGER.replaceAll('agent-one', NAME)
+  const events = (...list) => {
+    const file = `.fake/claude/projects/p/session/subagents/agent-${NAME}.jsonl`
+    repo.write(file, list.map((e) => JSON.stringify(e)).join('\n'))
+    const past = Date.now() / 1000 - 600
+    utimesSync(join(repo.root, file), past, past)
+  }
+  const assistant = (...content) => ({ type: 'assistant', message: { content } })
+  const text = { type: 'text', text: 'The check runs now.' }
+  const run = { slice: 'S-001', alive: true, ownerAlive: true }
+  const verdict = async (more) => (await lookAtAgents({ ledger, runs: [run], waiting: [], idleMs: 3 * 3600_000, base: claude, ...more }))[0].verdict
+
+  it('is told from one that works', async () => {
+    events(assistant({ type: 'tool_use', name: 'Bash' }), { type: 'user' }, assistant(text), { type: 'system' })
+    assert.match(await verdict(), /^its turn has ended without a hand-back, and its run goes on/)
+    assert.match(await verdict({ runs: [], waiting: [{ slice: 'S-001' }] }), /^its turn has ended/)
+    assert.equal(await verdict({ runs: [], idleMs: 60_000 }), 'ORPHANED', 'nothing will wake it')
+    events(assistant(text), assistant(text, { type: 'tool_use', name: 'Bash' }))
+    assert.match(await verdict(), /^working/)
+    events(assistant(text), { type: 'user' })
+    assert.match(await verdict(), /^working/, 'it was woken and thinks')
+  })
+})
+
 describe('a run that stands still', () => {
   it('is one that used no processor time and wrote nothing for long, whatever its children did before', () => {
     const seen = new Map()

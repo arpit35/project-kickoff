@@ -7,6 +7,7 @@ import { checkPlan } from './lib/check.mjs'
 import { renderAll } from './lib/markdown.mjs'
 import { outline } from './lib/outline.mjs'
 import { buildersOf, loadPlan } from './lib/plan.mjs'
+import { refusedBriefs, refusedInWords } from './lib/split-rules.mjs'
 
 const USAGE = `Usage: node research/plan/build-roadmap.mjs [--strict] [--check | --outline] [--quiet]
 
@@ -15,7 +16,8 @@ recommended-flow.json and their links to the vision brief, the gaps and the comp
 they are sound, writes roadmap.json, feature-catalogue.md, features/*.md, decisions.md, slices.md,
 milestones.md, flow-and-examples.md and traceability.md.
 
-  --strict       what is unfinished also fails (use it from the end of planning on)
+  --strict       what is unfinished also fails (use it from the end of planning on), and one line names the planned
+                 slices whose brief would be refused
   --check        writes nothing; fails when a generated file is missing or out of date
   --outline      writes nothing; prints the plan in short, without ids, for an owner who reads it in a chat:
                  what each stage brings, what is not in it, what only they can answer
@@ -89,6 +91,8 @@ function main(argv) {
   const roadmap = withDate(roadmapOf(plan), readText(join(plan.dir, 'roadmap.json')), new Date())
   const files = Object.entries({ 'roadmap.json': toJson(roadmap), ...renderAll(plan) })
   const pathOf = (name) => join(plan.dir, ...name.split('/'))
+  const refused = strict ? refusedBriefs(plan) : []
+  if (refused.length) console.log(refusedInWords(refused))
   if (check) return reportStale(files.map(([name, text]) => [name, text, readText(pathOf(name))]), quiet)
   const written = files.filter(([name, text]) => writeText(pathOf(name), text)).length
   if (!quiet) {

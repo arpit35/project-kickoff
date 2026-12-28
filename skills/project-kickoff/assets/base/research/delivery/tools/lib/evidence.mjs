@@ -6,6 +6,7 @@ import { join } from 'node:path'
 import { readText } from '../../../plan/lib/cli.mjs'
 import { matcher } from './globs.mjs'
 import { writeWhole } from './processes.mjs'
+import { waitingProofs } from './proofs.mjs'
 import { commitOf, fingerprint, git, mapChanges, treeMap } from './repo.mjs'
 import { LOGS, statusOf } from './state.mjs'
 
@@ -147,9 +148,7 @@ function itemProblems(root, items, wanted) {
   return { problems, absent }
 }
 
-/** Whether a milestone is the last one of its release, which only the owner can close. */
-export const endsRelease = (milestones, milestone) =>
-  milestones.findLast((m) => m.release === milestone.release)?.id === milestone.id && (milestone.releaseGate ?? []).length > 0
+export { endsRelease } from './pass.mjs'
 
 /**
  * What speaks against the go of a milestone: `{ problems, absent, run }`. The owner's signature is not part of it.
@@ -171,6 +170,9 @@ export function goProblems(root, milestone, { file, record, slices, isRelease, r
   const deferred = (defects ?? []).filter((d) => d?.deferred === true)
   const waiting = deferred.filter((d) => slices.find((s) => s.id === d.followUp)?.status !== 'validated')
   if (waiting.length) bad(`a go leaves nothing open, and ${waiting.map((d) => d.id).join(', ')} has no follow-up slice that is validated`)
+
+  const unproven = recorded ? [] : waitingProofs(root).filter((row) => milestone.sliceIds?.includes(row.slice))
+  if (unproven.length) bad(`${unproven.length} repaired test(s) of its slices wait for their proof, such as ${unproven[0].test}: prove.mjs --slice ${milestone.id} --waiting`)
 
   const run = recorded ? readVerdict(root, milestone.id, 'full', recorded) : readRun(root, milestone.id, 'full', { runRecords })
   const said = record.runOfRecord ?? {}

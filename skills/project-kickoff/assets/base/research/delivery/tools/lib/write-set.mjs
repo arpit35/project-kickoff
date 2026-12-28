@@ -1,9 +1,10 @@
 // What a slice changed outside its write set. The lanes (worktree.mjs check) and the validator's brief both ask here,
 // so that they say the same.
 import { inWriteSet, matcher } from './globs.mjs'
+import { PROOFS } from './proofs.mjs'
 
 /** Every slice writes these, whatever its write set says. */
-const COMMON = ['research/delivery/reports/', 'research/delivery/briefs/']
+const COMMON = ['research/delivery/reports/', 'research/delivery/briefs/', PROOFS]
 
 /** The paths that the "Write set" of a brief allows: not those it names as another slice's. */
 export function writeSetIn(brief) {

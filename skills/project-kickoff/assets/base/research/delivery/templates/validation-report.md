@@ -16,7 +16,7 @@ Tier: [[FILL: full or light]] · Base: [[FILL: commit]] · Single pass
 | Run | Result |
 | --- | --- |
 | The implementer's own check | [[FILL: counts, red steps]] |
-| `--check`: the slice's own tests and yours, once | [[FILL: counts; coverage where the run measured it; older tests it was given, and why]] |
+| `--check`: the slice's own tests and yours, once | [[FILL: counts; coverage where the run measured it; older tests you added with `--specs`, and why]] |
 | `--after-fix`, `--resume` or a step again | [[FILL: what ran again and the result, or "none"]] |
 
 Last line: [[FILL: ok and final; tools it names as not installed, and what stayed unchecked]]

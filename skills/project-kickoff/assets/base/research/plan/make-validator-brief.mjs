@@ -132,12 +132,14 @@ export function renderValidatorBrief(slice, plan, { base, notes, implementerBrie
       '## Commands',
       [
         `1. \`git status --porcelain -uall\` and \`git diff --stat ${base}\`: what changed.`,
-        `2. While you review and fix: single test files only. Nothing runs the older tests for you, so ${SEARCH_OLDER}.`,
-        reaches
-          ? `3. \`${verify} --check --specs <files> --list-steps\` shows what the check would run and what it leaves for later. \`--specs\` names the older tests you have a reason to suspect and the check does not find itself; leave it out when there are none, and say why in the report.`
-          : `3. \`${verify} --check --list-steps\` shows what the check would run and what it leaves for later. It runs the slice's own tests and yours, and no others.`,
-        `4. \`${verify} --check${reaches ? ' --specs <files>' : ''}\`, once, when your fixes are in. Change no file while it runs.${reaches ? mainFlows(slice, plan) : ''}`,
-        `5. Red: read every failure, fix them together, then \`${verify} --after-fix${reaches ? ' --specs <files>' : ''}\`. Cut off: \`${verify} --resume\`. The run counts when its last line says \`"final":true\`.`,
+        `2. While you review and fix: single test files only. ${reaches ? 'The check knows only the older tests that an import or a folder leads to' : 'Nothing runs the older tests for you'}, so ${SEARCH_OLDER}.`,
+        `3. \`${verify} --check --list-steps\` shows what the check would run and what it leaves for later. ${
+          reaches
+            ? "Beside the slice's own tests and yours it runs the older ones of the code that uses what changed, each once. `runsWhole` names a suite that runs whole and the file that brings it. `--specs <files>` adds one you suspect and it does not find."
+            : "It runs the slice's own tests and yours, and no others."
+        }`,
+        `4. \`${verify} --check\`, once, when your fixes are in. Change no file while it runs.${reaches ? mainFlows(slice, plan) : ''}`,
+        `5. Red: read every failure, fix them together, then \`${verify} --after-fix\`. Cut off: \`${verify} --resume\`. The run counts when its last line says \`"ok":true\` and \`"final":true\`.`,
       ].join('\n'),
       `What each run covers, and why no slice runs everything: ${PROCESS}, section 15.`,
     ],

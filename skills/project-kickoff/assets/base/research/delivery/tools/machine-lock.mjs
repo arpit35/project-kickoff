@@ -5,7 +5,7 @@ import { loadConfig } from './lib/config.mjs'
 import { leftContainers } from './lib/containers.mjs'
 import { laneEnv, laneOf, openLanes } from './lib/lanes.mjs'
 import {
-  describeOwner, lockEnv, lockOwner, quietHolder, takeLock, waitForQuiet, waitWhileQuiet, waitingRuns,
+  describeOwner, lockEnv, lockOwner, otherLocks, quietHolder, takeLock, waitForQuiet, waitWhileQuiet, waitingRuns,
 } from './lib/lock.mjs'
 import { findLeftovers, noteRun, withinEnv } from './lib/processes.mjs'
 import { ROOT, UsageError, trueCase } from './lib/repo.mjs'
@@ -18,9 +18,10 @@ export const HELP = `usage: node research/delivery/tools/machine-lock.mjs <comma
                                     have ended and the computer is quiet, and says so when it stays busy
   light -- <program> <arguments…>   without the lock, for a short command beside another lane: it only waits while
                                     somebody measures
-  status                            who holds the lock and who waits, as JSON
+  status                            who holds the lock and who waits, as JSON, and which repositories beside this one hold theirs
   leftovers                         test runs whose owner is gone, and containers that a closed lane left or that keep
-                                    restarting, each with the command that ends it; exit 1 when there are any
+                                    restarting, each with the command that ends it; exit 1 when there are any. A line with
+                                    "unsure" may be another project's: it counts for nothing, and is ended only by its owner
 
 run and light take --slice <id> before the "--": the watch over the agents then knows whose command it is. In a lane it
 knows by itself. verify.mjs and prove.mjs take the lock by themselves. Use "run" for every other heavy command: a browser
@@ -30,12 +31,14 @@ function status() {
   const owner = lockOwner()
   const gone = owner && !alive(owner.pid)
   const waiting = waitingRuns().map(({ label, pid, tree, since }) => ({ label, pid, tree, since: new Date(since).toISOString() }))
+  const beside = otherLocks().map((o) => ({ repository: o.repository, by: o.owner.label, pid: o.owner.pid, since: o.owner.since }))
   console.log(JSON.stringify({
     lock: owner ? 'held' : 'free',
     ...(owner?.quiet ? { quiet: true } : {}),
     ...(owner ? { by: owner.label, pid: owner.pid, slice: owner.slice, tree: owner.tree, since: owner.since } : {}),
     ...(gone ? { note: 'its process is gone; the next run takes the lock over by itself' } : {}),
     waiting,
+    ...(beside.length ? { otherRepositories: beside } : {}),
   }))
   return 0
 }
@@ -45,11 +48,13 @@ function leftovers() {
   const found = findLeftovers({ patterns: verify.leftovers })
   const containers = leftContainers(project.slug, openLanes())
   for (const l of [...found.leftovers, ...containers.left, ...containers.up]) console.log(JSON.stringify(l))
-  for (const o of found.others ?? []) console.log(JSON.stringify({ notOurs: true, ...o }))
+  const unsure = found.others?.filter((o) => o.unsure) ?? []
+  for (const o of found.others ?? []) console.log(JSON.stringify(o.unsure ? o : { notOurs: true, ...o }))
   console.log(JSON.stringify({
     leftovers: found.leftovers.length + containers.left.length,
     ...(containers.note ? { containers: containers.note } : {}),
-    ...(found.others === null ? { note: 'this system did not list its processes' } : { notOurs: found.others.length }),
+    ...(found.others === null ? { note: 'this system did not list its processes' } : { notOurs: found.others.length - unsure.length }),
+    ...(unsure.length ? { unsure: unsure.length } : {}),
   }))
   return found.leftovers.length + containers.left.length ? 1 : 0
 }

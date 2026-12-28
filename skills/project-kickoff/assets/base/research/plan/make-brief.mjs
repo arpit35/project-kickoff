@@ -119,7 +119,7 @@ export function renderBrief(slice, plan, options = {}, lane = null) {
     slice.uiTooling && uiSection(slice, plan),
     slice.risks?.length && ['## Risks', bullets(slice.risks)],
     options.notes && ['## Notes of the coordinator', options.notes],
-    howToWork(slice, features, report, { lane, plan }),
+    howToWork(slice, features, report, lane),
     ['## Standing rules', standingRules(plan.root)],
   )
 }
@@ -246,18 +246,14 @@ function laneSection(slice, lane, report, root) {
   ]
 }
 
-function howToWork(slice, features, report, { lane, plan }) {
+function howToWork(slice, features, report, lane) {
   const ledger = lane ? 'Leave the ledger alone' : 'Set your own row in `research/PROGRESS.md` (find it with a search) and no other'
   const own = `${VERIFY} --slice ${slice.id} --own`
-  const reaches = plan.config.verify.sliceTests === 'reached'
-  const check = reaches
-    ? `\`${own} --tests <files>\`. It finds your new and changed tests itself; \`--tests\` names older test files you have a reason to think you broke, and is left out when there are none.`
-    : `\`${own}\`. It finds your new and changed tests itself and runs no others. So before it, ${SEARCH_OLDER}: they are then tests of this slice.`
   return [
     '## How to work',
     [
       `1. **One ${features.length ? 'feature' : 'part of the scope'} at a time**, with its tests, in the order above. Then write its section in \`${report}\` (template: \`research/delivery/templates/implementation-report.md\`) before you write code for the next. That section is your checkpoint. If the report exists, an earlier run was cut off: read it and the current diff, and go on with the first part that has no section.`,
-      `2. **Your own check, once**, when everything is built: ${check} Red: read every failure, fix them together, then \`${own} --after-fix\`. Cut off: \`${VERIFY} --slice ${slice.id} --resume\`. What runs where, and why no more than this: ${PROCESS}, section 15.`,
+      `2. **Your own check, once**, when everything is built: \`${own}\`. It finds your new and changed tests itself and runs no others. So before it, ${SEARCH_OLDER}: they are then tests of this slice. Red: read every failure, fix them together, then \`${own} --after-fix\`. Cut off: \`${VERIFY} --slice ${slice.id} --resume\`. What runs where, and why no more than this: ${PROCESS}, section 15.`,
       `3. **Done** means every box of ${PROCESS}, section 6, and every criterion above with its evidence in the report.`,
       `4. **Hand back** when the report's first line is \`Status: implemented\` or \`Status: blocked: <reason>\` and \`${RECORDS} --implementation ${slice.id}\` passes. ${ledger}. A full context is no reason to stop: it is compacted, you read your report and the diff, and go on.`,
     ].join('\n'),

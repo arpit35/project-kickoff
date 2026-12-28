@@ -23,7 +23,9 @@ before(() => {
   })
 })
 after(() => repo.remove())
-const prove = (...args) => repo.run('prove', ['--slice', 'S-001', ...args])
+const prove = (...args) => repo.run('prove', ['--slice', 'S-001', '--cause', 'it did not wait for the list', ...args])
+const LIST = 'research/delivery/proofs-waiting.json'
+const waiting = () => JSON.parse(repo.read(LIST)).waiting
 /** Test cases of a report: one that passed for each name. */
 const passed = (...titles) => titles.map((name) => `<testcase classname="tests/day.test.ts" name="${name}"/>`).join('')
 const COUNTS = passed('the day › counts (today)')
@@ -41,7 +43,7 @@ describe('a proof', () => {
 
   it('runs as often as the settings say for a slice and for a milestone, and says when it was asked for less', async () => {
     repo.fake('unit', { cases: COUNTS })
-    const times = async (slice, ...more) => (await repo.run('prove', ['--slice', slice, 'tests/day.test.ts::counts (today)', ...more])).last
+    const times = async (slice, ...more) => (await repo.run('prove', ['--slice', slice, '--cause', 'x', 'tests/day.test.ts::counts (today)', ...more])).last
     const [slice, milestone, less] = [await times('S-002'), await times('M1'), await times('M1', '--times', '2')]
     assert.deepEqual([slice.times, slice.enough, milestone.times, milestone.enough], [4, true, 6, true])
     assert.deepEqual([less.ok, less.enough, less.line], [true, false, '2 runs passed, none failed; not enough, verify.proofRuns asks for 6'])
@@ -58,6 +60,35 @@ describe('a proof', () => {
     assert.deepEqual(repo.calls().map((c) => c.args.slice(0, 2)), [['tests/day.test.ts', '(?:counts|ends \\(now\\))'], ['e2e/day\\.spec\\.ts', '--repeat=1']])
     repo.fake('unit', { cases: passed('counts') })
     assert.match((await prove('tests/day.test.ts::counts', 'tests/day.test.ts::ends (now)')).err, /"ends \(now\)" in its title ran/)
+  })
+
+  it('names its cause in a slice, and then waits for the runs of the milestone, which empty the list', async () => {
+    repo.write(LIST, { waiting: [] })
+    const nameless = await repo.run('prove', ['--slice', 'S-001', 'tests/day.test.ts::counts'])
+    assert.equal(nameless.code, 2)
+    assert.match(nameless.err, /--cause/)
+    repo.fake('unit', { cases: passed('counts', 'ends') })
+    repo.fake('e2e', { cases: passed(...Array(4).fill('opens')) })
+    await prove('tests/day.test.ts::ends', '--times', '1')
+    assert.deepEqual(waiting(), [], 'one run is no proof')
+    const slice = await prove('tests/day.test.ts::counts', 'web/e2e/day.spec.ts::opens', '--browsers', 'two')
+    assert.equal(slice.last.waiting, 2, slice.out + slice.err)
+    assert.deepEqual(waiting().map(({ test, slice: s, cause, browsers }) => [test, s, cause, browsers]), [
+      ['web/tests/day.test.ts::counts', 'S-001', 'it did not wait for the list', ['two']], ['web/e2e/day.spec.ts::opens', 'S-001', 'it did not wait for the list', ['two']],
+    ])
+    assert.equal((await prove('--waiting')).code, 2, 'not for a slice')
+    repo.write(LIST, { waiting: [...waiting(), { test: 'web/tests/gone.test.ts::x', slice: 'S-002', cause: 'x' }] })
+    repo.calls()
+    repo.fake('e2e', { cases: passed(...Array(6).fill('opens')) })
+    repo.fake('unit', { cases: passed('counts'), codes: [1, 1], red: true })
+    const red = await repo.run('prove', ['--slice', 'M1', '--waiting'])
+    assert.deepEqual([red.code, red.last.failed, red.lines[0].gone], [1, 1, ['web/tests/gone.test.ts::x']], red.out + red.err)
+    assert.deepEqual(waiting().map((w) => w.test), ['web/tests/day.test.ts::counts'], 'what held is proven, whatever failed beside it')
+    assert.deepEqual(repo.calls().filter((c) => c.name === 'e2e').map((c) => c.args[2]), ['--project=two', '--project=two'])
+    repo.fake('unit', { cases: passed('counts') })
+    assert.equal((await repo.run('prove', ['--slice', 'M1', '--waiting'])).code, 0)
+    assert.deepEqual(waiting(), [])
+    assert.match((await repo.run('prove', ['--slice', 'M1', '--waiting'])).last.line, /no repaired test waits/)
   })
 
   it('runs a step of the project beside it, and leaves nothing of that running', async () => {

@@ -39,7 +39,7 @@ Feature first: a feature owns its components, state, types and helpers, so that 
 - `src/components/layout/`: the shell shared by all routes. It owns the header, the skip link and the one `main`; a page renders none of them.
 - `src/pages/`: one file a route, composing features. Every route is declared once, in `src/lib/routes.ts`, and loaded lazily.
 - `src/hooks/`, `src/stores/`, `src/lib/`: only what several features use. What one feature uses lives in that feature.
-- `tests/unit/`, `tests/component/`, `e2e/`: tests, each with its `helpers/`. `tests/guards/` holds lists and rules to the code. A slice adds its new thing to those lists; the guards run at every checkpoint.
+- `tests/unit/`, `tests/component/`, `e2e/`: tests, each with its `helpers/`. `tests/guards/` holds lists and rules to the code. A slice adds its new thing to those lists; the guards run at every checkpoint, and with `sliceTests: reached` in each validator's check.
 
 ## Code
 

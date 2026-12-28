@@ -70,6 +70,12 @@ for (const [name, modules, form] of [
   });
 }
 
+test('the README of the tools shows a steps file for every kind of part, and the tools judge each of them', () => {
+  const readme = readFileSync(path.join(SKILL_DIR, 'assets/base/research/delivery/tools/README.md'), 'utf8');
+  const examples = [...readme.matchAll(/^```json\r?\n(\{\r?\n[\s\S]*?\n\})\r?\n```/gm)].filter(([, text]) => JSON.parse(text).steps);
+  assert.ok(examples.length > 4, `found ${examples.length}: units.test.mjs of the tools finds them by the same form`);
+});
+
 const LEDGER = 'research/PROGRESS.md';
 const REPORT = 'research/reports/gaps-and-recommendations.md';
 

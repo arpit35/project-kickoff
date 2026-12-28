@@ -42,7 +42,7 @@ test('the validator is told what lies outside the write set, and what of it the 
   commitAll(root)
   implementer(root, 'S-002', '--no-touch', 'src/other.ts')
   const line = () => /^Changed outside it.*$/m.exec(validator(root, 'S-002', '--stdout').stdout)?.[0]
-  writeDocs(root, { 'src/s-002/a.ts': 'mine\n', 'research/PROGRESS.md': 'the coordinator writes here\n', 'research/delivery/reports/S-002-implementation.md': 'Status: implemented\n' })
+  writeDocs(root, { 'src/s-002/a.ts': 'mine\n', 'research/PROGRESS.md': 'the coordinator writes here\n', 'research/delivery/briefs/S-003.md': 'and here\n', 'research/delivery/reports/S-002-implementation.md': 'Status: implemented\n' })
   assert.equal(line(), 'Changed outside it: none.')
   writeDocs(root, { 'src/other.ts': 'x\n', 'package.json': '{}\n' })
   assert.match(line(), /^Changed outside it: `package\.json`, `src\/other\.ts`\. Not named in the report: all of these\./)
@@ -140,7 +140,7 @@ test('the milestone brief says what ran before it, and proves all repaired tests
   assert.match(brief({}), /The slices ran their own tests only, and since the last checkpoint nobody ran the others, so expect red tests/)
   assert.doesNotMatch(brief({ checkpointEvery: 0 }), /checkpoint/)
   assert.match(brief({ sliceTests: 'reached' }), /No slice ran the whole suite, so expect/)
-  assert.match(brief({ proofRuns: 7 }), /\*\*After a fix\*\*[^\n]*\n\d+\. \*\*Proofs, once, when the last repair is in\*\*: .*7 runs each: `node research\/delivery\/tools\/prove\.mjs --slice M1 /)
+  assert.match(brief({ proofRuns: 7 }), /\*\*After a fix\*\*[^\n]*\n\d+\. \*\*Proofs, once, when the last repair is in\*\*: .*7 runs each: `node research\/delivery\/tools\/prove\.mjs --slice M1 --waiting /)
 })
 
 test('the milestone brief says what its matrix leaves out, and why', (t) => {

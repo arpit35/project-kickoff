@@ -63,6 +63,7 @@ const WRITTEN_LATER = [
   [/^research\/plan\/(roadmap\.json|(milestones|slices|decisions)\.md)$/, 'build-roadmap.mjs writes them'],
   [/^research\/artifact\/dist(\/|$)/, 'build-data.mjs builds it in K7'],
   [/^research\/delivery\/(logs|briefs|reports|milestones)(\/|$)/, 'the delivery tools and agents write there'],
+  [/^research\/delivery\/proofs-waiting\.json$/, 'prove.mjs writes it with the first repaired test'],
   [
     /^research\/delivery\/pull-requests\.md$/,
     'K6 copies it from assets/team/ when changes need an approval or several people build',

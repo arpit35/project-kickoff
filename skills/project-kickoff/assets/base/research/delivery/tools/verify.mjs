@@ -9,7 +9,10 @@ import { inOrder, isWhole, loadConfig } from './lib/config.mjs'
 import { execute } from './lib/execute.mjs'
 import { notesOf, ownLeftOut, readersOf, runByNone, unscanned, whyNotFinal } from './lib/final.mjs'
 import { laneEnv, laneOf } from './lib/lanes.mjs'
+import { matcher } from './lib/globs.mjs'
 import { describeLoad } from './lib/load.mjs'
+import { measuredFile, measuredIn } from './lib/measured.mjs'
+import { carried, wholeRun, wideSteps } from './lib/pass.mjs'
 import { notAgain, planFix, planStep } from './lib/plan.mjs'
 import { readJson } from './lib/processes.mjs'
 import { isHere, missingPrograms, waysOut } from './lib/programs.mjs'
@@ -43,6 +46,7 @@ options:
   --slice                   may be left out for --checkpoint, which belongs to the milestone in work
   --tests, --specs <files>  older test files to add, from the repository's root; "none" for none
   --base <commit>           the commit before the slice's work (default: from the brief, the branch, or HEAD)
+  --again "<why>"           a second whole run of a milestone or a checkpoint, which is refused without a reason
 With --own, --check, --checkpoint or --full, --after-fix, --resume and --steps take that run instead of the newest one.
 exit: 0 it counts (final; for --steps alone: green), 1 it does not, 2 wrong use, 4 stopped early
 The last line says what keeps it from being final and how to go on.`
@@ -66,7 +70,7 @@ export function parseArgs(argv) {
       args.mode = flags[word]
     } else if (['--after-fix', '--resume', '--list-steps', '--load-table'].includes(word))
       args[word.slice(2).replace(/-(\w)/g, (_, c) => c.toUpperCase())] = true
-    else if (word === '--slice' || word === '--base') {
+    else if (word === '--slice' || word === '--base' || word === '--again') {
       args[word.slice(2)] = argv[++i]
       if (!argv[i] || argv[i].startsWith('--')) throw new UsageError(`${word} needs a value`)
     } else if (lists[word]) {
@@ -86,6 +90,7 @@ export function parseArgs(argv) {
     if (!args.listSteps) throw new UsageError('say what to run: --own, --check, --checkpoint, --full, --after-fix, --resume or --steps')
     args.mode = 'check'
   }
+  if (args.again && (args.afterFix || args.resume)) throw new UsageError('--again is for a whole run, or for --steps')
   args.kind = args.afterFix ? 'after-fix' : args.resume ? 'resume' : args.steps.length ? 'steps' : 'run'
   return args
 }
@@ -104,19 +109,20 @@ function contextOf({ args, config, mode, folder, map, base, named, fresh }) {
   }
   const planned = readJson(join(ROOT, 'research/plan/slices.json'))?.slices?.find((s) => s.id === args.slice)
   return {
-    config, mode, folder, base, slice: args.slice, root: slashes(ROOT), logs: slashes(logsOf(args.slice)),
+    config, mode, folder, base, paths, slice: args.slice, root: slashes(ROOT), logs: slashes(logsOf(args.slice)),
     changed: changedSince(base), named, fresh, sharedSlice: planned?.sharedCode === true,
     selector: makeSelector({ config, paths, read }),
     exists: (p) => existsSync(join(ROOT, p)),
     hasProgram: isHere,
     isInstalled: (step) => isInstalled(step, map),
+    measured: (step) => measuredIn(measuredFile(join(logsOf(args.slice), folder), step.id), map),
   }
 }
 
 const wayOn = (args, state) => ({
   anew: `${ME} --slice ${args.slice} --${state.mode}`,
   resume: `${ME} --slice ${args.slice} --${state.mode} --resume`,
-  afterFix: `${ME} --slice ${args.slice} --${state.mode} --after-fix --specs <tests of the code you fixed>`,
+  afterFix: `${ME} --slice ${args.slice} --${state.mode} --after-fix`,
 })
 const goingOn = (args, state) => {
   if (state && statusOf(state) === 'running')
@@ -125,9 +131,13 @@ const goingOn = (args, state) => {
 
 /** The base, the mode and the run to go on with; for a run that starts anew there is none. */
 function startingPoint(args, config, treeId) {
-  const last = args.kind === 'run' ? null : args.mode ? loadState(args.slice, args.mode) : newestState(args.slice)
-  goingOn(args, last)
+  const { steps } = config.verify
+  const found = args.kind === 'run' && (args.listSteps || !isWhole(args.mode)) ? null : args.mode ? loadState(args.slice, args.mode) : newestState(args.slice)
+  goingOn(args, found)
   if (args.kind === 'run' && !args.listSteps) goingOn(args, loadState(args.slice, args.mode))
+  const ways = found && wayOn(args, found)
+  const last = args.kind === 'run' ? wholeRun(found, { steps, treeId, again: args.again, ways }) : found
+  if (args.kind === 'steps') wideSteps(found, { ids: args.steps, steps, treeId, again: args.again, ways })
   // Steps by themselves belong to the run of this very tree, or to none.
   const joined = args.kind === 'steps' && !(last?.run.treeId === treeId && last.run.status === 'ended') ? null : last
   if (!joined && (args.afterFix || args.resume))
@@ -153,10 +163,12 @@ function decide(args, config) {
   // A test that was named once stays named, or the run would forget it when its step had to wait.
   const before = joined?.named ?? []
   const named = union(before.filter((p) => paths.has(p)), fresh)
-  const folder = args.kind === 'steps' && !joined ? ALONE : mode
+  // Steps of a milestone that are named before its whole run are the first part of it, and not a run of their own.
+  const isPart = isWhole(mode) && args.mode && !loadState(args.slice, mode)
+  const folder = args.kind === 'steps' && !joined && !isPart ? ALONE : mode
   const ctx = contextOf({ args, config, mode, folder, map, base, named, fresh })
   const about = { mode, folder, map, treeId, base, baseFrom, joined, named, gone: before.filter((p) => !paths.has(p)), changed: ctx.changed }
-  if (args.kind === 'run') return { ...about, plans: steps.map((s) => planStep(s, ctx)) }
+  if (args.kind === 'run') return { ...about, plans: steps.map((s) => carried(s, joined?.steps[s.id], planStep(s, ctx))) }
   if (args.kind === 'steps') return { ...about, plans: plansOfNamed(args, config, ctx, joined) }
 
   const changedIn = new Map()
@@ -208,7 +220,10 @@ function openState(args, plan) {
     joined.run = { ...joined.run, ...newRun({ [past]: true, stop: undefined }) }
     return joined
   }
+  const past = args.again ? loadState(args.slice, folder)?.again ?? [] : []
   const state = joined ?? freshState({ slice: args.slice, name: folder, mode, base, baseFrom })
+  if (args.again) state.again = [...past, args.again]
+  if (folder === 'full' && (args.kind === 'run' || !joined)) state.complete = args.kind === 'run' // some steps alone are a part of it
   const todo = plans.filter((p) => p.run)
   state.run = newRun({
     kind: args.kind, treeId, pastChecks: args.kind === 'steps', pastPrograms: args.kind === 'steps',
@@ -238,7 +253,7 @@ function list(plan, verify) {
     const p = byId.get(step.id)
     if (!p) continue
     const commands = p.commands?.map((c) => shownCommand(c.join(' '), 600))
-    const { id, commands: _words, repeats, kept, reasons, copies: _copies, tests: _tests, handed: _handed, mustRun: _must, ...rest } = p
+    const { id, commands: _words, repeats, kept, reasons, copies: _copies, tests: _tests, handed: _handed, mustRun: _must, because: _file, joins: _joins, ...rest } = p
     say({ step: id, ...rest, ...(kept ? { kept } : {}), ...(repeats > 1 ? { repeats } : {}), ...(reasons ? { tests: reasons } : {}), ...(commands ? { commands } : {}) })
   }
   const idsWhere = (isOne) => plan.plans.filter(isOne).map((p) => p.id)
@@ -249,6 +264,8 @@ function list(plan, verify) {
   say({
     listed: true, mode: plan.mode, sliceTests: verify.sliceTests, base: plan.base, baseFrom: plan.baseFrom, changed: plan.changed.length,
     runs: steps.filter(runs).map((s) => s.id),
+    // The suites that run whole although this is one slice, each with the file that brought it.
+    ...(isWhole(plan.mode) ? {} : { runsWhole: Object.fromEntries(steps.filter((s) => planned(s).whole && (s.tests || s.kind === 'unit')).map((s) => [s.id, planned(s).because])) }),
     leftToValidator: idsWhere((p) => p.later === 'validator'), leftToCheckpoint: idsWhere((p) => p.later === 'checkpoint'),
     leftToMilestone: idsWhere((p) => p.later === 'milestone'),
     notSetUp: idsWhere((p) => p.notSetUp), notInstalled: idsWhere((p) => p.notInstalled),
@@ -289,8 +306,8 @@ function finish(args, state, config) {
   const red = records.filter((r) => r.ok === false)
   const changed = changedSince(state.base)
   const why = whyNotFinal(state, { config, treeNow, changed })
-  const flows = new Set(config.verify.mainFlows)
-  const brokenFlows = red.flatMap((r) => r.failedTests ?? []).filter((t) => flows.has(t.file))
+  const isFlow = matcher(config.verify.mainFlows)
+  const brokenFlows = red.flatMap((r) => r.failedTests ?? []).filter((t) => t.file && isFlow(t.file))
   const advisories = join(logsOf(args.slice), 'advisories.md')
   state.final = why.length === 0
   state.ok = red.length === 0 && state.run.status === 'ended' && !state.run.todo.length && records.some((r) => r.ok)
@@ -300,6 +317,7 @@ function finish(args, state, config) {
   say({
     done: true, ok: state.ok, final: state.final, slice: args.slice, mode: state.mode,
     ...(state.mode === 'full' ? { complete: state.complete } : {}),
+    ...(state.again ? { again: state.again } : {}),
     green: records.filter((r) => r.ok).length, red: red.map((r) => r.step),
     ...(why.length ? { notFinal: why } : {}),
     ...(state.run.stop ? { stopped: state.run.stop } : {}),
