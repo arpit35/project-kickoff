@@ -88,7 +88,7 @@ export function statusOf(state) {
   return stillRuns(state.run) ? 'running' : 'cut off'
 }
 
-const FACTS = ['unmapped', 'shared', 'mainFlows', 'leftOut', 'gate', 'handed', 'later', 'notSetUp', 'notInstalled', 'off']
+const FACTS = ['unmapped', 'shared', 'mainFlows', 'leftOut', 'gate', 'measuresAnew', 'handed', 'later', 'notSetUp', 'notInstalled', 'off']
 /** What of a step's plan belongs in its record. */
 export const factsOf = (plan) => Object.fromEntries(FACTS.filter((key) => plan[key] !== undefined).map((key) => [key, plan[key]]))
 
@@ -96,13 +96,14 @@ export const union = (a = [], b = []) => [...new Set([...a, ...b])]
 
 /**
  * Puts a step's new record in place of the old one, which is kept in short. A run after a fix covers a part, so what an
- * earlier green run has shown stays true beside it: the tests it had, and that the coverage was judged.
+ * earlier green run has shown stays true beside it: the tests it had, and that the coverage was judged, unless a fix has
+ * changed what the coverage counts.
  */
 export function mergeRecord(state, record) {
   const old = state.steps[record.step]
   const again = Boolean(old) && old.ok !== undefined
   const merged = { ...record, attempts: again ? old.attempts + 1 : 1 }
-  if (record.gate) merged.gate = !record.ok ? 'missing' : again && old.gate === 'judged' && record.gate !== 'none' ? 'judged' : record.gate
+  if (record.gate) merged.gate = !record.ok ? 'missing' : again && old.gate === 'judged' && record.gate !== 'none' && !record.measuresAnew ? 'judged' : record.gate
   const greenTree = !record.ok && (old?.ok ? old.treeId : old?.greenTree)
   if (greenTree) merged.greenTree = greenTree
   if (again) {

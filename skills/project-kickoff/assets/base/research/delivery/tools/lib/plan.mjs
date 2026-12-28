@@ -6,7 +6,7 @@ import { posix } from 'node:path'
 import { isWhole } from './config.mjs'
 import { testsOf } from './final.mjs'
 import { matcher } from './globs.mjs'
-import { inBatches, lineLength, lineLimit, takesTests as picks, usesPlaceholder } from './commands.mjs'
+import { expand, inBatches, lineLength, lineLimit, partName, takesTests as picks, usesPlaceholder } from './commands.mjs'
 import { programOf } from './programs.mjs'
 
 const skip = (step, why, more = {}) => ({ id: step.id, run: false, why, ...more })
@@ -45,10 +45,11 @@ const browsersOf = (step, ctx) => (ctx.mode === 'full' ? step.browsers?.full : s
 /** A milestone runs everything once, so it has to show every failure the first time. The other runs may give up early. */
 const stopAfterOf = (step, ctx) => (ctx.mode === 'full' ? 0 : (step.stopAfter ?? 0))
 const valuesOf = (step, ctx) => ({
-  base: ctx.base, slice: ctx.slice, logs: ctx.logs, root: ctx.root, step: step.id, coverage: ctx.config.verify.coverage,
-  repeats: repeatsOf(step, ctx), stopAfter: stopAfterOf(step, ctx), report: `${folderOf(ctx)}/${step.id}.xml`,
-  changedDir: `${folderOf(ctx)}/${step.id}-files`,
+  base: ctx.base, slice: ctx.slice, logs: ctx.logs, root: ctx.root, coverage: ctx.config.verify.coverage,
+  repeats: repeatsOf(step, ctx), stopAfter: stopAfterOf(step, ctx), changedDir: `${folderOf(ctx)}/${step.id}-files`,
 })
+/** The values that differ between the commands of one step. */
+const valuesOfPart = (step, ctx, nth) => ({ step: partName(step.id, nth), report: `${folderOf(ctx)}/${partName(step.id, nth)}.xml` })
 
 /**
  * Whether these words judge the coverage that the slice owes: 'judged' for all of it, 'part' for some of its files,
@@ -78,7 +79,8 @@ function job(step, ctx, argv, why, { files = [], tests = [], reasons = {}, whole
   // A list that is too long for one command goes in parts, and each part adds to what the ones before it have measured:
   // by the form for single tests after another run, or by changed-coverage.mjs, which judges with the last one.
   const later = argv === step.scoped && name === 'tests' && !step.coverageArgs && picks(step.rerun) ? [...step.rerun, ...more] : withCoverage
-  const commands = [...extra, ...inParts.flatMap((part) => inBatches(withCoverage, part, name, { later }))]
+  const own = inParts.flatMap((part) => inBatches(withCoverage, part, name, { later }))
+  const commands = [...extra, ...own.map((words, i) => expand(words, { values: valuesOfPart(step, ctx, extra.length + i) }))]
   const isInParts = argv === step.scoped && Boolean(step.coverageArgs) && commands.length > 1
   const repeats = usesPlaceholder(argv, 'repeats') ? 1 : repeatsOf(step, ctx)
   const isTest = step.tests ? matcher(step.tests) : () => false
@@ -365,46 +367,64 @@ function onTopOfMeasured(step, ctx, { before, again, failed, fixed }) {
   return files.length ? { ...job(step, ctx, step.scoped, why, { ...more, files }), joins: true } : null
 }
 
+/**
+ * The changed file that says what the coverage counts, or undefined. What was measured before it holds no longer: lines
+ * that do not count any more would stay in the figure, and new ones would stay out of it.
+ */
+function countsAnew(step, { gate }, fixed) {
+  const counts = step.coverageArgs ? gate && gate !== 'none' : step.coverageSettings
+  return counts ? fixed.find((c) => matcher(step.coverageSettings ?? step.wholeWhen ?? [])(c.path)) : undefined
+}
+
 function afterFix(step, ctx, now, before, fixed, sinceGreen) {
   const removed = (before?.failedFiles ?? []).filter((f) => !ctx.exists(f))
   const more = removed.length ? { removedTests: removed } : {}
   const anew = (why) => ({ ...now, why: `${why}; ${now.why}`, ...more })
   if (!now.run) return { ...now, ...more }
   if (before?.ok === undefined) return anew('it had not run')
-  if (before.settings !== settingsId(step)) return anew('its settings changed')
+  if (before.settings !== settingsId(step)) return { ...anew('its settings changed'), measuresAnew: true }
 
   const isTest = step.tests ? matcher(step.tests) : () => false
-  const unseen = ctx.named.filter((t) => before.handed !== 'all' && !before.handed?.includes(t))
-  const again = forChange(step, ctx, fixed, { fix: true, named: [...ctx.fresh, ...unseen] })
   // What the whole run of a milestone or a checkpoint has shown is not shown a second time.
   const isOver = isWhole(ctx.mode) && Boolean(step.tests)
+  const rules = countsAnew(step, now, fixed)
+  if (rules && !isOver) return { ...anew(`${rules.path} says what the coverage counts`), measuresAnew: true }
+  // Only all of its tests can measure it then. That comes once, by --steps, when the last fix is in.
+  const waits = isOver && Boolean(step.coverageArgs) && (Boolean(rules) || (before.ok && before.gate === 'missing'))
+  const open = waits ? { gate: 'missing', measuresAnew: true } : {}
+  const unseen = ctx.named.filter((t) => before.handed !== 'all' && !before.handed?.includes(t))
+  const again = forChange(waits ? { ...step, coverageArgs: undefined } : step, ctx, fixed, { fix: true, named: [...ctx.fresh, ...unseen] })
   if (before.ok) {
     if (!isOver && now.gate === 'judged' && fixed.some((c) => c.deleted && isTest(c.path))) return anew('a test is gone, and only all of them show the coverage')
     if (!isOver && !again.run && now.gate === 'judged' && present(fixed, matcher(step.sources)).length) return anew('the fix wrote code that no test is known for')
     const { unmapped } = again
-    return again.run ? { ...again, ...(step.coverageArgs ? { joins: true } : {}) } : { id: step.id, run: false, kept: true, why: `green before the fix; ${again.why}`, ...(unmapped ? { unmapped } : {}) }
+    if (again.run) return { ...again, ...(step.coverageArgs && !waits ? { joins: true } : open) }
+    return { id: step.id, run: false, kept: true, why: `green before the fix; ${again.why}`, ...(unmapped ? { unmapped } : {}), ...open }
   }
   // A linter or a scan that is red does not say of each file whether it was green. What was green before stays so.
   const since = !step.tests && sinceGreen?.length ? forChange(step, ctx, sinceGreen, { fix: true }) : null
   if (since?.files) return { ...since, why: `it was red; ${since.files.length} file(s) changed since it was green`, ...more }
   if (before.repeats < now.repeats) return anew(`it was red in round ${before.repeats} of ${now.repeats}, so the others have not run as often as asked`)
   const failed = (before.failedFiles ?? []).filter((f) => ctx.exists(f))
-  if (now.gate && now.gate !== 'none') {
+  if (now.gate && now.gate !== 'none' && !waits) {
     const joined = onTopOfMeasured(step, ctx, { before, again, failed, fixed })
     if (joined) return { ...joined, ...more }
     if (!isOver) return anew('it was red, and nothing of its coverage was kept')
   }
   const argv = picks(step.rerun) ? step.rerun : picks(step.scoped) ? step.scoped : null
-  if (again.whole) return { ...again, ...more }
+  if (again.whole) return { ...again, ...more, ...open }
   if (!argv || !failed.length || before.unnamed) return anew('it was red')
   const reasons = { ...Object.fromEntries(failed.map((t) => [t, 'it failed'])), ...(again.reasons ?? {}) }
+  // A runner that finds related tests has the changed test files already, and no test runs twice.
   const byFile = again.run && !again.tests ? again.commands : []
-  const tests = Object.keys(reasons).sort()
+  const tests = Object.keys(reasons).filter((t) => !byFile.length || !again.handed?.includes(t)).sort()
+  if (!tests.length) return { ...again, why: `${failed.length} test file(s) that failed, all changed since; ${again.why}`, ...more, ...open }
   const plan = job(step, ctx, argv, `${failed.length} test file(s) that failed, and what the fix reaches`, {
     tests, reasons, extra: byFile, split: whereTheyFailed(tests, again.mainFlows ?? [], before.failedIn, browsersOf(step, ctx)),
   })
+  for (const key of ['handed', 'mustRun']) if (byFile.length) plan[key] = sorted([...(plan[key] ?? []), ...(again[key] ?? [])])
   const { shared, mainFlows } = again
-  return { ...plan, ...(shared ? { shared, mainFlows } : {}), ...more }
+  return { ...plan, ...(shared ? { shared, mainFlows } : {}), ...more, ...open }
 }
 
 /** A failed test runs again in the browsers it failed in; the main flows, which stand for all the others, in every one. */

@@ -1,6 +1,7 @@
 // The kinds of run and what each leaves to the next: a slice's own tests and those of what it changed, the checkpoint that
 // a project can turn on, and the milestone, which runs everything once.
 import assert from 'node:assert/strict'
+import { existsSync, readFileSync, rmSync } from 'node:fs'
 import { describe, it } from 'node:test'
 
 import { argsOf, fake, names, sampleProject, TOGETHER } from './lib/testing-sample.mjs'
@@ -139,6 +140,48 @@ describe('a milestone that runs everything once', TOGETHER, () => {
     assert.deepEqual(argsOf(calls, 'unit').map((a) => a[0]), ['related'])
   })
 
+  it('keeps what each of two calls has left behind, and counts both', async (t) => {
+    // Empties its folder when it starts, as Playwright does. Every test fails while .fake/bad is there.
+    const BROWSERS = `import { appendFileSync, existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
+const at = (name) => new URL('.fake/' + name, import.meta.url)
+const of = (word) => process.argv.slice(2).filter((a) => a.startsWith(word)).map((a) => a.slice(word.length))
+const [folder, report, projects, tests] = [of('--output=')[0], of('--report=')[0], of('--project='), process.argv.slice(2).filter((a) => !a.startsWith('--'))]
+appendFileSync(at('calls'), JSON.stringify({ name: 'browsers', args: [folder, report, ...tests] }) + '\\n')
+rmSync(folder, { recursive: true, force: true })
+mkdirSync(folder, { recursive: true })
+const bad = existsSync(at('bad'))
+if (bad) writeFileSync(folder + '/trace.txt', tests.join())
+const cases = (host) => tests.map((t) => '<testcase classname="' + t + '" name="it works">' + (bad ? '<failure message="boom"/>' : '') + '</testcase>').join('')
+writeFileSync(report, '<testsuites>' + projects.map((host) => '<testsuite name="s" hostname="' + host + '">' + cases(host) + '</testsuite>').join('') + '</testsuites>')
+process.exitCode = bad ? 1 : 0
+`
+    const p = sampleProject(t, lean((verify, { e2e }) => {
+      noScanner(verify)
+      verify.notChecked = [{ files: ['.gitignore', '*.mjs'], why: 'they belong to the test' }]
+      e2e.scoped = ['node', '{root}/browsers.mjs', '{test}', '--project={browser}', '--output={logs}/{step}', '--report={report}']
+    }))
+    p.repo.write('browsers.mjs', BROWSERS)
+    p.repo.fake('e2e', { red: true, cases: failure('e2e/team.spec.ts', 'two') })
+    await milestone(p)()
+    p.repo.calls()
+    p.repo.write('.fake/bad', '')
+    p.repo.write('web/src/app/shell.ts', '// a first repair\n')
+    const r = await milestone(p)('--after-fix')
+    const calls = argsOf(p.repo.calls(), 'browsers')
+    assert.deepEqual(calls.map((c) => c.slice(2)), [['e2e/team.spec.ts'], ['e2e/main.spec.ts']], r.out + r.err)
+    for (const [folder, report, test] of calls)
+      assert.deepEqual([readFileSync(`${folder}/trace.txt`, 'utf8'), readFileSync(report, 'utf8').includes(test)], [test, true])
+    const { tests, failedFiles } = JSON.parse(p.repo.read('research/delivery/logs/M1/summary-full.json')).steps.e2e
+    assert.deepEqual([tests, failedFiles.sort()], [{ ran: 3, skipped: 0, failed: 3 }, ['web/e2e/main.spec.ts', 'web/e2e/team.spec.ts']])
+
+    rmSync(`${p.repo.root}/.fake/bad`)
+    p.repo.write('web/src/app/shell.ts', '// repaired\n')
+    const mended = await milestone(p)('--after-fix')
+    assert.equal(mended.last.final, true, mended.out + mended.err)
+    assert.deepEqual(argsOf(p.repo.calls(), 'browsers').map((c) => c.slice(2)), [['e2e/main.spec.ts', 'e2e/team.spec.ts']])
+    assert.deepEqual(calls.map(([folder, report]) => [existsSync(`${folder}/trace.txt`), existsSync(report)]), [[false, true], [false, false]], 'nothing of an older call looks like one of this')
+  })
+
   it('does not run a suite again for a changed dependency or for code that no test is known for', async (t) => {
     const p = sampleProject(t, lean((verify, steps) => {
       noScanner(verify)
@@ -164,7 +207,7 @@ describe('a milestone that runs everything once', TOGETHER, () => {
     p.repo.write('web/tests/team.test.ts', '// repaired\n')
     const r = await milestone(p)('--after-fix')
     assert.equal(argsOf(p.repo.calls(), 'unit').some((a) => a.includes('--all')), false)
-    assert.match(why(r), /coverage was not measured.*: unit\. .*--steps unit/)
+    assert.match(why(r), /coverage is still to be measured.*: unit\. .*--steps unit/)
     const last = await milestone(p)('--steps', 'unit')
     assert.deepEqual(argsOf(p.repo.calls(), 'unit').map((a) => a[0]), ['--all'])
     assert.equal(last.last.final, true, last.out)

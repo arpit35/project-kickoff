@@ -82,7 +82,7 @@ const DEFAULTS = {
 /** The settings that are a group of numbers, each with a default of its own. */
 const GROUPS = ['lock', 'watch', 'quiet']
 const STEP_KEYS = new Set([
-  ...['id', 'kind', 'cwd', 'command', 'scoped', 'rerun', 'coverageArgs', 'argsIf', 'files', 'sources', 'tests', 'inputs'],
+  ...['id', 'kind', 'cwd', 'command', 'scoped', 'rerun', 'coverageArgs', 'coverageSettings', 'argsIf', 'files', 'sources', 'tests', 'inputs'],
   ...['golden', 'wholeWhen', 'onlyIf', 'runIfMissing', 'modes', 'browsers', 'lock', 'cheap', 'order', 'group', 'needs', 'env'],
   ...['stopAfter', 'program', 'ifMissing', 'off', 'timeoutMinutes', 'proves', 'repeats', 'quiet', 'note'],
 ])
@@ -152,7 +152,7 @@ function checkStep(step, at, say) {
   }
   if (step.argsIf && !(isObject(step.argsIf) && Object.values(step.argsIf).every(isStrings)))
     say(`${at}: argsIf needs a list of words for each file, such as { "scan.toml": ["--config", "{root}/scan.toml"] }`)
-  for (const key of ['files', 'sources', 'tests', 'golden', 'inputs', 'wholeWhen', 'onlyIf', 'needs'])
+  for (const key of ['files', 'sources', 'tests', 'golden', 'inputs', 'wholeWhen', 'coverageSettings', 'onlyIf', 'needs'])
     if (step[key] !== undefined && !isStrings(step[key])) say(`${at}: ${key} must be a list of texts`)
   if (step.modes && !(isStrings(step.modes) && step.modes.every((m) => MODES.includes(m))))
     say(`${at}: modes takes ${MODES.join(', ')}`)

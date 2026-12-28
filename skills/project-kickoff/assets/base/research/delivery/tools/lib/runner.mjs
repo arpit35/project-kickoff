@@ -1,9 +1,10 @@
 // Runs a planned step: its commands one after another, each with its whole output in a log, and says in short what came
 // of it. Everything it starts ends with it, also when the tool itself is told to stop.
-import { copyFileSync, createWriteStream, existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs'
+import { copyFileSync, createWriteStream, existsSync, mkdirSync, readdirSync, readFileSync, rmSync } from 'node:fs'
 import { hostname } from 'node:os'
 import { dirname, join } from 'node:path'
 
+import { partName } from './commands.mjs'
 import { matcher } from './globs.mjs'
 import { readJunit, summarise } from './junit.mjs'
 import { watchLoad } from './load.mjs'
@@ -111,6 +112,13 @@ function copyChanged(files, folder) {
   }
 }
 
+/** Removes what a second and a third command of an older run have left: this one may have fewer of them. */
+function forgetParts(id, folder) {
+  for (const at of [folder, dirname(folder)])
+    for (const name of readdirSync(at).filter((n) => n.startsWith(partName(id, 1).slice(0, -1))))
+      rmSync(join(at, name), { recursive: true, force: true, maxRetries: 5 })
+}
+
 /** A step's own environment. Some runners take their report's path there: `"env": { "NAME": "{report}" }`. */
 const stepEnv = (step, report) =>
   Object.fromEntries(Object.entries(step.env).map(([k, v]) => [k, String(v).replaceAll('{report}', () => report)]))
@@ -163,7 +171,6 @@ function failureRecord(step, plan, { code, tail, timedOut, failed, unnamed, roun
 export async function runStep(plan, step, { folder, slice, env, paths, attempt }) {
   mkdirSync(folder, { recursive: true })
   const logFile = join(folder, `${step.id}${attempt > 1 ? `.${attempt}` : ''}.log`)
-  const report = join(folder, `${step.id}.xml`)
   const copies = join(folder, `${step.id}-files`)
   const log = createWriteStream(logFile)
   const began = Date.now()
@@ -179,6 +186,7 @@ export async function runStep(plan, step, { folder, slice, env, paths, attempt }
   let leftBehind = false
   let round = 0
   if (plan.copies) copyChanged(plan.copies, copies)
+  forgetParts(step.id, folder)
   const options = {
     cwd: join(ROOT, step.cwd), log, slice, step: step.id,
     timeoutMinutes: step.timeoutMinutes,
@@ -188,6 +196,7 @@ export async function runStep(plan, step, { folder, slice, env, paths, attempt }
     round += 1
     if (plan.repeats > 1) log.write(`# run ${round} of ${plan.repeats}\n`)
     for (const [part, argv] of plan.commands.entries()) {
+      const report = join(folder, `${partName(step.id, part)}.xml`)
       rmSync(report, { force: true })
       const result = await runLogged(argv, { ...options, env: { ...env, ...measuredEnv(folder, plan, part), ...stepEnv(step, report) } })
       leftBehind ||= Boolean(result.leftBehind)

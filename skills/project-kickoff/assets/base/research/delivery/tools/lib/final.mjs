@@ -143,7 +143,7 @@ export function whyNotFinal(state, { config, changed, treeNow }) {
   if (open.length) why.push(`nobody can tell which older tests use ${some(open)}: ${ASK}`)
 
   const unjudged = all.filter((r) => r.ok !== false && (r.gate === 'missing' || r.gate === 'part')).map((r) => r.step)
-  if (unjudged.length && isWhole(state.mode)) why.push(`coverage was not measured, because tests were red in the whole run: ${unjudged.join(', ')}. Once the last fix is in: --steps ${unjudged.join(',')}`)
+  if (unjudged.length && isWhole(state.mode)) why.push(`coverage is still to be measured by all tests: ${unjudged.join(', ')}. Some were red in the whole run, or a fix changed what counts. Once the last fix is in: --steps ${unjudged.join(',')}`)
   else if (unjudged.length) why.push(`coverage was not judged for all that the slice wrote: ${unjudged.join(', ')} (name its tests with --specs, or see "files" and "sources" of the step)`)
 
   const stands = standsIn(state)

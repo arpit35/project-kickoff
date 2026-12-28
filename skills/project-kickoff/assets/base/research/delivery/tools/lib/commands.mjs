@@ -37,6 +37,12 @@ export function expand(argv, { cwd = '.', lists = {}, values = {} }) {
   })
 }
 
+/**
+ * What the nth command of a step (from 0) is called in its report and its output folder, `{report}` and `{step}`. Each has
+ * its own: a browser runner empties its folder when it starts, and with it the traces of the command before.
+ */
+export const partName = (id, nth) => (nth ? `${id}-part-${nth + 1}` : id)
+
 /** The longest command line that is safe: a .cmd shim on Windows takes about 8,000 characters. */
 export const lineLimit = (platform = process.platform) => (platform === 'win32' ? 7_000 : 100_000)
 export const lineLength = (argv) => argv.reduce((sum, a) => sum + a.length + 3, 0)

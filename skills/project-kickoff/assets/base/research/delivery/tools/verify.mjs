@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // The checks of a slice or a milestone, from delivery.config.json and steps/*.json. Which tests run where, and why, is
 // in research/plan/delivery-process.md, section 15; every flag and setting is in README.md beside this file.
-import { existsSync, readFileSync } from 'node:fs'
+import { existsSync, readFileSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 
 import { onSignal, runAsProgram, short } from './lib/cli.mjs'
@@ -295,7 +295,8 @@ function openState(args, plan) {
   for (const p of plans) {
     const old = state.steps[p.id]
     if (p.run && old?.skipped) delete state.steps[p.id]
-    if (p.kept) old.unmapped = p.unmapped
+    if (p.kept) Object.assign(old, { unmapped: p.unmapped }, p.gate ? { gate: p.gate } : {})
+    if (p.measuresAnew) rmSync(measuredFile(join(logsOf(args.slice), folder), p.id), { force: true })
     if (p.run || p.kept || args.kind === 'steps') continue
     // A check that was red is not made good by taking its program, its folder or the check itself away.
     if (old?.ok === false && (p.notSetUp || p.notInstalled || p.later || p.off)) continue

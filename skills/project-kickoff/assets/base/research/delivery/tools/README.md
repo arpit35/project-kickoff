@@ -59,7 +59,7 @@ node research/delivery/tools/verify.mjs --slice M0 --load-table                #
   A second whole run is refused, and so is `--steps` for a suite that has run. `--again "<why>"` lets it through, and the reason stays in the record and in the last line. It needs none for the next checkpoint, nor for the complete run
   before a release.
 - **Coverage is kept over a red run.** After a repair the few tests that run again add to what was measured, so no suite runs twice for its figure: only a file that the repair changed is measured again, and a repaired test runs without the tests of all the code it loads. The runner has to write its report for red tests too, such as Vitest with
-  `--coverage.reportOnFailure=true`. A deleted test makes it measure anew.
+  `--coverage.reportOnFailure=true`. A deleted test makes it measure anew, and so does a file that says what counts (`coverageSettings`): figures by two rules are never added up.
 - **A milestone has the computer for itself.** Its whole run first looks at the load, and stops with `by: load` when more is in use than `quiet` allows, with the programs that use it. Every run ends test runs whose owner is gone, and
   stops with `by: others` when one is there that nobody can place. A command that may be another project's is only told, as `unsure`: no run counts it, waits for it or ends it.
 - **Wrong versions stop it before it begins.** With `versions` in the settings a run asks each program for its version and compares it with the number the project pins. A run with another one proves nothing.
@@ -282,6 +282,7 @@ Only `id`, `kind` and a command are needed. A command is a list of words, one fo
 | `scoped` | The form for what changed. Without it the whole form runs, when one of the `inputs` changed. With `{test}` in it a step of any kind runs the tests of the changed code, not all of them; a step of tests without it runs whole in every slice that changes an input |
 | `rerun` | The form for single test files after a fix, when it differs from `scoped` |
 | `coverageArgs` | Added at the end of `scoped` when a changed file matches `sources`, and the sign that this step judges coverage. An empty list when `scoped` measures by itself, as Node's runner has to: it reads no option after the files |
+| `coverageSettings` | The files that say what the coverage counts, such as the runner's own settings with their list of what is left out. Default: `wholeWhen`. After a repair of one the figures of before hold no longer. A slice measures again with its own list of tests. In a milestone and at a checkpoint the repair runs without coverage, and the last line asks for `--steps <id>`, once, when the last fix is in: only all tests of the step can measure it. A step without `tests`, which only reads what another has measured, runs again |
 | `argsIf` | Words added when a file exists: `{ "scan.toml": ["--config", "{root}/scan.toml"] }` |
 | `cwd` | The folder it runs in. A step whose folder is not there is "not set up yet"; `onlyIf` names other files or folders to look for |
 | `inputs` | What the step reads. When a slice changed none of it, the step does not run. Default: everything |
@@ -317,7 +318,8 @@ Only `id`, `kind` and a command are needed. A command is a list of words, one fo
 
 - **Words in commands.** An argument with one of these is repeated for each value: `{file}`, `{source}`, `{browser}`, `{rule}`, and for a test file `{test}` (its path), `{testPattern}` (a regular expression for exactly it), `{testDir}`
   (its folder), `{testName}` (its name without an ending). These stand for one value: `{base}`, `{slice}`, `{root}`, `{logs}`, `{step}`, `{report}`, `{repeats}`, `{coverage}`, `{stopAfter}`, and `{changedDir}`, a folder with
-  copies of the changed files for a scanner that reads folders only. Paths are written as the step's folder sees them.
+  copies of the changed files for a scanner that reads folders only. Paths are written as the step's folder sees them. A step may need several commands, for a long list or for tests that run again in fewer browsers than others.
+  Then each has a `{step}` and a `{report}` of its own, the second `web-e2e-part-2`: write what a runner leaves behind to `{logs}/{step}`, and no command empties the folder of another. The record counts them together.
 - **Reports.** Let the runner write a JUnit XML file to `{report}`. Then a failure has a file and a title, a test file in which nothing ran is noticed, and after a fix only the failed files run again. Without it the step shows
   the failing lines of its output, runs whole again, and is listed under `uncounted`.
 - **Patterns.** `*` stays within a folder, `**/` crosses folders, `{a,b}` is one of these, `folder/` everything in it, `!pattern` leaves out.

@@ -17,9 +17,12 @@ What is new in the skill, and what a project that is already set up has to do by
 
 - A linter or a scan that was green once and is red now reads only what changed since it was green.
 - A test holds that a repaired test file does not bring the tests of all the code it loads, and that coverage is measured again only for what the repair changed.
+- A repaired test that a runner finds by itself (`{file}`) runs once and no longer twice.
 
 **Corrected**
 
+- After a fix the browser tests may need two commands: some tests run again only in the browsers where they failed, the main flows in all. The second emptied the folder with the first one's traces and wrote over its report. Each command of a step has a `{step}` and a `{report}` of its own now.
+- After a change of what the coverage counts, the figures of before are no longer added to the new ones. The new setting `coverageSettings` names the files that say so. A slice measures again with its own list of tests; a milestone asks for `--steps <id>` once, when the last fix is in.
 - A file that code imports and that is no code itself, such as a JSON or a CSS file, leads to its tests.
 - `coverageArgs` may be an empty list, for a runner that measures by itself. The example for a plain Node library uses it, and all examples but Rust's take single test files.
 - The services' coverage step no longer runs, and fails, when only a lockfile or a setting changed.
