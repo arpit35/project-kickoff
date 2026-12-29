@@ -111,6 +111,34 @@ milestone's pass is the proof.
 Then one line in the decisions log with both versions, and a commit of its own. The first slice after an upgrade is worth
 a closer look: its brief is the first one that the new rules wrote.
 
+## 1.4.3 → 1.4.4
+
+Take it over while no run of `verify.mjs` goes on, and begin an open `--check` anew afterwards. A plan, a brief and a record of 1.4.3 stay valid. If a rule of this version came into the project by hand already, take the version through the scaffold all the same: the dry run names those files.
+
+| What | Without doing anything | To use it |
+| --- | --- | --- |
+| `verify.chooseBy` | A missing setting means `"name"` now: the older tests of a slice are those that use what changed. Files in other languages than JavaScript, TypeScript and Python are taken whole, as before | `"file"` for the old way. Check once on a change you know: `verify.mjs --slice S-001 --check --list-steps` |
+| A step whose runner finds related tests itself (`vitest related … {file}`) | It works as before, by the whole file | `vitest run … {test}` in `scoped`, and `verify.imports.code` with every folder that holds code or tests, also the files beside `src/` and the shared packages. The steps file of the web module has both |
+| `verify.repeats` | A number, such as 5, still means that many runs of each test the slice wrote. It counts for steps of the kind `own-tests` too now, which ran once before | `{ "least": 3, "most": 5, "minutes": 10 }`. `"repeats": 1` at a step whose command takes no single tests; `"repeats": true` there is not needed any more |
+| Steps of the kind `guards` | They run in the builder's check too, first | nothing. A guard that takes minutes belongs under another kind |
+| Limits of tests | The project's own files stay. The new guards (`limits.test.ts`, `test_waits.py`) and the new lint rule are red for a limit or a pause that stands in a test | Take over `limits.ts` or `limits.py`, give the settings of the runners their limits from it, and let tests wait for a state. What measures speed moves to `tests/perf/` or `e2e/perf/`. Nothing in a shell's profile sets `SHORT_WAITS` |
+| Scans of your own | As before | `filesRead`: the pattern of the line where the program says how many files it read. And in the step's `files` leave out what the whole scan leaves out |
+| Steps that start containers | As before | `dockerMemoryGB`, the most that they take together. Then a run waits for room, and says who has it |
+| A milestone that starts beside another project's tests | It stops before the first step (`by: beside`) | Wait, or ask the owner which goes first; `--resume` goes on all the same |
+| WebKit on Windows | The matrix of an open milestone still asks for it. With the new steps file nothing runs it: `frontend-e2e` leaves WebKit to `frontend-e2e-webkit`, which works in the Linux container | `{ "what": "webkit", "on": "windows", "why": "nobody uses it there" }` under `leftOut` of each open milestone |
+| New steps for the milestone's pass | They come with the steps files, and each is a note when Docker or Trivy is missing: `frontend-e2e-webkit`, `frontend-e2e-linux` (only on Windows and macOS), `ci-workflows`, `update-bot-settings`, `risky-settings` | Run them once by name before the next milestone (`--slice M1 --full --steps <id>`). A scanner that you added to `security.yml` gets a step too: `ci-image.test.mjs` asks for it |
+| `playwright.config.ts` that you have changed | It works as before | The number of workers from `frontend/scripts/lib/workers.ts`, the limits from `limits.ts`; the fixture `awake` in `e2e/helpers/test.ts` |
+| Specs that open every screen | They open all of them in every slice, as before | `page` for each entry of `e2e/screens.ts`, `e2e/helpers/own-screens.ts`, and `"E2E_REACHED": "{reached}"` in the `env` of `frontend-e2e` |
+| `--checkpoint` with `checkpointEvery: 0` | Refused, in one sentence | nothing, or a number |
+| The validator's JSON record | `check-records.mjs --validation S-NNN`, at the hand-over only, asks for `testsLeftOut` and `testsToName` when the run had some, and for the line "Tests that failed only sometimes:" when a step was red and then green on one tree | The new template, the checklist and the validator's agent file say so. Records from before are not asked |
+| The first load | As before. The step takes `--modules` and `--record` and says nothing of them within the limit | `builtModules()` from `frontend/scripts/lib/built-modules.ts` in the plugins of `vite.config.ts`, a build, and the step's command once with `--keep`. Commit `frontend/first-load.json` |
+| `.dockerignore` | The steps `image-web-imports` and `image-api-imports` are red while tests, reports or other files that git ignores go into the build | Take over the list. With a test folder of another name add it. `context.test.mjs` names what git ignores and Docker does not |
+| `backend/.python-version` | The guard `test_python_version.py` is red without the file, with a version that has no patch number, or on another Python. `compose-lint.mjs` is red when it stands in the root alone or the image has another version | Write the image's exact version into `backend/.python-version` and run `uv sync`. When uv does not know that version yet, raise uv |
+| Limits for callers | As before | Count a caller who is refused against their address, after the token was judged. A test for each way to be refused, and one that a person signed in at the same address goes on |
+| Filters for secrets that you have changed | They keep their gaps: an address that is escaped twice hides the `@` of an email address | `%(25)*40` in place of `%40`, and the two new cases. A filter in the code reads the list that `node infra/observability/tests/cases.mjs` prints |
+| Scripts of your own that stop, change or create something for a time | As they are. Without a listener Ctrl+C ends a script at once, and its `finally` never runs | Listen, end what runs, put it back; test it with `startInTerminal` from `research/delivery/tools/lib/testing-terminal.mjs` |
+| `machine-lock.mjs`, `prove.mjs`, `matrix-report.mjs` | Used as before | nothing |
+
 ## 1.4.2 → 1.4.3
 
 Take it over while no run of `verify.mjs` goes on. A plan, a report and a brief of 1.4.2 stay valid.

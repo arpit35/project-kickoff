@@ -2,6 +2,54 @@
 
 What is new in the skill, and what a project that is already set up has to do by hand. How such a project takes over a newer version: [references/upgrading.md](references/upgrading.md).
 
+## 1.4.4
+
+**The older tests of a slice are those that use what changed, and no longer those of the whole file**
+
+- The tools take a changed file apart and compare its statements with those before the change. They follow the names that differ (a function, a setting, a fixture, a table) through other files to the tests. In a file that many tests reach, a slice used to run none of them or all; now it runs those of the changed name. JavaScript, TypeScript and Python can be taken apart, without a new package.
+- In doubt the choice is wider, never narrower: a file that cannot be split, that does something else as it is loaded, or whose changed name nobody is seen to use counts whole, as before. `"chooseBy": "file"` keeps the old choice for everything.
+- A test file that opens the whole app opens only the slice's own screens. A run writes down which files a change reaches (`{reached}` in a step's `env`), and the list of screens says which file each one shows (`page`).
+- The validator's committed record says why each test was left out and which tests stand for each file that the tool could not place. Before, that stood only in a log that git ignores.
+
+**A test waits for a state, with one limit that only a hang reaches**
+
+- Each kind of test takes its limits from one file (Vitest, Playwright, pytest, the tools' own), and a guard refuses one of a test's own. Limits of a few seconds had failed good tests by the dozen on a busy computer. What measures speed keeps its limits, in its quiet step.
+- `SHORT_WAITS=1` makes the waits short for a test that somebody starts by hand and expects to be red. Runs of record and CI ignore it, and say so.
+- A test that ran out of time while other work kept the computer busy is named together with that work. The last line gives the command that runs it once more on the same tree; the report names the work, and the test stays a defect. `check-records.mjs` refuses a report that is silent about a test that was red and then green.
+
+**What runs, and when**
+
+- The builder's check runs each of the slice's own tests three times at least, and five times where the next run still ends in ten minutes. Unit tests repeat too. The guards run first in every slice's check, in every language.
+- A scan says how many files it read, and one that read none is no pass.
+- A run waits while another project's containers hold the memory of Docker that a step needs (`dockerMemoryGB`), without the lock. For containers of the project itself it stops and gives the command that ends them.
+- A milestone's whole run stops before it starts beside another project's test run, also beside one that only waits for its turn.
+- What only CI looked at is a step of the milestone's pass: the browser tests in Linux while you work on another system, the workflows, the update bot's settings, risky settings in Dockerfiles.
+
+**The matrix**
+
+- One browser can be left out on one system, with its reason (`"on"` in `leftOut`). WebKit runs in the pinned Linux container and on a Mac at a release, and no longer on Windows, where nobody uses it.
+- One limit of workers counts for a whole run with a slow browser, however many sizes it has.
+- After a change of the sizes a failed test does not run again at a size that is gone, and the last line names the sizes that went and those that nobody has run.
+- `--checkpoint` is refused while the project has none, and the help is silent about it.
+
+**The web app and its image**
+
+- When the first load passes its limit, the step names the import that made it grow, with all that it brought, and packages that grew. It compares with a small committed record (`bundle-size.mjs --record`, written with `--keep`).
+- No test, no report and nothing that git ignores goes into the build of an image: each run of the tests made it again. The steps `image-*-imports` hold `.dockerignore` to that, and also say when it leaves out a file that the build needs.
+
+**Security and data**
+
+- A caller who is refused counts against the limit of their address, once the token was judged: nobody can guess without end, and whoever is signed in at the same address goes on.
+- An email address in an address inside another address is masked. A filter that the code has as well is held to the collector's list of cases in whatever language it is written, and to a time that grows in proportion to the text.
+- `stack-smoke.mjs` brings the database back after Ctrl+C. Before, it left the stack without one. A script that changes something and puts it back is now tested by a real Ctrl+C, and `testing-terminal.mjs` presses it.
+- The exact Python stands in `backend/.python-version`, where uv looks for it. A guard holds the tests to it, and `compose-lint.mjs` holds the images to it, as it does with Node.
+
+**A project that took something over by hand**
+
+- The scaffold's dry run and the doctor (check `version`) name files of a newer version than the project's own number says, and the versions in between that never came.
+- Two modules of one name in different folders: a Python test gets the one beside it, and for any other file both count.
+- What a project has to do by hand: [references/upgrading.md](references/upgrading.md), "1.4.3 → 1.4.4".
+
 ## 1.4.3
 
 **A slice runs the tests that its change can have affected, and never a whole suite**

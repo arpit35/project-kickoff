@@ -2,7 +2,7 @@
 name: project-kickoff
 license: MIT
 metadata:
-  version: "1.4.3"
+  version: "1.4.4"
 description: Finds out whether an idea is worth building, then sets up the project before the first line of product code. Several spawned agents do market research, a critic attacks the gaps and recommendations, and the answer may be a ready tool instead. If the owner goes on, it writes the plan (features, decisions, slices, milestones) and leaves a repository ready to be built by agents - CLAUDE.md files, .claude agents, a research folder with ledger, briefs and test tools, GitHub CI, Docker, observability, a review page, and an optional landing page. Use it whenever someone starts a new product, app, SaaS, tool or library, asks "is this idea worth building?" or "does this exist already?", says "set up my project", "plan this idea", "do market research and make a roadmap", "divide this into slices and milestones", "scaffold the repo with agents", wants an existing repository to work this way, or wants a project of this skill on its newer version. Not for a single feature, one page, or a quick question about a market.
 ---
 
