@@ -41,6 +41,36 @@ const environment = {
   message: 'Read it in src/lib/env.ts, the one place with the defaults, and import it from there.',
 }
 
+// frontend/limits.ts says why. Each selector is tried in tests/guards/lint-rules.test.ts.
+const LIMIT = String.raw`/^(timeout|testTimeout|hookTimeout|teardownTimeout|actionTimeout|navigationTimeout)$/`
+const TESTS = '/^(it|test|describe|beforeAll|beforeEach|afterAll|afterEach)$/'
+const NUMBER = 'Literal.arguments[raw=/^[0-9]/]'
+const ownLimit =
+  'A limit of its own says only how busy the computer is. Every test has the ones of limits.ts, which only a hang reaches.'
+const pause =
+  'A test waits for a state of the page or of the data, never for a time: that is too short on a busy computer and too long on every other.'
+const limits = [
+  {
+    selector: 'CallExpression[callee.object.name="test"][callee.property.name=/^(slow|setTimeout)$/]',
+    message: ownLimit,
+  },
+  { selector: 'CallExpression[callee.property.name=/^setDefault(Navigation)?Timeout$/]', message: ownLimit },
+  { selector: `Property[key.name=${LIMIT}] > :matches(Literal, BinaryExpression).value`, message: ownLimit },
+  { selector: `CallExpression[callee.name=${TESTS}] > ${NUMBER}`, message: ownLimit },
+  {
+    selector: `CallExpression[callee.object.name=${TESTS}][callee.property.name!="setTimeout"] > ${NUMBER}`,
+    message: ownLimit,
+  },
+  { selector: `CallExpression[callee.callee.object.name=${TESTS}] > ${NUMBER}`, message: ownLimit },
+  { selector: `CallExpression[callee.property.name=/^wait(For|Until)$/] > ${NUMBER}`, message: ownLimit },
+  { selector: 'CallExpression[callee.property.name="waitForTimeout"]', message: pause },
+  {
+    selector:
+      'CallExpression:matches([callee.name="setTimeout"], [callee.object.name=/^(window|globalThis)$/][callee.property.name="setTimeout"]):not([arguments.1.raw="0"])',
+    message: pause,
+  },
+]
+
 const outside = {
   regex: String.raw`^\.\./\.\./`,
   message: 'Import through @/. Two steps up can leave frontend/, and the image has only frontend/ and shared/.',
@@ -91,6 +121,12 @@ export default defineConfig([
       'no-restricted-imports': ['error', { patterns: [outside] }],
       'no-restricted-globals': 'off',
     },
+  },
+  {
+    files: ['tests/**/*.{ts,tsx}', 'e2e/**/*.{ts,tsx}'],
+    // What measures time keeps its own limits, and runs alone in a quiet step.
+    ignores: ['tests/perf/**', 'e2e/perf/**'],
+    rules: { 'no-restricted-syntax': ['error', ...limits] },
   },
   {
     // Quick reload while developing needs files that export components alone. shadcn's do not, and tests have no use for it.

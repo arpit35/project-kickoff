@@ -160,7 +160,9 @@ bug was there and keeps it away. The tier follows from what changed:
 
 - Name the behaviour, not the function. Assert what the user or the caller gets, not how it is made.
 - Comment why when a test holds a real constraint, or the next person deletes it.
-- **A test that fails only sometimes is a defect.** Fix the cause (wait for the state, not for a time; share nothing between tests), name it and prove it (`prove.mjs`).
+- **A test waits for a state, never for a time.** Its limits are long, so that only a hang reaches them, and stand in one file for each kind of test: [[FILL: that file for each kind, such as `frontend/limits.ts` and `backend/tests/helpers/limits.py`]].
+  When you expect red, start the test by hand with `SHORT_WAITS=1`. Red under it is no evidence by itself, and the checks ignore it.
+- **A test that fails only sometimes is a defect.** Fix the cause (share nothing between tests, no file, name or port), name it and prove it (`prove.mjs`).
   A re-run that passes does not clear it, and there is no list of known flaky tests.
 - Never lower a threshold, skip a test or disable a rule to get green.
 

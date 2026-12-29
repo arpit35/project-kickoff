@@ -63,6 +63,8 @@ node research/delivery/tools/verify.mjs --slice M0 --load-table                #
 - **A milestone has the computer for itself.** Its whole run first looks at the load, and stops with `by: load` when more is in use than `quiet` allows, with the programs that use it. Every run ends test runs whose owner is gone, and
   stops with `by: others` when one is there that nobody can place. A command that may be another project's is only told, as `unsure`: no run counts it, waits for it or ends it.
 - **Wrong versions stop it before it begins.** With `versions` in the settings a run asks each program for its version and compares it with the number the project pins. A run with another one proves nothing.
+- **The long waits stay long.** A test that is truly red costs its whole wait, so `SHORT_WAITS=1` makes the waits short for a test that somebody starts by hand. The project's files of limits read it. `verify.mjs`, `prove.mjs` and the commands of CI drop it and say so in one line,
+  because a red test under it may only mean that the computer was busy.
 - **Start a long run in the background** and wait for its end; do not poll the log.
 
 ### Reading a run
@@ -454,7 +456,7 @@ After a change try `--list-steps` on a slice, then a run that you break on purpo
 
 ## Changing the tools
 
-They have tests of their own, which use small repositories in the system's temporary folder and a stand-in for every program: `node --test "research/delivery/tools/**/*.test.mjs"`. `config.test.mjs` checks the project's own settings.
+They have tests of their own, which use small repositories in the system's temporary folder and a stand-in for every program: `node --test "research/delivery/tools/**/*.test.mjs"`. `config.test.mjs` checks the project's own settings. A test of a tool waits with `until` of `lib/testing.mjs`, for a state and never for a time.
 Are there none here? Then the set-up is the lean one. Before you change a tool, bring them: `"form": "whole"` in `research/kickoff.json`, and one more run of the scaffold of the skill `project-kickoff`.
 State that all worktrees share (the lock, its queue, running commands, open lanes) is in the folder `delivery/` inside `.git`, and can be deleted when nothing runs. A tool is changed in a tooling step
 of its own, never in the middle of a slice.

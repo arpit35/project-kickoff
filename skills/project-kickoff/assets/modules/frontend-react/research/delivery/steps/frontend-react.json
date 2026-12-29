@@ -5,7 +5,7 @@
   "sharedCode": [
     "frontend/index.html", "frontend/src/{main,App}.tsx", "frontend/src/index.css",
     "frontend/src/components/layout/**", "frontend/src/lib/routes.ts", "frontend/src/stores/**",
-    "frontend/{package.json,pnpm-lock.yaml}", "frontend/{vite.config,playwright.config,ports}.ts",
+    "frontend/{package.json,pnpm-lock.yaml}", "frontend/{vite.config,playwright.config,ports,limits}.ts",
     "frontend/scripts/serve-e2e.ts"
   ],
   "mainFlows": [],
@@ -136,7 +136,7 @@
       "sources": ["frontend/src/**/*.{ts,tsx}", "!frontend/src/**/*.d.ts", "!frontend/src/components/ui/**"],
       "tests": ["frontend/tests/**/*.test.{ts,tsx}"],
       "wholeWhen": [
-        "frontend/{package.json,pnpm-lock.yaml,vite.config.ts,vitest.config.ts}", "frontend/tsconfig*.json",
+        "frontend/{package.json,pnpm-lock.yaml,vite.config.ts,vitest.config.ts,limits.ts}", "frontend/tsconfig*.json",
         "frontend/tests/setup.ts", "shared/**"
       ],
       "coverageSettings": ["frontend/vitest.config.ts"],

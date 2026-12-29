@@ -23,9 +23,8 @@ async function refused(code: string, file = 'src/features/sample/Sample.tsx'): P
   return messages.map(({ ruleId }) => ruleId ?? '')
 }
 
-// The first call loads the settings and the TypeScript parser. On a full computer that has taken more than a minute, so
-// the limit is there for a real hang only.
-beforeAll(() => refused('export {}').then(() => undefined), 300_000)
+// The first call loads the settings and the TypeScript parser.
+beforeAll(() => refused('export {}').then(() => undefined))
 
 describe('a raw colour is refused', () => {
   it.each([
@@ -72,5 +71,49 @@ describe('what has one place is refused elsewhere', () => {
       [],
     )
     expect(await refused(`import client from 'openapi-fetch'\nexport { client }`, 'src/lib/api/client.ts')).toEqual([])
+  })
+})
+
+describe('a limit of its own is refused in a test', () => {
+  const inTest = async (code: string, file = 'e2e/sample.spec.ts') => new Set(await refused(code, file))
+  const start = `import { it, test, vi } from 'some-runner'\nexport { it, test, vi }\n`
+
+  it.each([
+    ['the slow mark', `test('a', () => { test.slow() })`],
+    ['one for a test', `test('a', () => { test.setTimeout(90_000) })`],
+    ['one for a page', `test('a', ({ page }) => { page.setDefaultTimeout(9000) })`],
+    ['one for a wait', `test('a', async ({ page }) => { await page.click('p', { timeout: 5_000 }) })`],
+    ['one that is worked out', `test('a', async ({ page }) => { await page.click('p', { timeout: 60 * 1000 }) })`],
+    ['one behind a test', `it('a', () => {}, 9_000)`],
+    ['one behind a table', `it.each([1])('%s', () => {}, 9_000)`],
+    ['one behind a hook', `beforeAll(() => {}, 9_000)`],
+    ['one behind waitFor', `it('a', () => vi.waitFor(() => {}, 500))`],
+    ['one for the whole file', `vi.setConfig({ testTimeout: 9_000 })`],
+  ])('%s', async (_, code) => {
+    expect(await inTest(start + code)).toEqual(new Set(['no-restricted-syntax']))
+    expect(await inTest(start + code, 'tests/unit/sample.test.ts')).toEqual(new Set(['no-restricted-syntax']))
+  })
+
+  it.each([
+    ['a pause of the page', `test('a', async ({ page }) => { await page.waitForTimeout(300) })`],
+    ['a pause of the test', `it('a', () => new Promise((done) => setTimeout(done, 50)))`],
+    ['a pause of the window', `it('a', () => new Promise((done) => window.setTimeout(done, 50)))`],
+  ])('and so is %s', async (_, code) => {
+    expect(await inTest(start + code)).toEqual(new Set(['no-restricted-syntax']))
+  })
+
+  it.each([
+    ['a limit of limits.ts', `test('a', async ({ page }) => { await page.click('p', { timeout: BROWSER.wait }) })`],
+    ['a wait for a state', `test('a', async ({ page }) => { await page.waitForURL('/a') })`],
+    ['one turn of the page', `it('a', () => new Promise((done) => setTimeout(done, 0)))`],
+    ['a sum', `it('a', () => [1].reduce((all, one) => all + one, 100))`],
+  ])('but not %s', async (_, code) => {
+    expect(await inTest(start + code)).toEqual(new Set())
+  })
+
+  it('but not where time is measured', async () => {
+    expect(await inTest(`${start}test('a', () => { test.setTimeout(90_000) })`, 'e2e/perf/a.spec.ts')).toEqual(
+      new Set(),
+    )
   })
 })

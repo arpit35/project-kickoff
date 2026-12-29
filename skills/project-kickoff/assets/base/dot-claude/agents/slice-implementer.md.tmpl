@@ -87,8 +87,9 @@ You run the test files you add or change, and no others: no older test, no whole
 second environment but the one your check brings itself for stored results. The validator and the milestone do that. So
 search the older tests for every name, text or state you changed, and read them; one that is no longer true you change, and then it is yours.
 
-While you build, run the test in hand; after a fix, only what failed and the tests of the code the fix touched. When the slice is built, run
-your check **once**:
+While you build, run the test in hand; after a fix, only what failed and the tests of the code the fix touched. Where you expect red, or look
+for a cause, start it with `SHORT_WAITS=1`: red then comes in seconds. Red under it is no evidence by itself. When the slice is built, run your
+check **once**:
 
 ```bash
 node research/delivery/tools/verify.mjs --slice S-NNN --own

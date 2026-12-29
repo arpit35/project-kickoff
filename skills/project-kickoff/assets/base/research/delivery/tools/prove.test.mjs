@@ -41,6 +41,16 @@ describe('a proof', () => {
     assert.deepEqual(calls[0].args.slice(0, 2), ['tests/day.test.ts', 'counts \\(today\\)'])
   })
 
+  it('ignores the short waits of a test by hand, and says so', async () => {
+    repo.calls()
+    repo.fake('unit', { cases: COUNTS })
+    const args = ['--slice', 'S-001', '--cause', 'x', 'tests/day.test.ts::counts (today)', '--times', '1']
+    const r = await repo.run('prove', args, { more: { SHORT_WAITS: '1' } })
+    assert.equal(r.code, 0, r.out + r.err)
+    assert.match(r.lines[0].note, /^SHORT_WAITS is set and ignored/)
+    assert.equal(repo.calls().at(-1).shortWaits, undefined)
+  })
+
   it('keeps the variables of Python out of its runs', async () => {
     repo.calls()
     repo.fake('unit', { cases: COUNTS })

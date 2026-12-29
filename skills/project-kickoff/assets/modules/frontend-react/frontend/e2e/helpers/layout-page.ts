@@ -362,16 +362,21 @@ export async function lookAtPage(look: Look): Promise<Snapshot> {
         }),
       ]
     }
-    /** The next frame. WebKit on Windows sometimes stops giving them, so a clock runs beside it. */
-    const frame = () =>
-      new Promise<void>((done) => {
-        requestAnimationFrame(() => done())
-        setTimeout(done, 50)
-      })
-    /** Waits until the page has answered the focus, for example by bringing the control into view: a second at most. */
+    /**
+     * Waits until the page has answered the focus, for example by bringing the control into view: it stands still for two
+     * frames. Only drawn frames tell that. A busy computer may draw nothing for more than a second, and until then nothing
+     * has moved, so ticks of a clock would say "still". The clock here is for a browser that has stopped drawing.
+     */
     const answered = async (el: Element) => {
+      const end = performance.now() + 5_000
+      const frame = () =>
+        new Promise<void>((done) => {
+          requestAnimationFrame(() => done())
+          // eslint-disable-next-line no-restricted-syntax -- the end of the wait, where no frame ever comes
+          setTimeout(done, end - performance.now())
+        })
       let was = el.getBoundingClientRect()
-      for (let frames = 0, still = 0; frames < 60 && still < 2; frames += 1) {
+      for (let frames = 0, still = 0; frames < 60 && still < 2 && performance.now() < end; frames += 1) {
         await frame()
         const now = el.getBoundingClientRect()
         still = now.x === was.x && now.y === was.y ? still + 1 : 0

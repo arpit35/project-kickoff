@@ -48,7 +48,7 @@ Write the report as you go. Start no large test run before step 5: it would desc
    search the older tests for every name, text and state the slice changed, and read what you find: one that is no longer true is a defect.
 3. **Acceptance, feature by feature.** For each criterion, open the test that is said to prove it.
    - Does it assert what the user or caller gets? Would it fail if the feature were broken? When in doubt, break the code for a
-     moment and see.
+     moment and see, with `SHORT_WAITS=1`: it ends a red test in seconds. A red one under it that should be green runs again without.
    - Is it at the right tier, and does it leave the thing under test real?
    - Then the boxes of the definition of done for that feature. In the full tier, use the feature yourself.
    - Try what the implementer may not have tried. The checklist has a list. Try each promise too that the brief, the report or the README

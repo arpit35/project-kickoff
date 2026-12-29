@@ -67,6 +67,8 @@ Write each step's section in the report before you start the next step.
    - A test that fails only sometimes is a defect: fix the cause. There is no list of known flaky tests. When the last repair is in, prove
      all repaired tests together, once, with those that wait from the slices: `prove.mjs --slice MN --waiting "<file>::<title>" …`. A `go`
      is refused while one waits.
+   - While you look for a cause, start a test by hand with `SHORT_WAITS=1`, which ends a red one in seconds. Red under it is no evidence
+     by itself; the runs of record ignore it.
    - So is whatever a user would not expect, also when no scenario names it. A remark in your report reaches nobody.
    - Defer only what is too large for this session, needs the owner, or lies outside the write set. The coordinator turns it into a fix
      slice.

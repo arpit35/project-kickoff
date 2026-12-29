@@ -6,6 +6,7 @@ import { dirname, join } from 'node:path'
 import { test } from 'node:test'
 import { fileURLToPath } from 'node:url'
 
+import { until } from '../delivery/tools/lib/testing.mjs'
 import { splitSections } from './lib/process.mjs'
 import { PROGRESS, badTag, emptyPlan, largePlan, load, own, page, samplePlan, withSettings } from './lib/testing.mjs'
 
@@ -389,10 +390,9 @@ test('on claude.ai the review goes to the artifact’s database', async () => {
   })
   const parts = { db: { collection }, user: { id: async () => 'u1', can: async () => true }, comments: null }
   const p = load(samplePlan(), PROGRESS, { claude: { use: async (name) => parts[name] } })
-  await new Promise((done) => setTimeout(done, 20))
-  assert.equal(p.evaluate('RV.mode'), 'live')
+  await until(() => p.evaluate('RV.mode') === 'live', 'the database')
   p.evaluate(`saveReview('feature', 'AAA-01', { verdict: 'keep' }); saveReview('feature', 'AAA-01', { verdict: null })`)
-  await new Promise((done) => setTimeout(done, 20))
+  await until(() => written.length > 1, 'both writes')
   assert.deepEqual(written, [['featureReviews', 'AAA-01', 'keep'], ['featureReviews', 'AAA-01', null]])
 })
 

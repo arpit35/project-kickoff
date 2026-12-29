@@ -17,6 +17,7 @@ import { isSameProof, saveProofs, waitingProofs } from './lib/proofs.mjs'
 import { ROOT, UsageError, slashes, treeMap } from './lib/repo.mjs'
 import { endRunning, failingLines, runLogged } from './lib/runner.mjs'
 import { namedFiles } from './lib/select.mjs'
+import { dropShortWaits } from './lib/short-waits.mjs'
 import { withoutPython } from './lib/spawn.mjs'
 import { logsOf, openLogs } from './lib/state.mjs'
 
@@ -197,6 +198,8 @@ export async function main(argv) {
     console.log(HELP)
     return 0
   }
+  const ignored = dropShortWaits()
+  if (ignored) console.log(JSON.stringify({ note: ignored }))
   const config = loadConfig()
   const { verify } = config
   const paths = new Set(Object.keys(treeMap({ records: verify.records })))

@@ -9,6 +9,7 @@
 // @testing-library/jest-dom, and the scripts "test": "vitest run" and "test:coverage": "vitest run --coverage".
 import { defineConfig, mergeConfig } from 'vitest/config'
 
+import { UNIT } from './limits.ts'
 import app from './vite.config.ts'
 
 const WITHOUT_A_PAGE = 'tests/{unit,guards}/**/*.test.ts'
@@ -31,6 +32,9 @@ export default mergeConfig(
       ],
       setupFiles: ['./tests/setup.ts'],
       restoreMocks: true,
+      testTimeout: UNIT.test,
+      hookTimeout: UNIT.test,
+      expect: { poll: { timeout: UNIT.wait } },
       coverage: {
         provider: 'v8',
         reporter: ['text', 'html', 'lcov'],

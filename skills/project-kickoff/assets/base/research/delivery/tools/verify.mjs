@@ -21,6 +21,7 @@ import {
 } from './lib/repo.mjs'
 import { endRunning } from './lib/runner.mjs'
 import { makeSelector, namedFiles } from './lib/select.mjs'
+import { dropShortWaits } from './lib/short-waits.mjs'
 import { shownCommand, withoutPython } from './lib/spawn.mjs'
 import { checkVersions } from './lib/versions.mjs'
 import {
@@ -423,6 +424,8 @@ export async function main(argv) {
     console.log(HELP)
     return 0
   }
+  const ignored = dropShortWaits()
+  if (ignored) say({ note: ignored })
   const config = loadConfig()
   if (args.loadTable) return loadTable(args, config.verify.steps)
   if (!config.verify.steps.length) throw new UsageError('there are no steps yet: they belong in research/delivery/steps/<part>.json')

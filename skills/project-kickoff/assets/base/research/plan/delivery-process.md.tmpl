@@ -201,9 +201,6 @@ the record. The steps are in `.claude/agents/slice-validator.md`, and on one pag
 inside the write set, one of behaviour with a failing test first. It is deferred only when it is too large for this
 session or needs the owner.
 
-Judge against the criteria and the evidence, not against everything that could be true. A green automated step is
-proof and is not checked again by hand.
-
 ## 8. The milestone pass and the gate
 
 When every slice of a milestone is closed (section 2), the coordinator sets it to `testing` and starts one
@@ -412,6 +409,9 @@ names in `code type` below are settings under `verify` in `research/delivery/del
   run at once with exit code 4 (0 is green, 1 red, 2 wrong use). `--list-steps` shows what a run would do.
 - **Advisories.** One blocks a slice only when the slice brought in what it is about. Any other goes to `followups.md`
   and is settled before the milestone's pass, where all of them block.
+- **A test waits for a state, never for a time.** Its limits stand in one file for each kind of test, so long that only a
+  hang reaches them; a guard refuses others, but where speed is measured. `SHORT_WAITS=1` shortens them for a run by hand
+  that is expected to be red. The runs of record ignore it, and red under it proves nothing by itself.
 - **A test that fails only sometimes is a defect.** Whoever finds it fixes the cause and names it (`prove.mjs --cause`,
   5 runs), or records it for the coordinator. The long proof (`proofRuns`, 20 runs) comes once for all of them, in the
   milestone's pass or at a checkpoint (`prove.mjs --waiting`). A passing re-run clears nothing, and there is no list of

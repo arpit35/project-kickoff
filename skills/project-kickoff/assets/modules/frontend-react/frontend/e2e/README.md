@@ -60,7 +60,9 @@ Each cost somebody a day. A test that fails only sometimes usually has one of th
 
 - **Windows, WebKit: the run is green and does not end.** A helper process of a browser that has gone holds it open. `helpers/webkit-leftovers.ts` ends those of its own run. Never end them by
   name: another run may be using them.
-- **Windows, WebKit: no more frames.** It sometimes stops drawing for a while, and `requestAnimationFrame` never comes. Wait for a state of the page, not for frames.
+- **A limit of its own, or a pause.** Both say how busy the computer is and nothing about the app. All limits stand in `limits.ts`, and the linter refuses others. To see a red test in seconds, start its file by hand with `SHORT_WAITS=1`.
+- **"It stands still", told by a clock.** On a busy computer nothing is drawn for a second, and nothing has moved. Wait for the state itself. Where only stillness tells it, count drawn frames (`requestAnimationFrame`), never ticks of `setTimeout`,
+  with one end for a browser that draws no more: WebKit on Windows does that at times.
 - **Windows, Chromium: `ERR_NO_BUFFER_SPACE` or `ERR_ADDRESS_IN_USE`.** The machine has no local ports left, after thousands of short connections. Try the connection again, not the test, and use fewer workers.
 - **WebKit for Windows is not Safari.** Codecs, storage and touch differ. Ask the engine what it can (`'x' in window`), never its name. Safari itself needs a Mac.
 - **WebKit on a Mac** steps over buttons and links with Tab. `tabKey(page)` in `helpers/run.ts` gives the right key.

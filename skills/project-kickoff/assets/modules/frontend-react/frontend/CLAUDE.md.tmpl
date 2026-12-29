@@ -21,7 +21,7 @@ Changing a piece needs an ADR and the owner's yes. The exact versions are in `pa
 
 [[FILL: pieces this project adds or leaves out, one line each with the reason (editor, charts, forms, tables); delete this line when there is none]]
 
-The settings came with the set-up: `tsconfig*.json`, `eslint.config.js`, `.prettierrc.json`, `vitest.config.ts`, `playwright.config.ts`, `ports.ts`. Those that can hold a comment name at the top the packages and scripts
+The settings came with the set-up: `tsconfig*.json`, `eslint.config.js`, `.prettierrc.json`, `vitest.config.ts`, `playwright.config.ts`, `limits.ts`, `ports.ts`. Those that can hold a comment name at the top the packages and scripts
 they expect. A rule is switched off for one line, with its reason beside it, never in the settings to get green.
 
 These rules of the linter protect people or the design. They hold also when another linter or another settings file takes its place, and `tests/guards/lint-rules.test.ts` tries each on a bad sample:
@@ -29,6 +29,7 @@ These rules of the linter protect people or the design. They hold also when anot
 - no text as HTML: `dangerouslySetInnerHTML`, `innerHTML`, `outerHTML`
 - no `fetch`, `XMLHttpRequest` or second API client outside `src/lib/`; no `import.meta.env` outside `src/lib/env.ts`
 - no raw colour in a component; no import that climbs two folders
+- no limit of its own and no pause in a test
 
 ## Structure
 
@@ -117,10 +118,11 @@ Feature first: a feature owns its components, state, types and helpers, so that 
 
 - Find things as a user does: `getByRole`, `getByLabelText`. Set state up through a store or storage, not by clicking, unless the clicking is the subject.
 - Unit and guard tests run in Node, which starts faster. One that needs a page says `// @vitest-environment jsdom` in its first line.
+- Every limit of a test stands in `limits.ts`, and only a hang reaches it; the linter refuses one of a test's own, and a pause. Budgets in milliseconds keep theirs, in `tests/perf/` and `e2e/perf/`. To see a red test quickly, start its file with `SHORT_WAITS=1`.
 - jsdom has no layout. Do not mock measurements to force a layout test into it; write it in `e2e/`.
 - Fake the network at its edge, typed from the generated API types, so that a changed contract breaks the test. The answers of another company's service are recorded once by a script and played back; the normal suite never reaches the network.
-- To see "loading", hold the answer back with a promise. Load a lazy part before the first test, or that one runs out of time on a busy machine. Never compare page elements as objects: it does not end.
-- That something does not get slower with more data is tested by counting renders and requests, in an ordinary test. A clock in one turns a busy machine into a failure; budgets in milliseconds live in their own suite.
+- To see "loading", hold the answer back with a promise. Never compare page elements as objects: it does not end.
+- That something does not get slower with more data is tested by counting renders and requests, in an ordinary test. A clock in one turns a busy machine into a failure; budgets in milliseconds live in their own suite, which a quiet step runs alone.
 - Undo, writing and reading back, sorting: let a generator make the cases. It is a new package, so the owner decides.
 - The browser tests run in each browser at each size of `plan.testMatrix`, as `<browser>-<size>`; read [`e2e/README.md`](e2e/README.md) before the first one. Tag a test `@sizes` when its screen changes its layout with the width, `@mouse` when it needs one and `@touch` when it needs a finger.
 - A test that is skipped in one browser or on one system says why in the same place, and which test covers it there.

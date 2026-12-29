@@ -23,14 +23,12 @@ test.describe('the frame of the app', () => {
   eachScreen(
     (screen) => {
       test('Tab goes through it, and the focus can always be seen', async ({ page }) => {
-        test.slow() // two pictures at each stop
         await openScreen(page, screen)
         expect(walkFaults(await walkWithTab(page))).toEqual([])
       })
 
       // Windows has a mode in which a person chooses all colours. Shadows are not drawn there, and a ring made of one is gone.
       test('the focus can also be seen in forced colours', async ({ page }) => {
-        test.slow()
         await page.emulateMedia({ forcedColors: 'active' })
         await openScreen(page, screen)
         const isForced = await page.evaluate(() => matchMedia('(forced-colors: active)').matches)

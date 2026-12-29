@@ -8,6 +8,8 @@
 // vite.config.ts has to say `server: { port: devPort() }, preview: { port: previewPort() }`.
 import { execFileSync } from 'node:child_process'
 
+import { PROGRAM_MS } from './limits.ts'
+
 type Env = Record<string, string | undefined>
 
 /** The port that a variable names, or `otherwise` when it is not set. A mistake stops the start and is not guessed at. */
@@ -32,7 +34,7 @@ server.listen({ port: 0, host: '127.0.0.1', exclusive: true }, () => {
 
 /** A port that nobody uses at this moment. */
 export const freePort = () =>
-  Number(execFileSync(process.execPath, ['-e', LOOK], { encoding: 'utf8', timeout: 10_000 }))
+  Number(execFileSync(process.execPath, ['-e', LOOK], { encoding: 'utf8', timeout: PROGRAM_MS }))
 
 /** Playwright's workers read the settings again, each in a process of its own. Here they find the port of this run. */
 const CHOSEN = 'E2E_PORT_CHOSEN'

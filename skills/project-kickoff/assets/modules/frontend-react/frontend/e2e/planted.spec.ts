@@ -80,6 +80,17 @@ test('a page without a fault has none, whatever it looks like', async ({ page })
   await expect(page.locator('#panel'), 'a tab that opens its panel on focus was left alone').toBeVisible()
 })
 
+// On a busy computer the next frame can take a second. The control has not moved until then, and is not in its place yet.
+test('a page that answers the focus late has no fault either', async ({ page }) => {
+  await show(page, CLEAN)
+  await page.evaluate(() => {
+    const draw = window.requestAnimationFrame.bind(window)
+    // eslint-disable-next-line no-restricted-syntax -- the late frame that this test is about
+    window.requestAnimationFrame = (then) => window.setTimeout(() => draw(then), 150)
+  })
+  expect((await layout(page, { touch: true })).faults).toEqual([])
+})
+
 type Plant = [name: string, rule: Rule, body: string, says: RegExp, options?: LayoutOptions]
 const PLANTS: Plant[] = [
   [

@@ -86,6 +86,16 @@ describe('the validator’s check', TOGETHER, () => {
     assert.deepEqual([call.python, call.utf8], [undefined, '1'], 'with PYTHONOPTIMIZE no assert would have run')
   })
 
+  it('ignores the short waits of a test by hand, and says so in one line', async (t) => {
+    const p = sampleProject(t)
+    p.repo.write('api/app.py', 'x = 2\n')
+    const r = await p.verifyWith({ SHORT_WAITS: '1' }, '--check')
+    assert.equal(r.code, 0, r.out + r.err)
+    assert.match(r.lines[0].note, /^SHORT_WAITS is set and ignored/)
+    assert.deepEqual(p.repo.calls().filter((c) => c.shortWaits), [])
+    assert.equal(r.lines.filter((l) => /SHORT_WAITS/.test(l.note ?? '')).length, 1)
+  })
+
   it('says when it knows no test for a changed file', async (t) => {
     const p = sampleProject(t)
     p.repo.write('web/src/other.ts', '2\n')

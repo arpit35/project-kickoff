@@ -1,6 +1,8 @@
 import { type ChildProcess, execFile } from 'node:child_process'
 import { subscribe } from 'node:diagnostics_channel'
 
+import { PROGRAM_MS } from '../../limits'
+
 // Playwright takes a browser as gone only when nothing holds its pipes any more. On Windows the helpers of WebKit (for the
 // network, for each page, for the graphics) inherit those pipes, and now and then one stays when its browser has ended. The
 // run is over then, all tests are green, and it stands still for hours, outside every time limit.
@@ -72,7 +74,7 @@ export function parseHelpers(text: string): Helper[] {
 const listHelpers = () =>
   new Promise<Helper[]>((done, failed) => {
     const args = ['-NoProfile', '-NonInteractive', '-Command', LIST]
-    execFile('powershell.exe', args, { windowsHide: true, timeout: 60_000 }, (error, stdout) => {
+    execFile('powershell.exe', args, { windowsHide: true, timeout: PROGRAM_MS }, (error, stdout) => {
       if (error) failed(error)
       else Promise.resolve(stdout).then(parseHelpers).then(done, failed)
     })

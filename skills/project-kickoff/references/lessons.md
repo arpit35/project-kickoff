@@ -33,7 +33,9 @@ group saves the most.
    Without it: a "known flaky" list grew, a red result stopped meaning anything, and some of the entries were real races
    in the product.
    Now: whoever finds it repairs the cause: wait for the state and not for a time, take a free port, share nothing
-   between tests. `prove.mjs` asks for that cause and repeats the test a few times; the long proof comes once for all
+   between tests. Limits are so long that only a hang reaches them, because a runner's own few seconds turned good tests
+   red by the dozen beside other work; a guard refuses one of a test's own, and `SHORT_WAITS=1` is for a test started by
+   hand that is expected to be red. `prove.mjs` asks for that cause and repeats the test a few times; the long proof comes once for all
    repaired tests, in the milestone's pass. There is no list.
 5. **Cheap checks first, and the first red one stops the run.**
    Without it: a long run ended red because of one badly formatted file, and had to be repeated.

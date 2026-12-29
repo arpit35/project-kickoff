@@ -14,6 +14,7 @@ import { join } from 'node:path'
 import { defineConfig, devices, type Project } from '@playwright/test'
 
 import { type Browser, type Cell, EVERYDAY, projectsOf, readMatrix, type Size, testsAt } from './e2e/helpers/matrix'
+import { BROWSER, PROGRAM_MS } from './limits'
 import { e2ePort } from './ports'
 
 const address = process.env.E2E_BASE_URL
@@ -87,10 +88,21 @@ export default defineConfig({
   reporter: process.env.GITHUB_ACTIONS
     ? [['github'], ['html', { open: 'never' }], ['junit', { outputFile: 'test-results/junit.xml' }]]
     : 'list',
-  use: { baseURL, trace: 'retain-on-failure', screenshot: 'only-on-failure' },
+  timeout: BROWSER.test,
+  use: {
+    baseURL,
+    actionTimeout: BROWSER.wait,
+    navigationTimeout: BROWSER.wait,
+    trace: 'retain-on-failure',
+    screenshot: 'only-on-failure',
+  },
   snapshotPathTemplate: '{testDir}/__screenshots__/{platform}/{projectName}/{testFileName}/{arg}{ext}',
-  // The same page in the same image is the same picture to the last pixel. A tolerance in percent hides a lost button.
-  expect: { toHaveScreenshot: { maxDiffPixels: 0 } },
+  expect: {
+    timeout: BROWSER.wait,
+    toPass: { timeout: BROWSER.wait },
+    // The same page in the same image is the same picture to the last pixel. A tolerance in percent hides a lost button.
+    toHaveScreenshot: { maxDiffPixels: 0 },
+  },
   projects: projectsOf(readMatrix()).map(project),
   ...(address
     ? {}
@@ -101,7 +113,7 @@ export default defineConfig({
           // A server that is there already may be an older build. To test one on purpose, set E2E_BASE_URL.
           reuseExistingServer: false,
           // It builds first. A build that fails ends at once and does not wait for this.
-          timeout: 300_000,
+          timeout: PROGRAM_MS,
           stderr: 'pipe',
         },
       }),

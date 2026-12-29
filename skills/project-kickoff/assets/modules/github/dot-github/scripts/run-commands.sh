@@ -9,6 +9,10 @@ mode="$1"
 # On its own line, so that a missing jq or a broken list ends the job. Inside `< <(jq …)` nobody would see that it
 # failed: no command would run, and the job would be green.
 list="$(jq -r '.[]' <<< "$COMMANDS")"
+if [ -n "${SHORT_WAITS:-}" ]; then
+  echo '::notice::SHORT_WAITS is set and ignored: the tests keep their long waits. The short ones are for a test run by hand'
+fi
+unset SHORT_WAITS
 ran=0
 failed=0
 while IFS= read -r command; do

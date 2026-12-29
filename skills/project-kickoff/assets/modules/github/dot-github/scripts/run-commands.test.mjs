@@ -33,6 +33,14 @@ describe('the commands of a step', { skip }, () => {
     assert.deepEqual(run('each', '[]'), [0, []])
   })
 
+  it('keep the long waits of a test, whatever the job or the runner sets, and say so', () => {
+    const [status, lines] = run('all', JSON.stringify(['echo "[${SHORT_WAITS-}]"']), { SHORT_WAITS: '1' })
+    assert.equal(status, 0)
+    assert.match(lines[0], /^::notice::SHORT_WAITS is set and ignored/)
+    assert.equal(lines[1], '[]')
+    assert.deepEqual(run('all', '["echo a"]', { SHORT_WAITS: '' }), [0, ['a']])
+  })
+
   it('never pass when none ran: an empty check, a broken list, a runner without jq', () => {
     for (const [commands, env] of [['[]'], ['nonsense'], ['["true"]', { PATH: '/nowhere' }]])
       assert.notEqual(run('all', commands, env)[0], 0)

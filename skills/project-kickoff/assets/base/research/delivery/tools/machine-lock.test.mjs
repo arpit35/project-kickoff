@@ -79,7 +79,7 @@ describe('the machine lock', () => {
     repo.write('research/delivery/delivery.config.json', CONFIG)
   })
 
-  it('is not kept from others by a waiting command that is gone, even if its number belongs to a living process', async () => {
+  it('is not kept from others by a waiting command that is gone, even if its number belongs to a living process', async (t) => {
     repo.write('research/delivery/delivery.config.json', { ...CONFIG, verify: { lock: { lookSeconds: 0.05, goneAfterSeconds: 0.5 } } })
     const queue = join(repo.root, '.git/delivery/queue')
     mkdirSync(queue, { recursive: true })
@@ -88,9 +88,9 @@ describe('the machine lock', () => {
     writeFileSync(join(queue, 'b.json'), JSON.stringify({ ...entry, id: 'b', since: Date.now() - 1_000 }))
     writeFileSync(join(queue, 'c.json.123.part'), '{') // a write that was cut off
     const next = turn('next')
-    const inTime = await Promise.race([next.done, new Promise((r) => setTimeout(r, 60_000).unref())])
-    if (!inTime) next.child.kill()
-    assert.equal(inTime?.code, 0, 'it waits for ever')
+    t.after(() => next.child.kill())
+    await until(() => next.child.exitCode !== null, 'its turn')
+    assert.equal(next.child.exitCode, 0)
     repo.write('research/delivery/delivery.config.json', CONFIG)
   })
 
