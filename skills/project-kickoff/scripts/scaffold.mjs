@@ -6,6 +6,7 @@ import { homedir } from 'node:os';
 import path from 'node:path';
 import { ANSWERS_FILE, checkAnswers, orderAnswers, readAnswersFile, today } from './lib/answers.mjs';
 import { groupsOf } from './lib/brought.mjs';
+import { sayByHand, takenByHand } from './lib/by-hand.mjs';
 import { UsageError, isMain, readArgs, runMain } from './lib/cli.mjs';
 import { earlierTexts } from './lib/earlier.mjs';
 import { isInside, readText, realPathOf } from './lib/files.mjs';
@@ -300,6 +301,12 @@ export function scaffold({
   if (diff) return { change: changeOf(diff, { target, files, older, version }) };
   const isFirst = record.stage !== FULL;
   warnings.push(...notesOn({ target, answers, files, stage, dryRun, isFirst, isDerived, lacking }));
+  // Before the run it can be put right; afterwards the record names this version.
+  const byHand = dryRun ? takenByHand({ files, record, version, changelog: beside(assetsDir, 'CHANGELOG.md') }) : null;
+  if (byHand) {
+    const { found, advice } = sayByHand(byHand);
+    warnings.push(`${found}: ${byHand.files.join(', ')}. ${advice}`);
+  }
   // The form is a choice until the whole set-up is there, so a dry run tells what each of the two would bring.
   const hasChoice = stage === FULL && !(record.stage === FULL && answers.form === 'whole');
   const sizeFor = (form) => ({ form, ...sizeOfRun(target, form === answers.form ? plan : planFor(form)) });
@@ -325,6 +332,7 @@ export function scaffold({
     answers: orderAnswers(answers),
     counts,
     isUpgrade,
+    ...(byHand ? { takenByHand: byHand } : {}),
     ...(older ? { previous: { version: older.version, told: older.texts.size } } : {}),
     groups,
     ...(sizes ? { sizes } : {}),
@@ -361,8 +369,11 @@ function changeOf(wanted, { target, files, older, version }) {
   return { path: wanted, status, labels, change: changeBetween(earlier, item.content), collisions: joined?.collisions ?? [] };
 }
 
+/** A file of the skill whose templates these are. */
+const beside = (assetsDir, file) => readText(path.join(assetsDir, '..', file));
+
 /** The version of the skill whose templates these are. */
-const versionOf = (assetsDir) => skillVersion(readText(path.join(assetsDir, '..', 'SKILL.md')));
+export const versionOf = (assetsDir) => skillVersion(beside(assetsDir, 'SKILL.md'));
 
 function main(argv) {
   const args = readArgs(argv, {

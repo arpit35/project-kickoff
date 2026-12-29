@@ -271,3 +271,32 @@ test('--leave-out writes the reason or the slice, and the scaffold keeps quiet a
   assert.equal(after.files.find(({ path: file }) => file === 'docs/old.md').why, 'the guide is on the site');
   assert.equal(readFileSync(path.join(target, 'research/kickoff.json'), 'utf8').includes('"why"'), true);
 });
+
+test('files of a newer version that came in by hand are named, with the versions that never came', (t) => {
+  const { root, target, run } = upgrade(t, {
+    edits: { 'research/tool.mjs': NOW['base/research/tool.mjs'], 'docs/new.md': NOW['base/docs/new.md'] },
+  });
+  const changelog = '# Changelog\n\n## Unreleased\n\n## 1.1.0\n\nx\n\n## 1.0.10\n\nx\n\n## 1.0.2\n\nx\n\n## 1.0.0\n\nx\n';
+  writeFiles(path.join(root, 'now'), { 'CHANGELOG.md': changelog });
+  const before = read(target, 'research/.kickoff-files.json');
+  const report = run({ previous: undefined, dryRun: true });
+  assert.deepEqual(report.takenByHand, {
+    from: '1.0.0',
+    files: ['docs/new.md', 'research/tool.mjs'],
+    versions: ['1.0.2', '1.0.10', '1.1.0'],
+  });
+  const said = formatReport(report);
+  assert.match(said, /2 files are here as 1\.1\.0 has them[^]*skillVersion[^]*1\.0\.0[^]*docs\/new\.md, research\/tool\.mjs/);
+  assert.match(said, /1\.0\.2, 1\.0\.10 and 1\.1\.0 did not come through the scaffold/);
+  assert.equal(read(target, 'research/.kickoff-files.json'), before, 'it only tells');
+  run();
+  assert.equal(run({ previous: undefined, dryRun: true }).takenByHand, undefined, 'the scaffold has brought them all');
+});
+
+test('what the skill never changed, and what an answer changed, came by nobody\'s hand', (t) => {
+  const { target, run } = upgrade(t, { edits: { 'docs/old.md': '# Old\n' } });
+  assert.equal(run({ dryRun: true }).takenByHand, undefined);
+  // A new part of the product is no newer version: its files were never offered, and somebody had one already.
+  writeFiles(target, { 'infra/b.yml': NOW['modules/docker/infra/b.yml'] });
+  assert.equal(run({ dryRun: true, modules: ['docker'] }).takenByHand, undefined);
+});

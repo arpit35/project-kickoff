@@ -25,9 +25,12 @@ export class Project {
     if (inside) throw new UsageError(inside);
     this.root = path.resolve(root);
     this.files = filesOf(this.root);
+    this.assetsDir = assetsDir;
     const record = this.json('research/.kickoff-files.json').value;
     /** Project paths of everything the scaffold put there or offered. */
     this.scaffolded = Object.keys(record?.files ?? {});
+    /** The version of the skill whose scaffold ran here last. */
+    this.skillVersion = record?.skillVersion;
     this.answers = this.json('research/kickoff.json').value;
     /** The answers as they were at the last run of the scaffold, and what they were before that. */
     this.recorded = record?.answers ?? {};

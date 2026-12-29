@@ -1,7 +1,11 @@
 // What a choice or a merge leaves behind in a project, and what the doctor says of it.
 import assert from 'node:assert/strict';
+import path from 'node:path';
 import { test } from 'node:test';
+import { diagnose } from './doctor.mjs';
 import { LEDGER, agent, healthy, only } from './lib/testing-doctor.mjs';
+import { tempDir, writeFiles } from './lib/testing.mjs';
+import { scaffold } from './scaffold.mjs';
 
 const ANSWERS = { projectName: 'T', projectSlug: 't', tagline: 'x' };
 const SLICES = (status) => ({ 'research/plan/slices.json': { slices: [{ id: 'S-001', status }] } });
@@ -112,4 +116,30 @@ test('at the hand-over somebody has to say what came of the memory, and once sli
     'ok',
   );
   assert.equal(only(healthy(t, { ...ledger(''), ...SLICES('in_progress') }), 'memory').status, 'ok');
+});
+
+test('a project that took files of a newer version by hand hears which versions it does not have', (t) => {
+  const skill = tempDir(t);
+  const assets = path.join(skill, 'assets');
+  const skillAt = (version) => `---\nname: x\nmetadata:\n  version: "${version}"\n---\n`;
+  const templates = (tool) => ({ 'base/CLAUDE.md.tmpl': 'x\n', 'base/research/tool.mjs': tool, 'base/docs/a.mjs': 'a;\n' });
+  const release = (version, tool) => {
+    writeFiles(assets, templates(tool));
+    writeFiles(skill, { 'SKILL.md': skillAt(version), 'CHANGELOG.md': '# C\n\n## 1.2.0\n\n## 1.1.0\n\n## 1.0.0\n' });
+  };
+  release('1.0.0', 'one;\n');
+  const root = writeFiles(tempDir(t), { 'research/kickoff.json': { ...ANSWERS, modules: [], parts: [], nodeVersion: '24' } });
+  scaffold({ target: root, assetsDir: assets });
+  const version = () => diagnose(root, ['version'], assets).checks[0];
+  assert.deepEqual([version().status, version().summary], ['ok', 'set up with 1.0.0, the version of this skill']);
+  release('1.2.0', 'two;\n');
+  assert.deepEqual([version().status, version().summary], ['ok', 'set up with 1.0.0; this skill is 1.2.0']);
+  writeFiles(root, { 'research/tool.mjs': 'two;\n' });
+  const { status, summary, items, fix } = version();
+  assert.deepEqual([status, items], ['warn', ['research/tool.mjs']]);
+  assert.match(summary, /1 file is here as 1\.2\.0 has it, and skillVersion says 1\.0\.0/);
+  assert.match(fix, /1\.1\.0 and 1\.2\.0 did not come through the scaffold[^]*upgrading\.md/);
+  // An older copy of the skill cannot say what a newer one brought.
+  release('0.9.0', 'two;\n');
+  assert.equal(version().status, 'skip');
 });

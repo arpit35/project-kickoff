@@ -20,7 +20,10 @@ project needs, not because there is one.
 ## 1. Look, before anything is written
 
 1. Commit or finish what is open. The whole upgrade is then one diff, and `git` is the way back.
-2. Which version is the project on? `skillVersion` in `<project>/research/.kickoff-files.json`.
+2. Which version is the project on? `skillVersion` in `<project>/research/.kickoff-files.json`. Take over versions through the
+   scaffold, in their order, and never by hand alone: a file or a rule that came in by hand leaves `skillVersion` where it
+   was, and nobody sees what else is missing. The dry run and `doctor.mjs` name such files, when they are as this version has
+   them, and the versions that never came.
 3. Read [CHANGELOG.md](../CHANGELOG.md) from that version up to the new one, above all "By hand".
 4. Get a copy of the project's version of the skill, in a folder outside the project. The project keeps only a hash of each
    file it was given, so without this copy nobody can tell the skill's changes from its own:

@@ -36,7 +36,7 @@ export function healthy(t, changes = {}) {
       modules: [],
       githubOwner: 'example',
     },
-    'research/.kickoff-files.json': { files: { 'CLAUDE.md': 'x', 'docs/adr/a.md': 'x' } },
+    'research/.kickoff-files.json': { skillVersion: '1.0.0', files: { 'CLAUDE.md': 'x', 'docs/adr/a.md': 'x' } },
     'research/plan/slices.json': { slices: [{ id: 'S-001' }] },
     'research/reports/landscape.md': '# L\n',
     'research/reports/gaps-and-recommendations.md': '# G\n',
@@ -58,9 +58,11 @@ export function healthy(t, changes = {}) {
   return root;
 }
 
-/** Its own small template folder, so that these tests do not depend on the skill's templates. */
-export const ASSETS = mkdtempSync(path.join(tmpdir(), 'kickoff-assets-'));
-after(() => rmSync(ASSETS, { recursive: true, force: true }));
+/** A small skill of their own, so that these tests do not depend on the templates of this one. */
+const SKILL = mkdtempSync(path.join(tmpdir(), 'kickoff-skill-'));
+export const ASSETS = path.join(SKILL, 'assets');
+after(() => rmSync(SKILL, { recursive: true, force: true }));
+writeFiles(SKILL, { 'SKILL.md': '---\nname: x\nmetadata:\n  version: "1.0.0"\n---\n' });
 writeFiles(ASSETS, {
   'base/CLAUDE.md.tmpl': 'x',
   'base/research/briefs/.gitkeep': '',

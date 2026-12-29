@@ -4,6 +4,7 @@ import { checkAnswers } from './answers.mjs';
 import { checkConfig, checkGates, checkLedger } from './checks-delivery.mjs';
 import { checkImports, checkLeftovers, checkLinter, checkMemory, checkServers } from './checks-setup.mjs';
 import { checkPrograms, checkScans, checkSteps, wrongNames } from './checks-steps.mjs';
+import { checkVersion } from './checks-version.mjs';
 import { count } from './cli.mjs';
 import { countLines, lineAt } from './files.mjs';
 import { isLeftOut } from './forms.mjs';
@@ -292,6 +293,7 @@ function checkResearch(project) {
  *  nothing yet that it could look at. */
 export const CHECKS = [
   { id: 'answers', title: 'Answers', run: checkKickoff },
+  { id: 'version', title: 'Version', afterGate: true, run: checkVersion },
   { id: 'files', title: 'Files', run: checkRequired },
   { id: 'merge', title: 'Merged', run: checkMerged },
   { id: 'placeholders', title: 'Filled in', run: checkPlaceholders },
