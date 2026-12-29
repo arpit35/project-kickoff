@@ -76,8 +76,8 @@ Write the report as you go. Start no large test run before step 5: it would desc
    itself for stored results.
    - `testsToName` in the list has the changed files whose tests nobody can tell. Search the older tests for what uses them, and answer with
      the run: `--specs <files>`, or `--specs none` when there are none. Without an answer it does not count.
-   - An older test that the tool chose and that proves nothing here may stay out: `--leave-out <files> --why "<reason>"`. Your report quotes
-     the reason. Never one of the slice's own, a guard, or a red one.
+   - An older test that the tool chose and that proves nothing here may stay out: `--leave-out <files> --why "<reason>"`. The JSON record
+     holds the reason, and each answer to `testsToName`. Never one of the slice's own, a guard, or a red one.
    - Start it in the background and end your turn. Change no code, test, configuration or document until its last line: a run
      describes one tree, and a file that moves stops it.
    - Red? Read **all** failures first, fix them together, then `--check --after-fix`. Never the whole check again.

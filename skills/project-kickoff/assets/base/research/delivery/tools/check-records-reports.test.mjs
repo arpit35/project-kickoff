@@ -171,6 +171,23 @@ test('the log of a run speaks for a report, and has to be there when the work is
   problemsMatch(/summary-check\.json: the run is not final/)
 })
 
+test('what a validator left out, and what the tool could not place, stand with their reason in the committed record', () => {
+  const file = 'delivery/reports/S-001-validation-r1.json'
+  summary('S-001', 'check', { leftOut: [{ test: 'e2e/list.spec.ts', why: 'only its data' }], untold: ['app/words.json'], told: ['app/words.json'] })
+  const { text } = cli('--validation', 'S-001')
+  assert.match(text, /left out e2e\/list\.spec\.ts, and "testsLeftOut" has no reason for it: \[\{"test":"e2e\/list\.spec\.ts","why":"only its data"\}\]/)
+  assert.match(text, /could not tell which tests use app\/words\.json, and "testsToName" has no answer: \{ "path": "app\/words\.json", "answer": /)
+  assert.deepEqual(checkAll(root), [], 'a record from before this rule stays good')
+  for (const [lists, code] of [
+    [{ testsLeftOut: [{ test: 'e2e/list.spec.ts', why: ' ' }], testsToName: [{ path: 'app/words.json', answer: 'none: searched for WORDS' }] }, 1],
+    [{ testsLeftOut: [{ test: 'e2e/list.spec.ts', why: 'only its data' }], testsToName: 'none' }, 1],
+    [{ testsLeftOut: [{ test: 'e2e/list.spec.ts', why: 'only its data' }], testsToName: [{ path: 'app/words.json', answer: 'none: searched for WORDS' }] }, 0],
+  ]) {
+    put(file, { ...RECORD, ...lists })
+    assert.equal(cli('--validation', 'S-001').code, code)
+  }
+})
+
 test('a validation is about the files that are here now', () => {
   const git = (...args) => spawnSync('git', args, { cwd: root, encoding: 'utf8' })
   git('init', '-q')

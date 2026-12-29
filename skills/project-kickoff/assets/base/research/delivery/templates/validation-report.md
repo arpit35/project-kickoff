@@ -92,6 +92,8 @@ boxes it does not judge are one row: `the rest`, `n/a`.
     }
   ],
   "blockedByOwner": [],
+  "testsLeftOut": [{ "test": "an older test that --leave-out took out", "why": "The reason you gave" }],
+  "testsToName": [{ "path": "a file under testsToName", "answer": "The tests you named, or none and what you searched for" }],
   "checks": { "run": "[[FILL: number]]", "passed": "[[FILL: number]]" }
 }
 
@@ -100,5 +102,6 @@ area: acceptance | scope | production | interface | a11y | tests | observability
 delivery.config.json names others.
 A fixed defect has fixedBy "validator", deferred false and a fix. A deferred one has fixedBy null, deferred true and a reason.
 The coordinator fills followUp with the id of the slice that takes it. No defects: "defects": [].
+testsLeftOut and testsToName repeat what the run knew, because its log is not committed. Nothing there: [].
 checks counts the steps of your final run. Every defect here has its row in section 6, and the other way round.
 -->

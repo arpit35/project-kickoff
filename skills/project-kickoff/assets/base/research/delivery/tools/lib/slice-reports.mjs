@@ -237,6 +237,20 @@ function boxProblems(root, tables, deferred, tier) {
 }
 
 /**
+ * The run's own record is a log, and git ignores it. So the validator's record repeats what nobody could look up later: why an
+ * older test was left out, and what a search has found for each file whose tests the tool could not tell.
+ */
+function answerProblems(record, { leftOut = [], untold = [] }) {
+  const has = (list, key, value, words) => Array.isArray(list) && list.some((one) => one?.[key] === value && filled(one[words]))
+  const reasons = leftOut.filter(({ test }) => !has(record.testsLeftOut, 'test', test, 'why'))
+  const open = untold.filter((path) => !has(record.testsToName, 'path', path, 'answer'))
+  return [
+    ...(reasons.length ? [`the run left out ${reasons.map((l) => l.test).join(', ')}, and "testsLeftOut" has no reason for it: ${JSON.stringify(reasons)}`] : []),
+    ...open.map((path) => `the run could not tell which tests use ${path}, and "testsToName" has no answer: { "path": "${path}", "answer": "<the tests you named, or none and what you searched for>" }`),
+  ]
+}
+
+/**
  * Problems with a validation that is handed back: the report, its record, the run a PASS rests on, and whether they
  * agree. With `handOver` that run has to be here and has to have seen exactly the files that are here now.
  */
@@ -261,7 +275,8 @@ export function checkValidation(root, slice, plan, { handOver = false, notes } =
     const deferred = new Set(defects.filter((d) => d?.deferred === true).map((d) => d.id))
     problems.push(...acceptanceProblems(tables, slice, plan, deferred), ...boxProblems(root, tables, deferred, record?.validationTier))
     const run = handOver ? readRun(root, slice.id, 'check', { runRecords }) : readVerdict(root, slice.id, 'check', { notes })
-    return [...problems.map((p) => `${file}: ${p}`), ...broken, ...inRecord, ...run.problems, ...(handOver ? run.absent : [])]
+    const answers = handOver && record && run.summary ? answerProblems(record, run.summary).map((p) => `${REPORTS}/${slice.id}-validation-r1.json: ${p}`) : []
+    return [...problems.map((p) => `${file}: ${p}`), ...broken, ...inRecord, ...answers, ...run.problems, ...(handOver ? run.absent : [])]
   }
   return [...problems.map((p) => `${file}: ${p}`), ...inRecord]
 }
