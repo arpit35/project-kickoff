@@ -22,8 +22,9 @@ const OWN = new Set(
 )
 
 /**
- * Declares tests for every screen of the list; in a slice for its own screens, when some of these are among them. As long as the list is empty or has its marker there is one test instead,
- * which fails and says what to do: a check that looked at no screen must not be green.
+ * Declares tests for every screen of the list; in a slice for its own screens, when some of these are among them. As
+ * long as the list is empty or has its marker there is one test instead, which fails and says what to do: a check that
+ * looked at no screen must not be green.
  */
 export function eachScreen(declare: (screen: Screen) => void, screens = SCREENS): void {
   const own = screens.filter((screen) => OWN.has(screen))
