@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { spawn, spawnSync } from 'node:child_process'
 import { once } from 'node:events'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { hostname, tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, it } from 'node:test'
 
@@ -14,7 +14,7 @@ import { captures, inWriteSet, matcher } from './globs.mjs'
 import { readJunit, summarise } from './junit.mjs'
 import { lanePorts } from './lanes.mjs'
 import { planFix, planStep, settingsId } from './plan.mjs'
-import { bootedAt, clockSeconds, findLeftovers, parsePs, readRuns, survivors, treeNamed } from './processes.mjs'
+import { bootedAt, clockSeconds, findLeftovers, listProcesses, myself, parsePs, parseStat, readRuns, stillRuns, survivors, treeNamed } from './processes.mjs'
 import { findBase } from './repo.mjs'
 import { failingLines } from './runner.mjs'
 import { mainFlowsOf, makeSelector } from './select.mjs'
@@ -119,6 +119,18 @@ describe('programs and processes', () => {
     assert.equal(clockSeconds('2-00:00:01'), 172_801)
     assert.deepEqual(descendants(1, [{ pid: 1, ppid: 0 }, { pid: 2, ppid: 1 }, { pid: 3, ppid: 2 }, { pid: 9, ppid: 8 }]), [3, 2, 1])
   })
+  it('are read more exactly where Linux has it, whatever the program is called', () => {
+    const rest = 'R 7 40 40 0 -1 4194304 93 0 0 0 135 42 0 0 20 0 11 0 987654 1 2 3'
+    assert.deepEqual(parseStat(`42 (a (b) c) ${rest}`), { cpuS: 1.77, tick: 987654 })
+  })
+  // ps on Linux tells whole seconds: a program that works all the time stood there with none, and nobody was named.
+  it('are listed with the time that they really had, to a tenth of a second', () => {
+    const used = () => (process.cpuUsage().user + process.cpuUsage().system) / 1e6
+    while (used() % 1 < 0.4 || used() % 1 > 0.6);
+    const before = used()
+    const { cpuS } = listProcesses().find((p) => p.pid === process.pid)
+    assert.ok(cpuS > before - 0.15 && cpuS < used() + 0.15, `${cpuS} is not between ${before} and ${used()}`)
+  })
   it('are ours only when they began with the note, never because an id was used again', () => {
     const note = { pid: 10, at: 1_000_000 }
     const left = (processes, platform = 'win32') => survivors(note, processes, { platform, until: 1_500_000, trees: ['/p'] })
@@ -132,6 +144,21 @@ describe('programs and processes', () => {
       assert.deepEqual(left([child(900_000)], platform), [], 'older than the command')
     }
     assert.deepEqual(left([child(1_002_000, 'x', 12)], 'linux'), [], 'in a group of its own')
+    assert.deepEqual(left([{ pid: 10, ppid: 1, born: 1_008_000 }]), [], 'Windows gave the number to another program at once')
+    assert.deepEqual(left([{ pid: 10, ppid: 1, born: 1_008_000 }], 'linux'), [{ pid: 10, sure: true }], 'the clock was set, and with it all births')
+  })
+  // Otherwise a run that a crash has cut off is "going on" for ever, and nobody can finish it or start it anew.
+  it('do not live on in a later program with their number', () => {
+    const noted = { pid: process.ppid, host: hostname(), born: 1_000_000 }
+    const lives = (born, platform) => stillRuns(noted, { processes: [{ pid: process.ppid, ppid: 1, born }], platform })
+    for (const platform of ['win32', 'linux', 'darwin']) {
+      assert.deepEqual([999_000, 990_000, 1_001_000, 1_060_000].map((born) => lives(born, platform)), [true, true, true, false], platform)
+      assert.equal(stillRuns(noted, { processes: null, platform }), true, 'nobody can tell')
+    }
+    assert.deepEqual(['win32', 'linux'].map((platform) => lives(1_008_000, platform)), [false, true])
+    assert.equal(stillRuns(myself()), true)
+    assert.equal(stillRuns({ ...myself(), born: myself().born - 5_000 }), false, 'this very program got the number')
+    assert.equal(stillRuns({ ...myself(), host: 'another' }), false)
   })
   it('of before the last start of the computer are forgotten, whoever has their number now', () => {
     const dir = mkdtempSync(join(tmpdir(), 'delivery notes-'))
@@ -161,6 +188,7 @@ describe('programs and processes', () => {
       assert.equal(livesOn(at - 60_000, at - 60_000), true)
       assert.equal(livesOn(at + 60_000, at - 60_000), false, 'the number was given out again')
       assert.equal(livesOn(at + 60_000, undefined), false, 'a note from before the birth was kept')
+      assert.equal(livesOn(at + 8_000, at - 1_000), process.platform !== 'win32', 'Windows gives a number out again within seconds')
       assert.equal(livesOn(at - 60_000, at - 3_600_000), true, 'the clock was set: whoever was there before the note is the owner')
       assert.equal(readRuns(undefined, { processes: null })[0].ownerAlive, true, 'nobody can tell, so nothing is taken for left behind')
     } finally {
@@ -395,6 +423,18 @@ describe('a folder of a test', () => {
     await once(holder.stdout, 'data')
     removeFolder(dir)
     assert.equal(existsSync(dir), false)
+  })
+})
+
+describe('what a tool printed to a test', () => {
+  // A test that reads the last line of a tool that refused would only say that `undefined` has no `final`.
+  it('is told when a test asks for a line and there is none', async (t) => {
+    const repo = makeRepo({ config: { project: { slug: 'x' } } })
+    t.after(() => repo.remove())
+    const r = await repo.run('verify', ['--slice', 'S-001', '--wrong'])
+    assert.equal(r.code, 2)
+    assert.throws(() => r.last, /no line of JSON.*exit 2.*--wrong/s)
+    assert.deepEqual(Object.keys({ ...r }), ['code', 'out', 'err', 'lines'])
   })
 })
 

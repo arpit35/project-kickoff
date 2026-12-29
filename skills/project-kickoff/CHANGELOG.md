@@ -44,6 +44,12 @@ What is new in the skill, and what a project that is already set up has to do by
 - `stack-smoke.mjs` brings the database back after Ctrl+C. Before, it left the stack without one. A script that changes something and puts it back is now tested by a real Ctrl+C, and `terminal.mjs` presses it.
 - The exact Python stands in `backend/.python-version`, where uv looks for it. A guard holds the tests to it, and `compose-lint.mjs` holds the images to it, as it does with Node.
 
+**Corrected**
+
+- After a crash on Windows, `--resume` could refuse because the killed run "is going on". Windows gives the number of a process out again within seconds, and the tools took the next program with that number for the run, even the new run itself. For the same reason a program of somebody else could be ended as a leftover. Whoever began later is now somebody else.
+- On Linux the tools read processor time to a hundredth of a second. `ps` tells whole seconds there, so a program that kept the computer busy looked idle in most short looks, and a run did not name it.
+- When a tool under test prints no line of JSON, the test's failure shows what the tool said instead.
+
 **A project that took something over by hand**
 
 - The scaffold's dry run and the doctor (check `version`) name files of a newer version than the project's own number says, and the versions in between that never came.

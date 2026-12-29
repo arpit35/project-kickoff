@@ -64,7 +64,7 @@ describe('a busy computer', TOGETHER, () => {
     fails('Test timed out in 5000ms.')
     const r = await p.verify('--check')
     const { beside } = r.lines.find((l) => l.step === 'unit')
-    assert.ok(beside.some((words) => /\(process \d+, \d.* cores\)/.test(words)), r.out)
+    assert.ok(beside?.some((words) => /\(process \d+, \d.* cores\)/.test(words)), r.out)
     assert.match(r.last.next, /unit ran out of time on a busy computer .* --steps unit runs its failed tests once more on this tree, under the lock\. Name in the report what else ran, record the test as a defect, and go on/)
     p.repo.fake('unit', {})
     const again = await p.verify('--steps', 'unit')

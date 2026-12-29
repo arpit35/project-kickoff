@@ -46,6 +46,16 @@ export function removeFolder(folder, { tries = 50, waitMs = 200 } = {}) {
     }
 }
 
+/** What a tool printed, with its `last` line. A tool that refused has none: whoever asks for it then hears what it said. */
+function withLast(result) {
+  const { code, out, err, lines } = result
+  if (lines.length) return { ...result, last: lines.at(-1) }
+  const get = () => {
+    throw new Error(`it printed no line of JSON (exit ${code}): ${out}${err}`)
+  }
+  return Object.defineProperty(result, 'last', { get })
+}
+
 /** A repository with the tools, the given files and configuration, all in one commit. */
 export function makeRepo({ files = {}, config, tools = TOOLS } = {}) {
   // In a folder of its own: the tools look at the repositories beside this one, and those of other tests are none of them.
@@ -92,7 +102,7 @@ export function makeRepo({ files = {}, config, tools = TOOLS } = {}) {
             return [] // the first line of a value printed over several lines
           }
         })
-        resolve({ code, out, err, lines, last: lines.at(-1) })
+        resolve(withLast({ code, out, err, lines }))
       }),
     )
     return { child, done }

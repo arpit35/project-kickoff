@@ -3,7 +3,6 @@
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
 import { cpSync, existsSync, rmSync } from 'node:fs'
-import { hostname } from 'node:os'
 import { fileURLToPath } from 'node:url'
 import { test } from 'node:test'
 
@@ -12,6 +11,7 @@ import {
   BUILDER, CHECKER, ITEMS, RED, TESTER,
   agree, at, edit, implementation, incomplete, json, pass, put, record, root, statusOf, summary, through, useRoot, validation,
 } from './lib/records/testing.mjs'
+import { newRun } from './lib/state.mjs'
 import { CONFIG, fake } from './lib/testing-sample.mjs'
 import { makeRepo } from './lib/testing.mjs'
 
@@ -35,7 +35,7 @@ function played(t) {
     repo,
     verify: async (id, ...args) => {
       const r = await repo.run('verify', ['--slice', id, ...args])
-      return { ...r.last, text: `${r.out}${r.err}` }
+      return { ...r.lines.at(-1), text: `${r.out}${r.err}` }
     },
   }
 }
@@ -60,7 +60,7 @@ const sign = () => {
 }
 const CLOSE = ['milestone', 'M1', '--status', 'done']
 /** A run that is not over, as its own summary says it: the process of this test, or one that has ended. */
-const goingOn = (pid = process.pid) => ({ version: 2, ok: undefined, final: undefined, run: { status: 'running', pid, host: hostname(), born: Date.now() - process.uptime() * 1000 } })
+const goingOn = (pid = process.pid) => ({ version: 2, ok: undefined, final: undefined, run: { ...newRun(), pid } })
 const dead = () => goingOn(spawnSync(process.execPath, ['-e', '']).pid)
 
 // ------------------------------------------------------------------ played with real runs

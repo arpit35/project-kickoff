@@ -32,11 +32,12 @@ export function watchLoad(everyMs = 5_000) {
 
 /** The programs that used most of the processor between two lists, without `ours`: `[{ pid, cores, command }]`. */
 export function busiest(before, after, seconds, ours = [], most = 3) {
-  const was = new Map(before.map((p) => [`${p.pid}:${p.born}`, p.cpuS]))
+  const who = (p) => `${p.pid}:${p.tick ?? p.born}` // a number is given out again
+  const was = new Map(before.map((p) => [who(p), p.cpuS]))
   const mine = new Set(ours.flatMap((id) => descendants(id, after)))
   return after
-    .filter((p) => p.pid > 0 && !mine.has(p.pid) && was.has(`${p.pid}:${p.born}`)) // Windows counts the idle time as process 0
-    .map((p) => ({ pid: p.pid, cores: Math.round((10 * (p.cpuS - was.get(`${p.pid}:${p.born}`))) / seconds) / 10, command: shownProcess(p.command, 120) }))
+    .filter((p) => p.pid > 0 && !mine.has(p.pid) && was.has(who(p))) // Windows counts the idle time as process 0
+    .map((p) => ({ pid: p.pid, cores: Math.round((10 * (p.cpuS - was.get(who(p)))) / seconds) / 10, command: shownProcess(p.command, 120) }))
     .filter((p) => p.cores >= 0.2)
     .sort((a, b) => b.cores - a.cores)
     .slice(0, most)

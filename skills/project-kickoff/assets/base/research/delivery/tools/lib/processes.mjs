@@ -59,6 +59,16 @@ export const runsOfOthers = (cwd = ROOT) =>
 /** When this process began. */
 const BORN = Date.now() - process.uptime() * 1000
 
+/** A program notes itself, or is noted, this long after the system has made its process: seconds on a busy computer. */
+const STARTS_MS = 15_000
+/**
+ * Whether a process that began at `born`, by the list, was there at `noted`. A number is given out again, by Windows within
+ * seconds, so there whoever began later is somebody else; two seconds are for the clocks. The other systems count up through
+ * thousands of numbers first, and work out a birth from the clock of now, so it moves when somebody sets the clock.
+ */
+const wasThere = (born, noted, platform = process.platform) => born <= noted + (platform === 'win32' ? 2_000 : STARTS_MS)
+const isSame = (born, noted, platform) => born >= noted - STARTS_MS && wasThere(born, noted, platform)
+
 /** Notes a started command until the function returned is called. A note that cannot be written stops nothing. */
 export function noteRun({ pid, command, slice = null, step = null, log = null, cwd = ROOT }) {
   const file = join(notesDir(cwd), `${pid}.json`)
@@ -88,7 +98,7 @@ function bornOf(pid, processes) {
 function ownerLives({ owner, ownerBorn, at }, processes) {
   if (!alive(owner)) return false
   const born = bornOf(owner, processes)
-  return born === null || born <= at + SAME_MS || Math.abs(born - ownerBorn) < SAME_MS
+  return born === null || wasThere(born, at) || isSame(born, ownerBorn)
 }
 
 /**
@@ -134,7 +144,23 @@ export function parsePs(line) {
   return { pid: Number(m[1]), ppid: Number(m[2]), group: Number(m[3]), born: Date.parse(m[4]), cpuS: clockSeconds(m[5]), command: m[6] }
 }
 
-/** Every process as `{ pid, ppid, born, cpuS, command }` (and its `group`), or null when the system does not tell. */
+/**
+ * What ps rounds to whole seconds, from the text of Linux's /proc/<pid>/stat: `{ cpuS, tick }`, in hundredths of a second.
+ * `tick` is when it began since the computer started, so it stays the same when the clock is set.
+ */
+export function parseStat(text) {
+  const fields = text.slice(text.lastIndexOf(')') + 2).split(' ') // the name in brackets can hold blanks and brackets
+  return { cpuS: (Number(fields[11]) + Number(fields[12])) / 100, tick: Number(fields[19]) }
+}
+const moreExactly = (p) => {
+  try {
+    return { ...p, ...parseStat(readFileSync(`/proc/${p.pid}/stat`, 'utf8')) }
+  } catch {
+    return p // it has just ended
+  }
+}
+
+/** Every process as `{ pid, ppid, born, cpuS, command }` (and its `group` and `tick`), or null when the system does not tell. */
 export function listProcesses(platform = process.platform) {
   if (platform === 'win32') {
     const args = ['-NoProfile', '-NonInteractive', '-Command', WINDOWS_LIST]
@@ -154,24 +180,23 @@ export function listProcesses(platform = process.platform) {
     maxBuffer: 64 << 20,
     env: { ...process.env, LC_ALL: 'C' },
   })
-  return r.status === 0 ? r.stdout.split('\n').map(parsePs).filter(Boolean) : null
+  if (r.status !== 0) return null
+  const found = r.stdout.split('\n').map(parsePs).filter(Boolean)
+  return platform === 'linux' ? found.map(moreExactly) : found
 }
 
 // ------------------------------------------------------------------ leftovers
-
-/** A process id is used again after a while, so a note counts only for the process that began when it was written. */
-const SAME_MS = 15_000
 
 /** The process that this tool runs in, noted so that nobody takes a later one with the same number for it. */
 export const myself = () => ({ pid: process.pid, host: hostname(), born: BORN })
 
 /** Whether the process of a note made with `myself` still lives. Asks for the process list only when the number is in use. */
-export function stillRuns({ pid, host, born }) {
+export function stillRuns({ pid, host, born }, { processes, platform } = {}) {
   if (host !== hostname() || !alive(pid)) return false
-  if (pid === process.pid) return true
-  const list = listProcesses()
+  if (pid === process.pid) return born === BORN // or this very program got the number of the one that is gone
+  const list = processes === undefined ? listProcesses() : processes
   const holder = list?.find((p) => p.pid === pid)
-  return !list || (holder !== undefined && Math.abs(holder.born - born) < SAME_MS)
+  return !list || (holder !== undefined && isSame(holder.born, born, platform))
 }
 
 /** When a noted command was last known to run: its log grew until then. */
@@ -191,10 +216,10 @@ const lastSign = ({ at, log }) => {
  */
 export function survivors(note, processes, { platform = process.platform, trees = [], until = lastSign(note) } = {}) {
   const holder = processes.find((p) => p.pid === note.pid)
-  if (holder && Math.abs(holder.born - note.at) < SAME_MS) return [{ pid: note.pid, sure: true }]
+  if (holder && isSame(holder.born, note.at, platform)) return [{ pid: note.pid, sure: true }]
   const isLeft = (p) =>
     p.pid !== note.pid && (platform === 'win32' ? p.ppid : p.group) === note.pid &&
-    p.born >= note.at - SAME_MS && !(holder && p.born >= holder.born)
+    p.born >= note.at - STARTS_MS && !(holder && p.born >= holder.born)
   return processes
     .filter(isLeft)
     .map((p) => ({ pid: p.pid, sure: p.born <= until + 2_000 || treeNamed(p.command, trees, platform) !== null }))
