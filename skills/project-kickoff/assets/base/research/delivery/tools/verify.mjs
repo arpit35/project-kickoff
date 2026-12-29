@@ -12,15 +12,16 @@ import { laneEnv, laneOf } from './lib/lanes.mjs'
 import { matcher } from './lib/globs.mjs'
 import { describeLoad } from './lib/load.mjs'
 import { measuredFile, measuredIn } from './lib/measured.mjs'
+import { olderTexts } from './lib/older.mjs'
 import { carried, wholeRun, wideSteps } from './lib/pass.mjs'
-import { cellsSince, notAgain, ownOf, planFix, planStep, untoldOf } from './lib/plan.mjs'
+import { cellsSince, notAgain, ownOf, planFix, planStep, stillOf, untoldOf } from './lib/plan.mjs'
 import { readJson } from './lib/processes.mjs'
 import { isHere, missingPrograms, waysOut } from './lib/programs.mjs'
 import {
   ROOT, UsageError, changedSince, commitOf, emptyTree, findBase, fingerprint, mapChanges, marked, slashes, treeMap,
 } from './lib/repo.mjs'
 import { endRunning } from './lib/runner.mjs'
-import { makeSelector, namedFiles } from './lib/select.mjs'
+import { importSettings, makeSelector, namedFiles } from './lib/select.mjs'
 import { dropShortWaits } from './lib/short-waits.mjs'
 import { shownCommand, withoutPython } from './lib/spawn.mjs'
 import { checkVersions } from './lib/versions.mjs'
@@ -129,11 +130,13 @@ function contextOf({ args, config, mode, folder, map, base, named, fresh, leftOu
     }
   }
   const planned = readJson(join(ROOT, 'research/plan/slices.json'))?.slices?.find((s) => s.id === args.slice)
+  const changed = changedSince(base)
+  const before = config.verify.chooseBy === 'name' ? olderTexts({ slice: args.slice, base, changed, isCode: importSettings(config.verify.imports, paths) }) : undefined
   return {
     config, mode, folder, base, paths, slice: args.slice, root: slashes(ROOT), logs: slashes(logsOf(args.slice)),
-    changed: changedSince(base), named, fresh, leftOut: new Set(leftOut.map((l) => l.test)), dropped: new Set(),
+    changed, named, fresh, leftOut: new Set(leftOut.map((l) => l.test)), dropped: new Set(),
     sharedSlice: planned?.sharedCode === true, system: SYSTEMS[process.platform] ?? process.platform, goneCells: new Set(goneCells),
-    selector: makeSelector({ config, paths, read }),
+    selector: makeSelector({ config, paths, read, before }),
     exists: (p) => existsSync(join(ROOT, p)),
     hasProgram: isHere,
     isInstalled: (step) => isInstalled(step, map),
@@ -209,7 +212,7 @@ function answersOf(args, { config, ctx, joined, fresh }) {
   const isNamed = ({ steps }) => fresh.some((t) => config.verify.steps.some((s) => steps.includes(s.id) && matcher(s.tests)(t)))
   const paths = untold.map((u) => u.path)
   const told = union((joined?.told ?? []).filter((p) => paths.includes(p)), untold.filter((u) => saysNone || isNamed(u)).map((u) => u.path))
-  return { untold: paths, told }
+  return { untold: paths, told, still: stillOf(ctx) }
 }
 
 /** Decides the run: its state and the plan of each step, by id. Writes nothing. */
@@ -289,7 +292,7 @@ function plansOfNamed(args, config, ctx, joined) {
 
 /** The state a decided run works on, ready to be executed. */
 function openState(args, plan) {
-  const { mode, folder, treeId, base, baseFrom, plans, joined, named, gone, untold, told, leftOut, ofCells } = plan
+  const { mode, folder, treeId, base, baseFrom, plans, joined, named, gone, untold, told, still, leftOut, ofCells } = plan
   if (args.kind === 'resume') {
     // Whoever resumes after red checks has decided to collect the other failures too, and the same for what the run was
     // stopped by before its first step.
@@ -308,7 +311,7 @@ function openState(args, plan) {
     kind: args.kind, treeId, pastChecks: args.kind === 'steps', pastPrograms: args.kind === 'steps',
     plans: Object.fromEntries(todo.map((p) => [p.id, p])), todo: todo.map((p) => p.id),
   })
-  Object.assign(state, { named, untold, told, leftOut }, ofCells)
+  Object.assign(state, { named, untold, told, still, leftOut }, ofCells)
   state.removed = union(state.removed, [...gone, ...plans.flatMap((p) => p.removedTests ?? [])])
   for (const p of plans) {
     const old = state.steps[p.id]
@@ -340,7 +343,7 @@ function list(plan, verify) {
   const planned = (s) => byId.get(s.id) ?? {}
   const runs = (s) => Boolean(planned(s).run || planned(s).kept)
   const ran = (s) => runs(s) || (plan.mode === 'own' && planned(s).later === 'validator')
-  const { none, later } = readersOf(plan.changed, verify, { ran, later: (s) => planned(s).later, untold: plan.untold })
+  const { none, later } = readersOf(plan.changed, verify, { ran, later: (s) => planned(s).later, untold: plan.untold, still: plan.still })
   const open = openFiles(plan)
   say({
     listed: true, mode: plan.mode, sliceTests: verify.sliceTests, base: plan.base, baseFrom: plan.baseFrom, changed: plan.changed.length,
@@ -458,7 +461,7 @@ export async function main(argv) {
   checkVersions({ versions: config.verify.versions, steps: config.verify.steps.filter((s) => running.has(s.id)) })
   const state = openState(args, plan)
   saveState(state)
-  keepTrees(state, plan.map)
+  keepTrees(state, plan.map, importSettings(config.verify.imports, new Set(Object.keys(plan.map))))
   const lane = laneOf(ROOT)
   say({
     run: args.kind === 'run' ? plan.mode : `${args.kind} (${plan.mode})`, slice: args.slice, base: plan.base.slice(0, 12),

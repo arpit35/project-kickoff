@@ -1,7 +1,8 @@
-// Which tests a change asks for: its own, the ones the agent names, those of the code that uses what changed, and
-// the main flows when the change is in code that most of the product uses.
+// Which tests a change asks for: its own, the ones the agent names, those of the code that uses what changed, by the name
+// that changed or by the file, and the main flows when the change is in code that most of the product uses.
 import { captures, matcher } from './globs.mjs'
 import { directUsers, importGraph, usersOfAny } from './imports.mjs'
+import { namesOf } from './named.mjs'
 import { UsageError } from './repo.mjs'
 
 /**
@@ -51,10 +52,11 @@ export function mainFlowsOf(patterns, paths) {
 }
 
 /**
- * A reader of the tree for choosing tests. `paths` is the set of files, `read(path)` a file's text. The import graph is
- * built at the first question only.
+ * A reader of the tree for choosing tests. `paths` is the set of files, `read(path)` a file's text and `before(change)` its
+ * text before the change, or null; without `before` every file is followed whole. The import graph is built at the first
+ * question only.
  */
-export function makeSelector({ config, paths, read }) {
+export function makeSelector({ config, paths, read, before }) {
   const { imports, areas, hubLimit, sharedCode, mainFlows, steps } = config.verify
   const isShared = matcher(sharedCode)
   // Each step for itself: what one leaves out with "!" may be the test of another.
@@ -74,10 +76,49 @@ export function makeSelector({ config, paths, read }) {
   }
   const { flows, missing } = mainFlowsOf(mainFlows, paths)
 
+  let names = null
+  /** What a change reaches by the names that changed (named.mjs), or why its file is followed whole. */
+  function reachOf(change) {
+    if (!before || !settingsOf(change.path)) return { why: null }
+    names ??= namesOf({ graph: theGraph(), paths, read, before })
+    return names.reachOf(change)
+  }
+  /** Whether nothing changed that runs: a comment, a type. The type check, which is always whole, holds the types. */
+  const isStill = (change) => Boolean(reachOf(change).isStill)
+
+  /** The tests that use a file, by its imports: `{ found: Map(test → why), users }`, the nearest first and `near` those that use it themselves. */
+  function byFile(all, path, { deleted, why }) {
+    const users = deleted ? new Set() : directUsers(theGraph(), path)
+    const reach = usersOfAny(theGraph(), [path])
+    const found = new Map(all.filter((t) => reach.has(t)).map((t) => [t, `imports ${path}${why ? ` (${why})` : ''}`]))
+    return { found, users, near: [...found.keys()].filter((t) => users.has(t)) }
+  }
+
+  /**
+   * The same by the names that changed. In a big program the last steps reach nearly everything: once there are more than
+   * `limit`, nobody looks further, and `near` has the nearest of them, as many steps as stay within the limit. When the first
+   * step has too many, those that import the file itself.
+   */
+  function byName(all, path, { names: changed, level, loose }, limit) {
+    const isTest = new Set(all)
+    const found = new Map()
+    const said = `${changed.slice(0, 3).join(', ')}${changed.length > 3 ? ', …' : ''} of ${path}`
+    let near = []
+    for (let n = 0; level(n) && found.size <= limit; n++) {
+      for (const file of level(n)) if (isTest.has(file)) found.set(file, `uses ${said}${n ? ', through others' : ''}`)
+      if (found.size <= limit) near = [...found.keys()]
+    }
+    const importers = near.length || found.size <= limit ? null : directUsers(theGraph(), path)
+    if (importers) near = [...found.keys()].filter((t) => importers.has(t))
+    // What a file does as it is loaded reaches everybody who loads it, and nobody can tell who sees it.
+    if (found.size <= limit) for (const file of loose()) if (isTest.has(file)) found.set(file, `loads what uses ${said}`)
+    return { found, users: level(0) ?? new Set(), near }
+  }
+
   /**
    * The tests of a step that a set of changed files can break: `{ tests: Map(path → why), hubs, known, unmapped,
-   * placeless }`. More tests than `hubLimit` use a `hub`. In a slice only those of them run that use it themselves, and
-   * none when they are too many as well: one file never brings a whole suite. `everyUser` is for a repair in a milestone,
+   * placeless }`. More tests than `hubLimit` use a `hub`. In a slice only the nearest of them run, and none when those that
+   * use it themselves are too many as well: one file never brings a whole suite. `everyUser` is for a repair in a milestone,
    * where nobody comes after it: the main flows stand for them, or all of them run. No test runs for an `unmapped` file. It is
    * `placeless` when nobody can say that none uses it: it is no code, and no code imports it, such as a lockfile or a
    * table of settings.
@@ -92,29 +133,37 @@ export function makeSelector({ config, paths, read }) {
     const known = []
     const unmapped = []
     const placeless = []
-    for (const { path, deleted } of changed) {
+    for (const change of changed) {
+      const { path, deleted } = change
       if (isAnyTest(path) || isStored(path) || !reads(path)) continue
-      const users = deleted ? new Set() : directUsers(theGraph(), path)
-      const reach = usersOfAny(theGraph(), [path])
-      const ofAreas = new Map()
+      const reach = reachOf(change)
+      if (reach.isStill) {
+        known.push(path)
+        continue
+      }
+      const canBeHub = hasFlows || !everyUser
+      const { found, users, near } = reach.names ? byName(all, path, reach, canBeHub ? hubLimit : Infinity) : byFile(all, path, { deleted, why: reach.why })
+      const ofItsArea = new Set()
       for (const file of [path, ...users])
         for (const area of areas) {
           const words = captures(area.code, file)
           if (!words) continue
           const ofArea = matcher(area.tests, words)
-          for (const t of all) if (ofArea(t) && !ofAreas.has(t)) ofAreas.set(t, file)
+          for (const t of all.filter(ofArea)) {
+            if (file === path) ofItsArea.add(t)
+            if (!found.has(t)) found.set(t, `tests ${file === path ? path : `${file}, which uses ${path}`}`)
+          }
         }
-      const why = (t) => (reach.has(t) ? `imports ${path}` : `tests ${ofAreas.get(t) === path ? path : `${ofAreas.get(t)}, which uses ${path}`}`)
-      let found = all.filter((t) => reach.has(t) || ofAreas.has(t))
-      const isHub = found.length > hubLimit && (hasFlows || !everyUser)
+      const isHub = found.size > hubLimit && canBeHub
+      let chosen = [...found.keys()]
       if (isHub) {
         hubs.push(path)
-        found = everyUser ? [] : found.filter((t) => users.has(t) || ofAreas.get(t) === path)
-        if (found.length > hubLimit) found = []
+        chosen = everyUser ? [] : chosen.filter((t) => near.includes(t) || ofItsArea.has(t))
+        if (chosen.length > hubLimit) chosen = []
       }
-      for (const t of found) if (!tests.has(t)) tests.set(t, why(t))
-      if (found.length) known.push(path)
-      if (found.length || needsNoTest(path)) continue
+      for (const t of chosen) if (!tests.has(t)) tests.set(t, found.get(t))
+      if (chosen.length) known.push(path)
+      if (chosen.length || needsNoTest(path)) continue
       unmapped.push(path)
       if (!isHub && !settingsOf(path) && !users.size) placeless.push(path)
     }
@@ -123,7 +172,7 @@ export function makeSelector({ config, paths, read }) {
 
   /** Why a change counts as shared code, or null. */
   const sharedReason = (changed, flagged) => {
-    const file = changed.find((c) => isShared(c.path))
+    const file = changed.find((c) => isShared(c.path) && !isStill(c))
     if (file) return `${file.path} is shared code`
     return flagged ? 'the plan marks this slice as shared code' : null
   }
@@ -135,5 +184,5 @@ export function makeSelector({ config, paths, read }) {
     return flows.filter(matcher(step.tests))
   }
 
-  return { related, sharedReason, flowsOf, isShared, isAnyTest, needsNoTest }
+  return { related, sharedReason, flowsOf, isShared, isStill, isAnyTest, needsNoTest }
 }

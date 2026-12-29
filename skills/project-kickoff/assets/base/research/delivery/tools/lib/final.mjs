@@ -83,13 +83,14 @@ export function ownLeftOut(changed, verify, seen) {
  * How the changed files stand to the steps. `none`: no step reads them. `later`: only one that is left to the checkpoint or
  * to the milestone does. `ran(step)` says whether a step ran, or will at the validator's; `later(step)` who runs it.
  * A file of `untold` has a step whose tests nobody could name: they run at the milestone, and `openFiles` asks for them.
+ * In a file of `still` nothing changed that runs, so no test had to.
  */
-export function readersOf(changed, verify, { ran, later, untold = [] }) {
+export function readersOf(changed, verify, { ran, later, untold = [], still = [] }) {
   const now = verify.steps.filter(ran)
   const waits = verify.steps.filter((s) => !now.includes(s) && later(s))
   const open = new Set(readByNone(changed, now, verify))
-  const none = readByNone(changed, [...now, ...waits], verify).filter((path) => !untold.includes(path))
-  return { none, later: [...open].filter((path) => !none.includes(path)) }
+  const none = readByNone(changed, [...now, ...waits], verify).filter((path) => !untold.includes(path) && !still.includes(path))
+  return { none, later: [...open].filter((path) => !none.includes(path) && !still.includes(path)) }
 }
 
 /** The changed files whose tests nobody could tell, and for which the validator has not named any or said "none". */
@@ -98,10 +99,10 @@ export const openFiles = ({ untold = [], told = [] }) => untold.filter((path) =>
 export const ASK = 'name them with --specs <files>, or say --specs none when a search has found none'
 
 /** For readersOf and ownLeftOut: what the steps of a run have done, and what is left to whom. */
-export function standsIn({ mode, run, steps: records, untold }) {
+export function standsIn({ mode, run, steps: records, untold, still }) {
   const laterOf = (s) => records[s.id]?.later
   const hasRun = (s) => records[s.id]?.ok !== undefined && !run.todo.includes(s.id)
-  return { ran: (s) => hasRun(s) || (mode === 'own' && laterOf(s) === 'validator'), later: laterOf, untold }
+  return { ran: (s) => hasRun(s) || (mode === 'own' && laterOf(s) === 'validator'), later: laterOf, untold, still }
 }
 
 /** Why a run does not count yet: an empty list means that it is final. */
@@ -170,7 +171,7 @@ export function notesOf(state, { config, changed }) {
   const hints = []
   const { later } = readersOf(changed, verify, standsIn(state))
   const isExcused = matcher(verify.notChecked.flatMap((n) => n.files))
-  const code = isWhole(state.mode) ? [] : changed.filter((c) => !c.deleted && CODE.test(posix.extname(c.path).slice(1)) && !matcher(verify.records)(c.path)).map((c) => c.path)
+  const code = isWhole(state.mode) ? [] : changed.filter((c) => !c.deleted && CODE.test(posix.extname(c.path).slice(1)) && !matcher(verify.records)(c.path) && !state.still?.includes(c.path)).map((c) => c.path)
   const unchecked = code.filter(isExcused)
   if (unchecked.length && unchecked.length === code.length)
     hints.push('verify.notChecked excuses all the code of this slice, so nothing here says that it works: give it a check of its own (types and its tests), run that by hand, and name it in the report')

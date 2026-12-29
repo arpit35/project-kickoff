@@ -11,6 +11,8 @@ import { programOf } from './programs.mjs'
 
 const skip = (step, why, more = {}) => ({ id: step.id, run: false, why, ...more })
 const present = (changed, isOne) => changed.filter((c) => !c.deleted && !c.noFile && isOne(c.path)).map((c) => c.path)
+/** The changes that reach what runs: one of a comment or a type alone needs no test. */
+const moving = ({ selector }, changed) => (selector?.isStill ? changed.filter((c) => !selector.isStill(c)) : changed)
 const sorted = (paths) => [...new Set(paths)].sort()
 
 /** Who runs a step that is not part of this run: the next one after it, or null when a later run has no part in it. */
@@ -59,7 +61,7 @@ const valuesOfPart = (step, ctx, nth) => ({ step: partName(step.id, nth), report
 function gateOf(step, ctx, { whole, sources }) {
   if (!step.coverageArgs || ctx.mode === 'own') return undefined
   if (whole) return 'judged'
-  const owed = present(ctx.changed, matcher(step.sources))
+  const owed = present(moving(ctx, ctx.changed), matcher(step.sources))
   if (!owed.length) return 'none'
   if (!sources.length) return 'missing'
   return owed.every((p) => sources.includes(p)) ? 'judged' : 'part'
@@ -161,7 +163,7 @@ function spreadOf(step, ctx, changed, { fix, hubs = [], placeless = [] }) {
   if (given) return given
   const reads = readerOf(step)
   const others = choosers(ctx, fix)
-  const file = changed.find((c) => reads(c.path) && others.some((s) => holdsAll(s, ctx, c.path)))
+  const file = moving(ctx, changed).find((c) => reads(c.path) && others.some((s) => holdsAll(s, ctx, c.path)))
   if (file) return `every test of a suite depends on ${file.path}`
   if (hubs.length) return `most tests use ${hubs[0]}`
   return placeless.length ? `nobody can tell which tests use ${placeless[0]}` : null
@@ -182,7 +184,8 @@ function flowsStandFor(step, ctx, path, hubs) {
  */
 export function untoldOf(ctx) {
   if (ctx.mode !== 'check') return []
-  const { selector, changed } = ctx
+  const { selector } = ctx
+  const changed = moving(ctx, ctx.changed)
   const known = new Set()
   const open = new Map()
   // The guards run in every slice, whatever it changed, so they answer for no file.
@@ -203,6 +206,12 @@ export function untoldOf(ctx) {
   }
   return [...open].filter(([path]) => !known.has(path)).map(([path, steps]) => ({ path, steps }))
 }
+
+/** The changed files in which nothing that runs has changed, and that a step of tests reads: it had nothing to run for them. */
+export const stillOf = (ctx) =>
+  isWhole(ctx.mode) ? [] : ctx.changed
+    .filter((c) => !c.deleted && ctx.selector.isStill(c) && ctx.config.verify.steps.some((s) => s.tests && !notHere(s, ctx) && readerOf(s)(c.path)))
+    .map((c) => c.path)
 
 /**
  * The changed files that a runner gets which finds the tests of a file itself. What all of its tests depend on is kept
@@ -305,7 +314,9 @@ function chosenTests(step, ctx, changed, argv, { fix, touched, named }) {
     ...(shared ? { shared, mainFlows: flows } : {}),
   }
   if (!tests.length && count) return skip(step, 'its tests were left out, with the reason', more)
-  if (!tests.length) return skip(step, touched ? 'no test is known for what changed: name them with --specs' : `${fix ? 'the fix' : 'the slice'} changed none of its inputs`, more)
+  const word = fix ? 'the fix' : 'the slice'
+  if (!tests.length && touched && !moving(ctx, changed).some((c) => readerOf(step)(c.path))) return skip(step, `${word} changed nothing that runs in what it reads: comments or types alone`, more)
+  if (!tests.length) return skip(step, touched ? 'no test is known for what changed: name them with --specs' : `${word} changed none of its inputs`, more)
   const isSource = matcher(step.sources)
   const files = present(changed, (p) => isSource(p) || matcher(step.files)(p))
   return { ...job(step, ctx, argv, `${tests.length} test file(s) for what changed`, { files, tests, reasons }), ...more }
@@ -357,7 +368,7 @@ function onTopOfMeasured(step, ctx, { before, again, failed, fixed }) {
   if (!step.scoped || isGone || (before.unnamed && !before.onlyLimit)) return null
   const measured = ctx.measured?.(step)
   if (!measured?.size) return null
-  const owed = present(ctx.changed, matcher(step.sources))
+  const owed = present(moving(ctx, ctx.changed), matcher(step.sources))
   const open = owed.filter((p) => !measured.has(p))
   const more = { sources: owed, gate: 'judged' }
   const why = `${failed.length} test file(s) that failed, and those of what changed since; the rest was measured`
@@ -403,7 +414,7 @@ function afterFix(step, ctx, now, before, fixed, sinceGreen) {
   const again = forChange(waits ? { ...step, coverageArgs: undefined } : step, ctx, fixed, { fix: true, named: [...ctx.fresh, ...unseen] })
   if (before.ok) {
     if (!isOver && now.gate === 'judged' && fixed.some((c) => c.deleted && isTest(c.path))) return anew('a test is gone, and only all of them show the coverage')
-    if (!isOver && !again.run && now.gate === 'judged' && present(fixed, matcher(step.sources)).length) return anew('the fix wrote code that no test is known for')
+    if (!isOver && !again.run && now.gate === 'judged' && present(moving(ctx, fixed), matcher(step.sources)).length) return anew('the fix wrote code that no test is known for')
     const { unmapped } = again
     if (again.run) return { ...again, ...(step.coverageArgs && !waits ? { joins: true } : open) }
     return { id: step.id, run: false, kept: true, why: `green before the fix; ${again.why}`, ...(unmapped ? { unmapped } : {}), ...open }

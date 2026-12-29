@@ -40,11 +40,14 @@ node research/delivery/tools/verify.mjs --slice M0 --load-table                #
   the slice's own tests and no older one. Tests that are too heavy for a slice are a step with `"modes": ["checkpoint", "full"]`, beside an `own-tests` step for the slice that changes one of them.
 - **A slice never runs a whole suite of tests**, whatever it changed. Where a change reaches more tests than anybody can name (a dependency, a setting of the build or the tests, a helper that all tests share, a migration, all in `wholeWhen`; a file that
   more tests than `hubLimit` use; one that no import and no area leads to), the main flows stand for them, beside the tests that are known. What breaks in an unexpected place all the same is found by the milestone's pass, which runs everything.
+- **Older tests are chosen by the name that changed.** A slice that changes `save()` in a file of ten functions runs the tests that use `save()`, themselves or through other files, and not those of the other nine. A comment or a type alone brings
+  none, because the type check reads those. In doubt the whole file counts, as it does with `"chooseBy": "file"`: when it now does something else as it is loaded, when a changed name is used there (a call at the top of the file, a decorator that keeps the function in a list), when the file is new or gone, when nobody is
+  seen to use a changed name, and when the file cannot be taken apart. JavaScript, TypeScript and Python can be; a splitter for another language goes into `lib/parts.mjs`. `--list-steps` says of each test why it is there.
 - **What nobody can tell, the run asks.** When no main flow stands for such a file, it is under `testsToName`, and the run is not final before somebody has answered: `--specs <files>` with tests that use it, or `--specs none` when a search has found
   none. Give the answer with `--check` when `--list-steps` has shown the question, or later with `--after-fix`. An entry under `areas` or `mainFlows` answers it for good. Code that no test imports is no question: it stands under `noTestKnownFor`.
 - **A step of tests runs whole in a slice only when its commands cannot take single test files.** So give each one a `scoped` form with `{test}`, or with `{file}` for a runner that finds the related tests itself. Such a runner gets no file
   of `wholeWhen`: some take a manifest or their own settings for a change of everything. A list of tests that is too long for one command goes in parts, and the coverage is judged with the last one.
-- **`--leave-out <files> --why "<reason>"`**, with `--check` and its `--after-fix`, leaves out older tests that the tool chose and that prove nothing here, such as those of a function in the same file that nobody touched. The reason stays in the record,
+- **`--leave-out <files> --why "<reason>"`**, with `--check` and its `--after-fix`, leaves out older tests that the tool chose and that prove nothing here, such as one that calls the changed function only to get its data ready. The reason stays in the record,
   and the last line has it under `testsLeftOut`. It refuses the slice's own tests, a guard, and a test that is red in this run. Naming the test with `--specs` brings it back.
 - **A checkpoint** is one run more, and only for a project that has set `checkpointEvery`: `verify.mjs --checkpoint` runs every test in one browser, for the milestone in work (`--slice` may name another). Its state is `summary-checkpoint.json` in that milestone's log folder, and
   `--list-steps` has `leftToCheckpoint`. While the setting is 0, `--checkpoint` is refused, and neither the help nor the list speaks of it.
@@ -257,7 +260,8 @@ and write the reason into the decisions log.
 | `maxReruns` | 2 | How often one red step may run again on an unchanged tree |
 | `proofRuns` | `{ "slice": 5, "milestone": 20 }` | How often `prove.mjs` runs a repaired test. A plain number counts for both |
 | `wideFailure` | 3 | After this many failed main flows in a slice its last line says that they have one cause: repair it in this slice, run `--after-fix`, and tell the coordinator. With checkpoints it asks for one instead |
-| `hubLimit` | 12 | A file that more tests than this depend on counts as shared code: a slice runs the main flows and, when they are not more than this either, the tests that use the file directly |
+| `hubLimit` | 12 | A file that more tests than this depend on counts as shared code: a slice runs the main flows and the nearest of the tests, as many steps away as stay within this number |
+| `chooseBy` | `name` | How the validator's check finds the older tests of a changed file: `name`, those that use the function, the setting or the fixture that changed, and in doubt those of the whole file; `file`, always those of the whole file |
 | `records` | the ledger, the lists beside it, reports, briefs, milestones | Files that may change while a check runs. The plan's files are not among them, because tests may read them |
 | `env` | `{}` | Environment variables for every command. Those of Python (`PYTHON…`) never come from your shell, because `PYTHONOPTIMIZE` there would switch off every `assert`: one that the project needs stands here, for everybody |
 | `parallel` | 2 | Steps at once within one `group` |
@@ -321,7 +325,7 @@ Only `id`, `kind` and a command are needed. A command is a list of words, one fo
 | `guards` | all | Cheap: tests that hold lists and files to each other, in every language that has such tests. All of them, whatever changed, before the long steps and again after a repair. With `sliceTests` on `own` only in `checkpoint` and `full` |
 | `build` | all | |
 | `own-tests` | `own`, `check` | The slice's new, changed and named tests, and nothing else. In `check` those that another step runs are left to it, so that no test runs twice |
-| `related-unit` | `check`, `checkpoint`, `full` | In `check` the tests that belong to the changed files; with `own` it is not in `check`. Whole in the others. The tests: with `{file}` in `scoped` the runner finds them (`vitest related`, `jest --findRelatedTests`), otherwise we do, by `imports` and `areas` |
+| `related-unit` | `check`, `checkpoint`, `full` | In `check` the tests that belong to the changed files; with `own` it is not in `check`. Whole in the others. The tests: with `{test}` in `scoped` we find them, by `imports`, `areas` and the name that changed. With `{file}` the runner does (`vitest related`, `jest --findRelatedTests`), always by the whole file and without `hubLimit` |
 | `unit` | `check`, `checkpoint`, `full` | Like `related-unit` when `scoped` takes `{test}`. Otherwise whole when an input changed |
 | `custom`; after `e2e` also `docker`, `scan` | `check`, `checkpoint`, `full` | Whole when an input changed, or `scoped`. So a slice builds an image or audits a lockfile only when it changed that itself, and its validator does it, once |
 | `e2e-own` | `own`, `check` | Like `own-tests`, in a browser |
@@ -406,7 +410,7 @@ A package that two parts share, `shared/price/`, with a manifest and a lockfile 
       "command": ["pnpm", "exec", "vitest", "run", "--reporter=default", "--reporter=junit", "--outputFile.junit={report}", "--coverage", "--coverage.include=src/**",
         "--coverage.thresholds.lines={coverage}", "--coverage.thresholds.branches={coverage}", "--coverage.thresholds.functions={coverage}"],
       "scoped": ["node", "../../research/delivery/tools/changed-coverage.mjs", "--base", "{base}", "--lcov", "{logs}/{step}/lcov.info", "--limit", "{coverage}", "--",
-        "pnpm", "exec", "vitest", "related", "--run", "--reporter=default", "--reporter=junit", "--outputFile.junit={report}", "{file}"],
+        "pnpm", "exec", "vitest", "run", "--reporter=default", "--reporter=junit", "--outputFile.junit={report}", "{test}"],
       "coverageArgs": ["--coverage", "--coverage.include={source}", "--coverage.reporter=lcovonly", "--coverage.reportsDirectory={logs}/{step}", "--coverage.reportOnFailure=true"],
       "rerun": ["pnpm", "exec", "vitest", "run", "--reporter=default", "--reporter=junit", "--outputFile.junit={report}", "{test}"] }
   ]

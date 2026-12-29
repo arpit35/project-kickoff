@@ -15,6 +15,8 @@ export const MODES = ['own', 'check', 'checkpoint', 'full']
 export const LANES = ['single', 'paired', 'parallel']
 /** Which older tests a slice runs beside its own: none, or those that use the files it changed. Never a whole suite. */
 export const SLICE_TESTS = ['own', 'reached']
+/** How the older tests of a change are found: by the name that changed, or by its whole file. */
+export const CHOOSE_BY = ['name', 'file']
 /** A run of everything the settings have, whatever changed. The checkpoint's has one browser and nothing that measures. */
 export const isWhole = (mode) => mode === 'checkpoint' || mode === 'full'
 
@@ -58,6 +60,7 @@ const RECORDS = [
 ]
 const DEFAULTS = {
   sliceTests: 'reached',
+  chooseBy: 'name',
   checkpointEvery: 0,
   repeats: { least: 3, most: 5, minutes: 10 },
   proofRuns: { slice: 5, milestone: 20 },
@@ -230,6 +233,7 @@ export function configProblems(config, parts = []) {
   const isCount = (n, least) => Number.isInteger(n) && n >= least
   for (const [key, least] of Object.entries({ wideFailure: 1, hubLimit: 1, parallel: 1, maxReruns: 0, coverage: 0, checkpointEvery: 0 }))
     if (v[key] !== undefined && !isCount(v[key], least)) say(`verify.${key} must be a whole number from ${least}`)
+  if (v.chooseBy !== undefined && !CHOOSE_BY.includes(v.chooseBy)) say(`verify.chooseBy takes ${CHOOSE_BY.join(' or ')}`)
   if (v.sliceTests !== undefined && !SLICE_TESTS.includes(v.sliceTests)) say(`verify.sliceTests takes ${SLICE_TESTS.join(' or ')}`)
   const { least, most, minutes, ...others } = isObject(v.repeats) ? { ...DEFAULTS.repeats, ...v.repeats } : DEFAULTS.repeats
   const isRange = isObject(v.repeats) && isCount(least, 1) && isCount(most, least) && minutes > 0 && !Object.keys(others).length

@@ -385,10 +385,10 @@ names in `code type` below are settings under `verify` in `research/delivery/del
   finds them. Nobody adds an older test "to be sure", or a second environment. Both agents search the older tests for each
   name, text and state they changed; one that is no longer true is changed, and is then a test of this slice.
 - **The older tests a change can have affected** are the validator's (`sliceTests` is `"reached"`; `"own"` leaves them
-  to the milestone). Its run adds them once each, in one environment: those known to use the changed files, by an import or
-  a rule under `areas`, the guard tests (quick ones that hold lists to the code), and for **shared code** (`sharedCode`)
-  the **main flows** (`mainFlows`), the few tests that prove the product still opens, does its main job, saves and brings
-  it back. Several red ones (`wideFailure`) have one cause: read them together, repair it here, tell the coordinator.
+  to the milestone). Its run adds them once each, in one environment: those known to use a name that changed (in doubt,
+  the file), by an import or a rule under `areas`, the guard tests, which hold lists to the code, and for **shared
+  code** (`sharedCode`) the **main flows** (`mainFlows`), the few tests that prove the product opens, does its main job
+  and saves. Several red ones (`wideFailure`) have one cause: read them together, repair it, tell the coordinator.
 - **Where nobody can name the tests** (a lockfile, a setting of the build or the tests, a helper of all tests, a
   migration), the main flows stand for them. Where none does, `--list-steps` asks for the file under `testsToName`: the
   validator searches, and answers with `--specs <files>` or `--specs none`. Without an answer the run does not count.

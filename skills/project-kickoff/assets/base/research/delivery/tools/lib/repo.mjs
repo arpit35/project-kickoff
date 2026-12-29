@@ -92,6 +92,28 @@ export const emptyTree = (cwd = ROOT) => git(['hash-object', '-t', 'tree', '--st
 export const commitOf = (ref, cwd = ROOT) =>
   git(['rev-parse', '--verify', '--quiet', `${ref}^{commit}`], { cwd, ok: true })?.trim() || null
 
+/**
+ * The texts behind git's names, `<commit>:<path>` or the id of a content: `Map(name → text)`, null for what git does not have.
+ * One call for all of them: a new process for each file is slow on Windows.
+ */
+export function textsAt(names, cwd = ROOT) {
+  const texts = new Map(names.map((name) => [name, null]))
+  const asked = names.filter((name) => !name.includes('\n'))
+  if (!asked.length) return texts
+  const out = execFileSync('git', ['cat-file', '--batch'], { cwd, input: `${asked.join('\n')}\n`, maxBuffer: 1 << 30, windowsHide: true, stdio: ['pipe', 'pipe', 'ignore'] })
+  let at = 0
+  for (const name of asked) {
+    const end = out.indexOf(10, at)
+    const size = / blob (\d+)$/.exec(out.toString('utf8', at, end))?.[1]
+    const other = size ?? / \w+ (\d+)$/.exec(out.toString('utf8', at, end))?.[1]
+    at = end + 1
+    if (other === undefined) continue // "missing"
+    if (size !== undefined) texts.set(name, out.toString('utf8', at, at + Number(size)))
+    at += Number(other) + 1
+  }
+  return texts
+}
+
 const isFile = (path) => existsSync(path) && statSync(path).isFile()
 const nulls = (text) => text.split('\0').filter(Boolean)
 /** Not a file of another working tree, nor a folder git shows as a repository of its own. */
@@ -143,12 +165,12 @@ export function fingerprint(map) {
   return hash.digest('hex').slice(0, 16)
 }
 
-/** The paths whose content differs between two maps: `[{ path, deleted }]`, sorted. */
+/** The paths whose content differs between two maps: `[{ path, deleted, id }]`, sorted; `id` is the content before, or null. */
 export function mapChanges(before, now) {
   return [...new Set([...Object.keys(before), ...Object.keys(now)])]
     .filter((p) => before[p] !== now[p])
     .sort()
-    .map((path) => ({ path, deleted: !(path in now) }))
+    .map((path) => ({ path, deleted: !(path in now), id: before[path] ?? null }))
 }
 
 const BASE_LINE = /\bbase(?: commit)?\b[*_:`\s]+([0-9a-f]{7,40})\b/i

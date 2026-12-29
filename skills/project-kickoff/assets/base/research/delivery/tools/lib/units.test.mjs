@@ -1,4 +1,4 @@
-// The small parts that verify.mjs and the others are made of: patterns, commands, imports, reports, processes, settings.
+// The small parts that verify.mjs and the others are made of: patterns, commands, reports, processes, settings.
 import assert from 'node:assert/strict'
 import { spawn, spawnSync } from 'node:child_process'
 import { once } from 'node:events'
@@ -11,7 +11,6 @@ import { expand, fromFolder, inBatches, lineLength } from './commands.mjs'
 import { configProblems, withDefaults } from './config.mjs'
 import { runByNone, unscanned } from './final.mjs'
 import { captures, inWriteSet, matcher } from './globs.mjs'
-import { directUsers, importGraph, usersOfAny } from './imports.mjs'
 import { readJunit, summarise } from './junit.mjs'
 import { lanePorts } from './lanes.mjs'
 import { planFix, planStep, settingsId } from './plan.mjs'
@@ -56,31 +55,6 @@ describe('commands', () => {
     assert.equal(parts.every((p) => lineLength(p) <= 200), true)
     const [first, ...others] = inBatches(['lint', '--install', '{file}'], { lists: { files } }, 'files', { limit: 200, later: ['lint', '{file}'] })
     assert.deepEqual([first[1], others.some((p) => p.includes('--install'))], ['--install', false], 'what only the first part does')
-  })
-})
-
-describe('imports', () => {
-  const texts = {
-    'web/src/day.ts': 'export const day = 1\n',
-    'web/src/lib/index.ts': "export * from '../day'\n",
-    'web/src/list.tsx': "// import x from './gone'\nimport {\n  day,\n} from '@/lib'\n",
-    'web/src/app.ts': "const page = import('./list')\nimport type { T } from './day'\n",
-    'web/src/styles.css': '',
-    'api/app/db.py': 'x = 1\n',
-    'api/app/__init__.py': '',
-    'api/app/main.py': 'from . import db\n',
-    'api/tests/test_main.py': 'from app.main import (\n    run,\n)\nimport os, json\n',
-  }
-  const graph = importGraph(Object.keys(texts), { read: (p) => texts[p], aliases: { '@/': 'web/src/' }, pythonRoots: ['api'] })
-  it('are found through aliases, index files, lazy imports and Python packages, without types and comments', () => {
-    assert.deepEqual([...directUsers(graph, 'web/src/day.ts')], ['web/src/list.tsx'])
-    assert.deepEqual([...usersOfAny(graph, ['web/src/day.ts'])].sort(), ['web/src/app.ts', 'web/src/day.ts', 'web/src/lib/index.ts', 'web/src/list.tsx'])
-    assert.equal(usersOfAny(graph, ['api/app/db.py']).has('api/tests/test_main.py'), true)
-  })
-  it('hold what pytest gives a test without an import: the conftest.py of its folder and of those above', () => {
-    const files = { 'api/app/main.py': '', 'api/tests/conftest.py': 'from app.main import app\n', 'api/tests/db/test_rows.py': 'def test_a(client): ...\n', 'api/other/test_b.py': '' }
-    const { users } = importGraph(Object.keys(files), { read: (p) => files[p], pythonRoots: ['api'] })
-    assert.deepEqual([...usersOfAny({ users }, ['api/app/main.py'])].sort(), ['api/app/main.py', 'api/tests/conftest.py', 'api/tests/db/test_rows.py'])
   })
 })
 
@@ -239,6 +213,7 @@ describe('settings', () => {
     assert.match(said([step('a', { command: undefined, scoped: ['x', '{file}'] })]), /--checkpoint and --full need a command/)
     assert.match(said([], { notChecked: [{ files: ['x/**'] }] }), /notChecked\[0\] needs files \(patterns\) and why/)
     assert.match(said([], { sliceTests: 'all' }), /sliceTests takes own or reached/)
+    assert.match(said([], { chooseBy: 'line' }), /chooseBy takes name or file/)
     assert.match(said([], { checkpointEvery: -1 }), /checkpointEvery must be a whole number from 0/)
     assert.match(said([], { proofRuns: { slices: 5 } }), /proofRuns takes a whole number from 1 for slice and for milestone/)
     assert.match(said([], { quiet: { cpu: 5 } }), /verify\.quiet\.cpu is no setting/)
@@ -409,36 +384,6 @@ describe('the plan of a step', () => {
   it('finds the tests of a package whose folder is given as a pattern', () => {
     const { related } = makeSelector({ config: { verify }, paths: new Set(Object.keys(texts)), read: (p) => texts[p] })
     assert.deepEqual([...related({ tests: ['api/tests/test_*.py'] }, [{ path: 'api/libs/db/src/db/store.py' }]).tests.keys()], ['api/tests/test_store.py'])
-  })
-})
-
-describe('the older tests of a changed file', () => {
-  const tests = ['a', 'b', 'c', 'd'].map((n) => `web/tests/${n}.test.ts`)
-  const texts = {
-    'web/src/day.ts': '', 'web/src/list.ts': "import './day'\n", 'web/src/alone.ts': "import empty from '../empty.json'\n", 'web/styles.css': '',
-    'web/words.json': '{}', 'web/empty.json': '{}',
-    ...Object.fromEntries(tests.map((t) => [t, "import '../src/list'\n"])), [tests[0]]: "import '../src/day'\nimport '../src/list'\n",
-    [tests[3]]: "import '../src/list'\nimport words from '../words.json'\n",
-  }
-  const verify = (more) => withDefaults({ project: { slug: 'x' }, verify: { hubLimit: 3, imports: { code: ['web/**/*.ts'] }, ...more } }).verify
-  const step = { id: 'unit', tests: ['web/tests/*.test.ts'] }
-  const related = (paths, more, options) => {
-    const got = makeSelector({ config: { verify: verify(more) }, paths: new Set(Object.keys(texts)), read: (p) => texts[p] }).related(step, paths.map((path) => ({ path })), options)
-    return { ...got, tests: [...got.tests.keys()] }
-  }
-  it('are those that use it themselves when very many reach it, and none when those are too many as well', () => {
-    const day = related(['web/src/day.ts'])
-    assert.deepEqual([day.tests, day.hubs], [[tests[0]], ['web/src/day.ts']])
-    const list = related(['web/src/list.ts'])
-    assert.deepEqual([list.tests, list.hubs], [[], ['web/src/list.ts']], 'four tests name it, and the limit is three')
-    assert.deepEqual(related(['web/src/day.ts'], {}, { everyUser: true }).tests, tests, 'a milestone takes them all')
-  })
-  it('are known or not: no import and no area leads from some files to a test', () => {
-    const got = related(['web/src/alone.ts', 'web/styles.css'])
-    assert.deepEqual([got.tests, got.unmapped, got.placeless], [[], ['web/src/alone.ts', 'web/styles.css'], ['web/styles.css']])
-    const areas = [{ code: 'web/styles.css', tests: ['web/tests/b.test.ts'] }]
-    assert.deepEqual(related(['web/styles.css'], { areas }).tests, [tests[1]])
-    assert.deepEqual([related(['web/words.json']).tests, related(['web/empty.json']).placeless], [[tests[3]], []], 'code imports them, so it is known who uses them')
   })
 })
 

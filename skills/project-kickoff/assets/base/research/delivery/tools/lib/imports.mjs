@@ -14,8 +14,9 @@ const jsImports = (text) => {
   return JS_IMPORT.flatMap((r) => [...code.matchAll(r)].map((m) => m[2].replace(/\?.*$/, '')))
 }
 
-function resolveJs(from, wanted, { has, aliases }) {
-  const alias = Object.keys(aliases).find((a) => wanted.startsWith(a))
+/** The file that a script names in an import, `[]` for a package. */
+export function resolveJs(from, wanted, { has, aliases }) {
+  const [alias] = Object.keys(aliases).filter((a) => wanted.startsWith(a)).sort((a, b) => b.length - a.length)
   let base = null
   if (alias) base = posix.normalize(aliases[alias] + wanted.slice(alias.length))
   else if (/^\.\.?(?:\/|$)/.test(wanted)) base = posix.join(posix.dirname(from), wanted)
@@ -38,20 +39,29 @@ export function pythonImports(text) {
   return found
 }
 
-function resolvePython(from, { dots, module, names }, { has, pythonRoots }) {
+/**
+ * The files behind a Python import; without `names` those of the module itself. Python looks in the folder of the script
+ * that was started, and pytest in that of the test, before it looks anywhere else. So a test gets its neighbour. For another
+ * file nobody knows here which of two modules of one name it gets: then both count.
+ */
+export function resolvePython(from, { dots, module, names }, { has, pythonRoots }) {
   const inner = module.split('.').filter(Boolean).join('/')
-  const roots = dots ? [posix.join(posix.dirname(from), '../'.repeat(dots - 1))] : pythonRoots
+  const own = posix.dirname(from)
+  const isPackage = has(posix.join(own, '__init__.py'))
+  const isFirst = dots || (!isPackage && (PY_TEST.test(from) || posix.basename(from) === 'conftest.py'))
+  const roots = dots ? [posix.join(own, '../'.repeat(dots - 1))] : [...(isPackage ? [] : [own]), ...pythonRoots]
   const files = (base) => [`${base}.py`, `${base}/__init__.py`].map((p) => posix.normalize(p)).filter(has)
-  for (const root of roots) {
+  const all = roots.map((root) => {
     const base = posix.normalize(posix.join(root || '.', inner))
     // `from package import module` names a file of its own; the package's __init__ is used too.
-    const found = [...files(base), ...names.flatMap((n) => (n === '*' ? [] : files(posix.join(base, n))))]
-    if (found.length) return found
-  }
-  return []
+    return [...files(base), ...names.flatMap((n) => (n === '*' ? [] : files(posix.join(base, n))))].filter((path) => path !== from)
+  })
+  if (isFirst && all[0]?.length) return all[0]
+  return [...new Set(all.flat())]
 }
 
-const PY_TEST = /(?:^|\/)(?:test_[^/]*|[^/]*_test)\.py$/
+/** A test file by pytest's own names. */
+export const PY_TEST = /(?:^|\/)(?:test_[^/]*|[^/]*_test)\.py$/
 /** pytest gives each test the `conftest.py` of its folder and of those above it, without an import that could be read. */
 const conftestsOf = (file, has) =>
   PY_TEST.test(file) ? file.split('/').slice(0, -1).reduce((list, part) => [...list, `${list.at(-1)}${part}/`], ['']).map((f) => `${f}conftest.py`).filter(has) : []
@@ -63,13 +73,14 @@ const conftestsOf = (file, has) =>
  */
 export function importGraph(files, { read, aliases = {}, pythonRoots = [''], settingsOf = () => ({}), paths = new Set(files) }) {
   const has = (p) => paths.has(p)
+  const settingsFor = (file) => ({ has, aliases, pythonRoots, ...settingsOf(file) })
   const uses = new Map()
   const users = new Map()
   for (const file of files) {
     if (!CODE.test(file)) continue
     const text = read(file)
     if (text === null) continue
-    const own = { has, aliases, pythonRoots, ...settingsOf(file) }
+    const own = settingsFor(file)
     const found = file.endsWith('.py')
       ? [...pythonImports(text).flatMap((i) => resolvePython(file, i, own)), ...conftestsOf(file, has)]
       : jsImports(text).flatMap((i) => resolveJs(file, i, own))
@@ -79,9 +90,10 @@ export function importGraph(files, { read, aliases = {}, pythonRoots = [''], set
       users.set(to, (users.get(to) ?? new Set()).add(file))
     }
   }
-  return { uses, users }
+  return { uses, users, settingsFor }
 }
 
+/** An index file: it hands on what it imports. */
 const PASSES_ON = /(?:^|\/)(?:index\.[jt]sx?|__init__\.py)$/
 
 /** The files that import a file themselves, or through an index file that passes it on. */

@@ -2,13 +2,13 @@
 // mode there is one summary (summary-own.json, summary-check.json, summary-full.json). Every result in it names the
 // tree it holds for, and trees/<id>.json has that tree's content ids: what counts as a fix is seen from there, step by
 // step. The summary is written after every step, so a crash loses one step at most.
-import { existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 import { MODES } from './config.mjs'
 import { matcher } from './globs.mjs'
 import { myself, readJson, stillRuns, writeJson, writeWhole } from './processes.mjs'
-import { ROOT, fingerprint, slashes } from './repo.mjs'
+import { ROOT, changedSince, commitOf, emptyTree, fingerprint, slashes } from './repo.mjs'
 
 export const LOGS = 'research/delivery/logs'
 export const logsOf = (slice) => join(ROOT, LOGS, slice)
@@ -47,8 +47,18 @@ export function saveState(state) {
 /** The content ids of a tree that a result holds for; without them everything counts as changed since. */
 export const loadTree = (slice, treeId) => readJson(join(treesOf(slice), `${treeId}.json`)) ?? {}
 
-/** Keeps the tree of a run, and drops those that no result of the slice names any more. */
-export function keepTrees(state, map) {
+/** The texts of a slice's runs that git does not have, by the id of their content. */
+const textsOf = (slice) => join(logsOf(slice), 'texts')
+export function keptText(slice, id) {
+  const file = join(textsOf(slice), id)
+  return existsSync(file) ? readFileSync(file, 'utf8') : null
+}
+
+/**
+ * Keeps the tree of a run, and drops those that no result of the slice names any more. Of the code that is not committed
+ * (`isCode`) it keeps the texts too: after a repair they say which name of a file has changed.
+ */
+export function keepTrees(state, map, isCode = () => false) {
   mkdirSync(treesOf(state.slice), { recursive: true })
   const file = join(treesOf(state.slice), `${state.run.treeId}.json`)
   if (!existsSync(file)) writeWhole(file, JSON.stringify(map))
@@ -56,6 +66,11 @@ export function keepTrees(state, map) {
   const named = new Set([state, ...states].flatMap((s) => [s.run.treeId, ...Object.values(s.steps).flatMap((r) => [r.treeId, r.greenTree])]))
   for (const name of readdirSync(treesOf(state.slice)))
     if (!named.has(name.replace(/\.json$/, ''))) rmSync(join(treesOf(state.slice), name), { force: true })
+  mkdirSync(textsOf(state.slice), { recursive: true })
+  for (const { path, noFile } of changedSince(commitOf('HEAD') ?? emptyTree()))
+    if (map[path] && !noFile && isCode(path) && !existsSync(join(textsOf(state.slice), map[path]))) copyFileSync(join(ROOT, path), join(textsOf(state.slice), map[path]))
+  const ids = new Set([...named].flatMap((id) => Object.values(loadTree(state.slice, id))))
+  for (const id of readdirSync(textsOf(state.slice))) if (!ids.has(id)) rmSync(join(textsOf(state.slice), id), { force: true })
 }
 
 /** What each `runIfMissing` step of this working tree last ran from: a folder that is there may be of another lockfile. */
