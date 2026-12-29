@@ -16,9 +16,13 @@
     },
     { "code": "frontend/src/{features,pages,components}/**", "tests": ["frontend/e2e/{layout,a11y}.spec.ts"] },
     { "code": "infra/docker/web/**", "tests": ["frontend/e2e/security-headers.spec.ts"] },
-    { "code": "infra/docker/web.Dockerfile", "tests": ["frontend/e2e/security-headers.spec.ts"] }
+    { "code": "infra/docker/web.Dockerfile", "tests": ["frontend/e2e/security-headers.spec.ts"] },
+    { "code": "frontend/playwright.Dockerfile", "tests": ["frontend/tests/unit/playwright-image.test.ts"] }
   ],
-  "imports": { "code": ["frontend/{src,tests,e2e,scripts}/**/*.{ts,tsx}"], "aliases": { "@/": "frontend/src/" } },
+  "imports": {
+    "code": ["frontend/{src,tests,e2e,scripts}/**/*.{ts,tsx}", "frontend/*.ts", "shared/**/*.{ts,tsx}"],
+    "aliases": { "@/": "frontend/src/" }
+  },
   "leftovers": ["vitest", "playwright"],
   "ports": ["DEV_PORT", "PREVIEW_PORT", "E2E_PORT"],
   "versions": [{ "program": "node", "pinnedIn": "frontend/.nvmrc" }],
@@ -131,7 +135,10 @@
       "id": "frontend-tests", "kind": "related-unit", "cwd": "frontend", "program": "pnpm",
       "onlyIf": ["frontend/package.json"],
       "needs": ["frontend-install"],
-      "inputs": ["frontend/**", "!frontend/e2e/**", "!frontend/**/*.md", "shared/**"],
+      "inputs": [
+        "frontend/{src,tests,scripts,public}/**", "frontend/*.{ts,json,yaml}", "frontend/index.html", "!frontend/**/*.md",
+        "shared/**", "frontend/playwright.Dockerfile"
+      ],
       "files": ["frontend/{src,tests,scripts}/**/*.{ts,tsx}"],
       "sources": ["frontend/src/**/*.{ts,tsx}", "!frontend/src/**/*.d.ts", "!frontend/src/components/ui/**"],
       "tests": ["frontend/tests/**/*.test.{ts,tsx}"],
@@ -149,8 +156,8 @@
       ],
       "scoped": [
         "node", "../research/delivery/tools/changed-coverage.mjs", "--base", "{base}", "--lcov",
-        "{logs}/{step}/lcov.info", "--limit", "{coverage}", "--", "pnpm", "exec", "vitest", "related", "--run",
-        "--reporter=default", "--reporter=junit", "--outputFile.junit={report}", "{file}"
+        "{logs}/{step}/lcov.info", "--limit", "{coverage}", "--", "pnpm", "exec", "vitest", "run",
+        "--reporter=default", "--reporter=junit", "--outputFile.junit={report}", "{test}"
       ],
       "coverageArgs": [
         "--coverage", "--coverage.include={source}", "--coverage.reporter=lcovonly",
