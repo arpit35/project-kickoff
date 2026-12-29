@@ -95,7 +95,7 @@ describe('the size of the first load', () => {
       assert.equal(over.code, 1)
       const why = over.out.split('\n').filter((line) => line.includes(' + '))
       assert.deepEqual(why.map((line) => line.replace('error: ', '').trim()), [
-        '+ 41 kB src/chart/index.ts with 2 module(s) that it brings, imported by src/main.tsx, src/other.ts',
+        '+ 41 kB src/chart/index.ts with 2 module(s) that it brings, the largest src/chart/axis.ts with 30 kB, imported by src/main.tsx, src/other.ts',
         '+ 4.2 kB react-dom, which had 130 kB',
         '+ 4 kB src/late.ts, imported by src/a.ts, src/b.ts, src/c.ts and 1 more',
       ])

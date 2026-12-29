@@ -23,9 +23,10 @@ export function whyItGrew({ importers }, now, before) {
   }
   const causes = [...added].filter((name) => !byOf(name).length || byOf(name).some((by) => !added.has(by))).map((name) => {
     const all = [...broughtBy(name)]
+    const [largest] = all.slice(1).sort((a, b) => now[b] - now[a]) // often a package behind a few lines of our own
     // What stands in the first load itself is why it is there; the others come after it.
     const by = byOf(name).filter((other) => !added.has(other)).sort((a, b) => (b in now) - (a in now))
-    return { more: all.reduce((sum, one) => sum + now[one], 0), line: `${name}${all.length > 1 ? ` with ${all.length - 1} module(s) that it brings` : ''}${by.length ? `, imported by ${some(by)}` : ''}` }
+    return { more: all.reduce((sum, one) => sum + now[one], 0), line: `${name}${largest ? ` with ${all.length - 1} module(s) that it brings, the largest ${largest} with ${now[largest]} kB` : ''}${by.length ? `, imported by ${some(by)}` : ''}` }
   })
   const larger = Object.keys(now).filter((name) => now[name] - before[name] >= 0.5).map((name) => ({ more: now[name] - before[name], line: `${name}, which had ${before[name]} kB` }))
   return [...causes, ...larger].sort((a, b) => b.more - a.more).map(({ more, line }) => `+ ${Math.round(more * 10) / 10} kB ${line}`)
