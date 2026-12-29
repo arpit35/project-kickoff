@@ -62,7 +62,7 @@ for the slice's scope.
   emits itself does not show that the programs the script waits for end in the same moment.
 - **You expect red, or look for a cause?** Start the test by hand with `SHORT_WAITS=1`: a red test then ends in
   seconds and not after its whole wait. Red under it is no evidence by itself, because a busy computer fails
-  short waits too; run it again without. `verify.mjs`, `prove.mjs` and CI ignore the variable.
+  short waits too; run it again without. The checks of the project ignore the variable.
 - Never weaken a test, a threshold, a timeout, a lint rule or a scanner to get green.
 
 ## The machine
