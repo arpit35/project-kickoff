@@ -84,7 +84,7 @@ Write the report as you go. Start no large test run before step 5: it would desc
    - Cut off? `--resume` on the unchanged tree. One step again on the same tree: `--steps <step>`, only as often as the tool allows.
    - It counts when its last line says `"ok":true` and `"final":true`. That line names what keeps it from being final, and tools that are not
      installed; both go into the report.
-   - A test that failed and passed on the second try is still a defect. Fix the cause and prove it with `prove.mjs --cause "<why>"`, or record it.
+   - A test that failed and passed on the second try, or ran out of time beside other work, is still a defect. Fix the cause and prove it with `prove.mjs --cause "<why>"`, or record it.
    - Advisories the slice did not bring in do not block it. Name them in the report for the coordinator.
 6. **Record and verdict.** The report, the JSON record, then `node research/delivery/tools/check-records.mjs --validation S-NNN`.
 

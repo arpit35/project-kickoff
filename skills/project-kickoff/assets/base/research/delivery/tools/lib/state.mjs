@@ -122,7 +122,7 @@ export function mergeRecord(state, record) {
   const greenTree = !record.ok && (old?.ok ? old.treeId : old?.greenTree)
   if (greenTree) merged.greenTree = greenTree
   if (again) {
-    const { ok, durationS, failures = [], log, unstable } = old
+    const { ok, durationS, failures = [], log, unstable, beside } = old
     merged.earlier = [...(old.earlier ?? []), { ok, durationS, failures: failures.slice(0, 5), log }]
     if (record.handed !== 'all' && old.handed) {
       merged.handed = old.handed === 'all' ? 'all' : union(old.handed, record.handed)
@@ -132,7 +132,7 @@ export function mergeRecord(state, record) {
     if (old.treeId === record.treeId) {
       merged.sameTree = (old.sameTree ?? 0) + 1
       // Red and then green with nothing changed: the test decides by chance, and the green run proves nothing.
-      if (!ok && record.ok) merged.unstable = 'it failed and then passed on the same tree: a defect to fix at its root or to record'
+      if (!ok && record.ok) merged.unstable = `it failed and then passed on the same tree: a defect to fix at its root or to record${beside ? `. Beside the red run: ${beside.join('; ')}` : ''}`
       else if (unstable && record.ok) merged.unstable = unstable
     }
   }

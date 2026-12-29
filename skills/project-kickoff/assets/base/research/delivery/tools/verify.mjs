@@ -388,9 +388,15 @@ function nextOf(args, state, { config, red, brokenFlows }) {
       ? `${together}: fix that first, then run ${ME} --slice ${args.slice} --checkpoint once`
       : `${together}: read them together, repair the common cause in this slice, then ${afterFix}, and tell the coordinator`
   }
+  // On a busy computer a test runs out of time without a fault in the change: twice at most, then it is read like any other.
+  const late = red.filter((r) => r.beside && !(r.sameTree > 1))
+  const bad = red.filter((r) => !late.includes(r))
+  const ids = late.map((r) => r.step).join(',')
+  const again = bad.length ? 'the next run has its tests too' : `${ways.anew} --steps ${ids} runs its failed tests once more on this tree, under the lock`
   const install = `${waysOut(missing)}. After an installation: ${ways.anew} --steps ${missing.flatMap((m) => m.steps).join(',')}`
   return [
-    ...(red.length ? [`read every failure, fix them together, then ${afterFix}`] : []),
+    ...(ids ? [`${ids} ran out of time on a busy computer (${union(...late.map((r) => r.beside)).join('; ')}): ${again}. Name in the report what else ran, record the test as a defect, and go on`] : []),
+    ...(bad.length ? [`read every failure, fix them together, then ${afterFix}`] : []),
     ...(open.length && !red.length ? [`search the older tests for what uses these files, then ${afterFix}`] : []),
     ...(missing.length ? [install] : []),
   ].join('. ')

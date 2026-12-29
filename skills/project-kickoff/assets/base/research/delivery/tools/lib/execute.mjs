@@ -2,7 +2,7 @@
 // under the machine lock. Stops early when going on makes no sense, and leaves a state that --resume can finish.
 import { batches } from './config.mjs'
 import { describeRoom, dockerRoom, waitForDockerRoom } from './containers.mjs'
-import { whatIsBusy } from './load.mjs'
+import { namedPrograms, whatIsBusy } from './load.mjs'
 import { describeOwner, lockEnv, otherLocks, takeLock, waitForQuiet, waitWhileQuiet } from './lock.mjs'
 import { settingsId } from './plan.mjs'
 import { endOrphans, findLeftovers } from './processes.mjs'
@@ -20,7 +20,7 @@ async function sideBySide(jobs, atOnce) {
 }
 
 /** What a step's line shows: enough to act on, little enough to read. */
-export const stepLine = ({ step, ok, durationS, tests, filesRead, skipped, repeats, notMore, attempts, unstable, leftBehind, timedOut, notQuiet, load, failures, moreFailures, log }) => ({
+export const stepLine = ({ step, ok, durationS, tests, filesRead, skipped, repeats, notMore, attempts, unstable, leftBehind, timedOut, notQuiet, load, beside, failures, moreFailures, log }) => ({
   step, ok, durationS,
   ...(tests ? { tests } : {}),
   ...(filesRead ? { filesRead } : {}),
@@ -31,7 +31,7 @@ export const stepLine = ({ step, ok, durationS, tests, filesRead, skipped, repea
   ...(unstable ? { unstable } : {}),
   ...(leftBehind ? { leftBehind: 'it ended while something it had started was still running; that was ended too' } : {}),
   ...(notQuiet ? { notQuiet } : {}),
-  ...(ok ? {} : { ...(timedOut ? { timedOut } : {}), load, failures, ...(moreFailures ? { moreFailures } : {}), log }),
+  ...(ok ? {} : { ...(timedOut ? { timedOut } : {}), load, ...(beside ? { beside } : {}), failures, ...(moreFailures ? { moreFailures } : {}), log }),
 })
 
 /**
@@ -45,6 +45,12 @@ function testsBeside(processes) {
     ...locks.map(({ repository, owner, waits }) => `${owner.label} (process ${owner.pid}, in ${repository}${waits ? ', waits for its turn' : ''})`),
     ...processes.filter((p) => !known.has(p.repository)).map((p) => `${p.command} (process ${p.pid})`),
   ]
+}
+
+/** What else keeps the computer busy just after a test ran out of time: tests of other projects, then the programs that work most. */
+async function whatElseRuns({ leftovers, quiet }) {
+  const busy = await whatIsBusy(quiet)
+  return busy ? [...new Set([...testsBeside(findLeftovers({ patterns: leftovers }).beside), ...namedPrograms(busy.most)])] : []
 }
 
 /**
@@ -149,10 +155,11 @@ export async function execute({ state, config, map, folder, env, say }) {
         run.todo = kept.todo
         return stop({ by: 'files', files: moved, during: since.join(', ') })
       }
+      const beside = records.some((r) => r.ranOut) ? await whatElseRuns(config.verify) : []
       for (const record of records) {
         const step = steps.find((s) => s.id === record.step)
         const facts = { treeId: run.treeId, settings: settingsId(step), ...factsOf(run.plans[record.step]) }
-        const merged = mergeRecord(state, { ...record, ...facts, ...(notQuiet ? { notQuiet } : {}) })
+        const merged = mergeRecord(state, { ...record, ...facts, ...(notQuiet ? { notQuiet } : {}), ...(record.ranOut && beside.length ? { beside } : {}) })
         if (record.ok && step.runIfMissing) noteInstall(step, map)
         run.todo = run.todo.filter((id) => id !== record.step)
         say(stepLine(merged))

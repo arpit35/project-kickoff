@@ -60,5 +60,6 @@ export async function whatIsBusy(limits, platform = process.platform) {
 }
 
 /** That in words, for a person. */
-export const describeLoad = ({ processor, memory, most = [] }) =>
-  `the processor is at ${processor}%, the memory at ${memory}%${most.length ? `; most by ${most.map((p) => `${p.command} (process ${p.pid}, ${p.cores} cores)`).join('; ')}` : ''}`
+export const namedPrograms = (most = []) => most.map((p) => `${p.command} (process ${p.pid}, ${p.cores} cores)`)
+export const describeLoad = ({ processor, memory, most }) =>
+  `the processor is at ${processor}%, the memory at ${memory}%${most?.length ? `; most by ${namedPrograms(most).join('; ')}` : ''}`

@@ -56,6 +56,26 @@ describe('a busy computer', TOGETHER, () => {
     assert.equal((await p.repo.run('verify', ['--slice', 'S-900', '--load-table'])).code, 2)
   })
 
+  it('stands beside a test that ran out of time, which runs once more on the same tree', async (t) => {
+    const p = sample(t, (verify) => (verify.quiet = { ...BUSY, lookSeconds: 0.3 }))
+    work(t)
+    p.repo.write('web/src/features/team/team.ts', 'export const team = 2\n')
+    const fails = (message) => p.repo.fake('unit', { red: true, cases: `<testcase classname="tests/team.test.ts" name="opens"><failure message="${message}"/></testcase>` })
+    fails('Test timed out in 5000ms.')
+    const r = await p.verify('--check')
+    const { beside } = r.lines.find((l) => l.step === 'unit')
+    assert.ok(beside.some((words) => /\(process \d+, \d.* cores\)/.test(words)), r.out)
+    assert.match(r.last.next, /unit ran out of time on a busy computer .* --steps unit runs its failed tests once more on this tree, under the lock\. Name in the report what else ran, record the test as a defect, and go on/)
+    p.repo.fake('unit', {})
+    const again = await p.verify('--steps', 'unit')
+    assert.deepEqual([again.last.final, again.last.unstable], [true, ['unit']], again.out)
+    fails('expected 1 to be 2')
+    p.repo.write('web/src/features/team/team.ts', 'export const team = 3\n')
+    const other = await p.verify('--after-fix')
+    assert.equal(other.lines.find((l) => l.step === 'unit').beside, undefined, 'a wrong result has its cause in the code')
+    assert.doesNotMatch(other.last.next, /ran out of time/)
+  })
+
   it('is named with the programs that keep it busy, without those of the run itself', async () => {
     const list = (...cpu) => cpu.map((cpuS, i) => ({ pid: i, ppid: 0, born: 5, cpuS, command: `p${i}` }))
     // On Windows process 0 is the time in which nothing ran.

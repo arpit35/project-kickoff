@@ -83,7 +83,7 @@ screens. `whole` names the test files of which all counts, because they are the 
 
 ### Reading a run
 
-Each step gives one line, a red one with the `load` while it ran; the last line counts:
+Each step gives one line, a red one with the `load` while it ran, and with `beside`, what else kept the computer busy, when all its failures are tests that ran out of time. Then `next` runs those once more on the same tree. The last line counts:
 
 ```json
 {"step":"backend-tests","ok":false,"durationS":41.2,"tests":{"ran":212,"skipped":0,"failed":1},"failures":["backend/tests/unit/test_items.py › test_empty_name: assert 0 == 1"],"log":"…/backend-tests.log"}
@@ -96,7 +96,7 @@ Each step gives one line, a red one with the `load` while it ran; the last line 
 | `notFinal` | Everything that keeps it from counting. For a changed file that no step reads: add a step that reads it, or a reason under `notChecked`. For a test that no step runs, such as those of a new shared package: `inputs` only say when a step runs, so it needs a step with a pattern for it under `tests`. When coverage was not judged for all that the slice wrote: name the tests of that code with `--specs`. For a file whose tests nobody can tell: `--specs`, with their names or `none`. When nothing has changed because the slice is committed: name its first commit's parent with `--base` |
 | `stopped` | It ended early. `by: programs` one is missing, `others` a test run is there that nobody can place, `beside` another project tests on this computer, `load` the computer is busy: all four before the first step. `containers` ours hold the memory that a step needs, `checks` a cheap check is red, `files` some changed while it ran. `next` gives the ways on |
 | `again` | The reasons why this whole run was made a second time |
-| `unstable` | A step was red and then green without a change. That is a defect, not luck; see `prove.mjs` |
+| `unstable` | A step was red and then green without a change. That is a defect, not luck; see `prove.mjs`. The report names the test, or `check-records.mjs` refuses it |
 | `notInstalled`, `notSetUp`, `takenOut` | Nobody checked this: a program is missing ([Scanners](#scanners)), the folder is not there yet, or the owner has taken the step out, with the decision's id. A milestone's run cannot be final while a program is missing |
 | `uncounted` | Steps without a test report: green, but nobody saw how many tests ran |
 | `skippedTests`, `removedTests` | Tests that were skipped; failed tests that a fix deleted. Say why in the report |

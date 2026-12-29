@@ -58,7 +58,7 @@ What the slice has nothing of is `n/a`.
    Touch no file until its last line: a file that moves, or a red cheap check, stops the run (exit code 4).
 3. Red? All failures first, then all fixes, then `--after-fix`. Cut off? `--resume`. One step again: `--steps`, as often as the tool allows.
 4. Done at `"ok":true` and `"final":true`. What the last line names as not installed goes into the report.
-5. A test that passed only on the second try is still a defect: `prove.mjs --cause`, or record it. An advisory blocks only when the slice brought it in; name any other for the
+5. A test that passed only on the second try is still a defect: `prove.mjs --cause`, or record it, with what else ran when it ran out of time. An advisory blocks only when the slice brought it in; name any other for the
    coordinator. Nothing else runs here: whole suites, other environments, image builds and scans of what the slice did not change are the milestone's.
 
 ## Record

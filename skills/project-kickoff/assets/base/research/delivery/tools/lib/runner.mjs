@@ -156,6 +156,9 @@ function whatWasRead(step, plan, { read, wasRed }) {
   return wasRed ? { ok: false, failures: [why] } : { ok: undefined, skipped: why }
 }
 
+/** How a test runner says that a test did not end in its time. */
+const RAN_OUT = /\btime(?:d\s+|[\s-]?)out/i
+
 /** What a red step says about its failures. */
 function failureRecord(step, plan, { code, tail, timedOut, failed, unnamed, passed, count, hasReport }) {
   const lines = failed.map((f) => `${f.file ?? '?'} › ${f.title}: ${f.message}`.slice(0, 300))
@@ -179,6 +182,7 @@ function failureRecord(step, plan, { code, tail, timedOut, failed, unnamed, pass
     failedFiles: files.filter(Boolean),
     failedTests: failed.map(({ file, title, host }) => ({ file, title, ...(step.browsers && host ? { browser: host } : {}) })).slice(0, 200),
     ...browsersOfFailures(step, failed),
+    ...(failed.length && failed.every((f) => RAN_OUT.test(f.message)) ? { ranOut: true } : {}),
     // Without a file for every failure, or when the runner stopped early, only the whole step tells the truth.
     unnamed: unnamed || !files.length || files.includes(null) || stopped,
     // Every test passed and only the limit was missed: a new test is enough, and none of the others has to run again.

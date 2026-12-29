@@ -51,6 +51,9 @@ for the slice's scope.
   `node research/delivery/tools/prove.mjs --slice S-NNN --cause "<why>" "<test file>::<title>"`. If the cause is
   outside your write set, record it in your report. A passing re-run does not clear it, and there is no list of
   known flaky tests.
+- A test that ran out of time while other work kept the computer busy: the run's last line says so and gives the
+  command. Run its failed tests once more on the same tree, name in your report what else ran, record the test as a
+  defect, and go on. Do not wait for a quiet hour, and do not run the whole check again.
 - **A test waits for a state, never for a time.** Its limits are long, so that only a hang reaches them, and stand
   in one file for each kind of test; no test sets one of its own. What measures speed is the exception, in its
   quiet step. A wait until something stands still counts what was drawn or read since, never ticks of a clock.

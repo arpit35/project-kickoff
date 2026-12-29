@@ -188,6 +188,19 @@ test('what a validator left out, and what the tool could not place, stand with t
   }
 })
 
+test('a test that was red and then green on the same tree is no secret of the log', () => {
+  const steps = { e2e: { step: 'e2e', ok: true, unstable: 'it failed and then passed on the same tree' } }
+  for (const [name, flag, file, text] of [['own', '--implementation', 'delivery/reports/S-001-implementation.md', IMPLEMENTATION], ['check', '--validation', 'delivery/reports/S-001-validation.md', VALIDATION]]) {
+    summary('S-001', name, { steps })
+    for (const line of ['', 'Tests that failed only sometimes: none\n', 'Tests that failed only sometimes: "none"\n']) {
+      put(file, `${text}\n${line}`)
+      assert.match(cli(flag, 'S-001').text, /e2e was red and then green on the same tree, and no "Tests that failed only sometimes:" line names a test/)
+    }
+    put(file, `${text}\nTests that failed only sometimes: list.spec opens, it ran out of time beside another project\n`)
+    assert.equal(cli(flag, 'S-001').code, 0)
+  }
+})
+
 test('a validation is about the files that are here now', () => {
   const git = (...args) => spawnSync('git', args, { cwd: root, encoding: 'utf8' })
   git('init', '-q')

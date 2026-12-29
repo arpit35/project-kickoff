@@ -117,6 +117,13 @@ function proofProblems(root, text) {
   })
 }
 
+/** What was red and then green with nothing changed is a defect, and only the report tells it to whoever comes next. */
+function unstableProblems(run, text) {
+  const steps = Object.values(run.summary?.steps ?? {}).filter((s) => s.unstable).map((s) => s.step)
+  const told = /^Tests that failed only sometimes:[ \t]*(?!\W*none\b)\S/im.test(text)
+  return steps.length && !told ? [`${steps.join(', ')} was red and then green on the same tree, and no "Tests that failed only sometimes:" line names a test`] : []
+}
+
 /**
  * Problems with an implementation report that is handed back. With `handOver` the log of its run has to be here too:
  * at that moment it is, on this machine; later or in a fresh clone it need not be.
@@ -140,6 +147,7 @@ export function checkImplementation(root, slice, plan, { handOver = false, notes
   problems.push(...proofProblems(root, text))
   if (slice.uiTooling) problems.push(...uiProblems(text, slice.uiTooling, { ...UI_SKILLS, ...plan.config.uiSkills }))
   const run = handOver ? readRun(root, slice.id, 'own') : readVerdict(root, slice.id, 'own', { notes })
+  if (handOver) problems.push(...unstableProblems(run, text))
   return [...say(problems), ...run.problems, ...(handOver ? run.absent : [])]
 }
 
@@ -275,6 +283,7 @@ export function checkValidation(root, slice, plan, { handOver = false, notes } =
     const deferred = new Set(defects.filter((d) => d?.deferred === true).map((d) => d.id))
     problems.push(...acceptanceProblems(tables, slice, plan, deferred), ...boxProblems(root, tables, deferred, record?.validationTier))
     const run = handOver ? readRun(root, slice.id, 'check', { runRecords }) : readVerdict(root, slice.id, 'check', { notes })
+    if (handOver) problems.push(...unstableProblems(run, text))
     const answers = handOver && record && run.summary ? answerProblems(record, run.summary).map((p) => `${REPORTS}/${slice.id}-validation-r1.json: ${p}`) : []
     return [...problems.map((p) => `${file}: ${p}`), ...broken, ...inRecord, ...answers, ...run.problems, ...(handOver ? run.absent : [])]
   }

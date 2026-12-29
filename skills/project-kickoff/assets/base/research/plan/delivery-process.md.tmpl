@@ -191,9 +191,8 @@ this slice has nothing the box speaks about, or `deferred` with the defect's id.
 The validator assumes the slice is not done until it has seen proof. Tiers, set by `validationTier`:
 
 - **full**: everything with runtime code, and anything about security, data or money. All boxes.
-- **light**: documents or plain configuration only. The boxes Criteria, Scope, Tests, Green run, Dependencies, Docs
-  and Records; one line `the rest` is `n/a`. If the diff turns out to hold runtime code, validate at full depth and
-  say so.
+- **light**: documents or plain configuration only. The boxes Criteria, Scope, Tests, Green run, Dependencies, Docs and
+  Records; one line `the rest` is `n/a`. If the diff turns out to hold runtime code, validate at full depth and say so.
 
 No slice skips validation. The order: the diff, the implementer's run, each criterion with its test, the fixes, one run,
 the record. The steps are in `.claude/agents/slice-validator.md`, and on one page in
@@ -413,10 +412,11 @@ names in `code type` below are settings under `verify` in `research/delivery/del
   hang reaches them; a guard refuses others, but where speed is measured. `SHORT_WAITS=1` shortens them for a run by hand
   that is expected to be red. The runs of record ignore it, and red under it proves nothing by itself.
 - **A test that fails only sometimes is a defect.** Whoever finds it fixes the cause and names it (`prove.mjs --cause`,
-  5 runs), or records it for the coordinator. The long proof (`proofRuns`, 20 runs) comes once for all of them, in the
-  milestone's pass or at a checkpoint (`prove.mjs --waiting`). A passing re-run clears nothing, and there is no list of
-  known flaky tests. One case is closed without a fix: the test fails only under `prove.mjs --load`, does real work with
-  nothing left to remove and passed in every real run. The figures go into `decisions-log.md`; a red real run reopens it.
+  5 runs), or records it. One that ran out of time beside other work runs once more (`--steps`), and the report names
+  that work. The long proof (`proofRuns`, 20 runs) comes once for all, in the milestone's pass or at a checkpoint
+  (`--waiting`). A passing re-run clears nothing, and there is no list of flaky tests. One case is closed without a fix:
+  it fails only under `prove.mjs --load`, does real work with nothing left to remove and passed in every real run. The
+  figures go into `decisions-log.md`; a red real run reopens it.
 - **At the milestone everything runs once**, in one record. After a fix only the failed tests run again, where they
   failed, and the tests of the code it changed; for shared code also the main flows, everywhere the whole run had them.
   A suite runs a second time only with `--again "<why>"`. Only the last run before a release gate is complete again.
