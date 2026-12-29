@@ -29,7 +29,7 @@ const GRACE_MS = 5_000
 
 /**
  * Runs one command into a log. Gives `{ code, tail, timedOut, leftBehind }`; a program that cannot start has code 127.
- * `leftBehind`: it ended, but something it had started (a server) still held its output and was ended too.
+ * `leftBehind`: it ended, but something it had started (a server) still held its output, and was `ended` too or `runs on`.
  */
 export function runLogged(argv, { cwd, env, log, slice, step, timeoutMinutes }) {
   return new Promise((done) => {
@@ -38,7 +38,7 @@ export function runLogged(argv, { cwd, env, log, slice, step, timeoutMinutes }) 
     const tail = []
     let rest = ''
     let timedOut = false
-    let leftBehind = false
+    let leftBehind = null
     let grace = null
     const began = Date.now()
     const take = (chunk) => {
@@ -81,11 +81,15 @@ export function runLogged(argv, { cwd, env, log, slice, step, timeoutMinutes }) 
     // "close" comes when nobody holds the output any more, and a server that a test forgot holds it for ever.
     child.on('exit', (code) => {
       grace = setTimeout(() => {
-        leftBehind = true
+        leftBehind = 'ended'
         endRest(child.pid, began)
-        child.stdout?.destroy()
-        child.stderr?.destroy()
-        end(code ?? 1)
+        // On Linux and macOS one that made itself a group of its own is out of reach. Then the output stays open.
+        grace = setTimeout(() => {
+          leftBehind = 'runs on'
+          child.stdout?.destroy()
+          child.stderr?.destroy()
+          end(code ?? 1)
+        }, GRACE_MS)
       }, GRACE_MS)
     })
     child.on('close', (code) => end(code ?? 1))
@@ -211,7 +215,7 @@ export async function runStep(plan, step, { folder, slice, env, paths, attempt, 
   const bad = { code: 0, tail: [], timedOut: false, unnamed: false }
   let hasReport = false
   let unplaced = 0
-  let leftBehind = false
+  let leftBehind = null
   let read = 0
   let [round, passed, notMore] = [0, 0, null]
   if (plan.copies) copyChanged(plan.copies, copies)
@@ -237,7 +241,7 @@ export async function runStep(plan, step, { folder, slice, env, paths, attempt, 
       const report = join(folder, `${partName(step.id, part)}.xml`)
       rmSync(report, { force: true })
       const result = await runLogged(argv, { ...options, env: { ...env, ...measuredEnv(folder, plan, part), ...stepEnv(step, { report, reached: plan.reached ? reachedFile(folder, step.id) : '' }) } })
-      leftBehind ||= Boolean(result.leftBehind)
+      if (leftBehind !== 'runs on') leftBehind = result.leftBehind ?? leftBehind
       const said = step.filesRead ? filesReadIn(result.tail, step.filesRead) : null
       read = said === null || read === null ? null : read + said
       const found = existsSync(report) ? summarise(readJunit(readFileSync(report, 'utf8')), where) : null

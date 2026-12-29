@@ -20,7 +20,7 @@ const calls = existsSync(at('calls')) ? readFileSync(at('calls'), 'utf8').split(
 appendFileSync(at('calls'), JSON.stringify({ name, args, cwd: process.cwd(), port: process.env.WEB_PORT, compose: process.env.COMPOSE_PROJECT_NAME, python: process.env.PYTHONOPTIMIZE, utf8: process.env.PYTHONUTF8, shortWaits: process.env.SHORT_WAITS, reached: process.env.REACHED && JSON.parse(readFileSync(process.env.REACHED, 'utf8')) }) + '\\n')
 const does = existsSync(at(name + '.json')) ? JSON.parse(readFileSync(at(name + '.json'), 'utf8')) : {}
 if (does.write) writeFileSync(new URL(does.write, import.meta.url), String(Math.random()))
-if (does.stays) spawn(process.execPath, ['-e', 'setTimeout(() => {}, 600000)'], { stdio: 'inherit', detached: true })
+if (does.stays) { const c = spawn(process.execPath, ['-e', 'setTimeout(() => {}, 600000)'], { stdio: 'inherit', detached: does.stays === 'alone' || process.platform === 'win32' }); writeFileSync(at('child'), String(c.pid)) }
 if (does.child) { const c = spawn(process.execPath, ['-e', 'setTimeout(() => {}, 600000)'], { stdio: 'ignore', detached: true }); writeFileSync(at('child'), String(c.pid)) }
 const report = args.find((a) => a.startsWith('--report='))?.slice(9)
 const bad = (does.fail ?? []).filter((f) => args.some((a) => a.replaceAll('\\\\', '').endsWith(f)) || does.always)

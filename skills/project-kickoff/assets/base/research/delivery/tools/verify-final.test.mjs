@@ -6,6 +6,7 @@ import { join } from 'node:path'
 import { describe, it } from 'node:test'
 
 import { readRun } from './lib/evidence.mjs'
+import { alive } from './lib/spawn.mjs'
 import { argsOf, fake, names, sampleProject, TOGETHER } from './lib/testing-sample.mjs'
 import { until } from './lib/testing.mjs'
 
@@ -360,13 +361,31 @@ describe('what a run says at its end', TOGETHER, () => {
     assert.deepEqual(Object.keys((await p.verify('--check')).last.next), ['afterAFix'])
   })
 
-  it('does not wait for ever for a server that a command left behind', async (t) => {
+  it('does not wait for ever for a server that a command left behind, and ends it', async (t) => {
     const p = sampleProject(t)
     p.repo.write('web/src/features/team/team.ts', 'export const team = 2\n')
     p.repo.fake('types', { stays: true })
     const r = await p.verify('--check')
-    assert.match(r.lines.find((l) => l.step === 'types').leftBehind, /still running/)
+    assert.match(r.lines.find((l) => l.step === 'types').leftBehind, /still running; that was ended too/)
     assert.equal(r.last.final, true, r.out)
+    await until(() => !alive(Number(p.repo.read('.fake/child'))), 'the end of the server')
+  })
+
+  // Windows still finds it by its parent.
+  it('says so when it cannot end what was left behind', { skip: process.platform === 'win32' }, async (t) => {
+    const p = sampleProject(t)
+    p.repo.write('web/src/features/team/team.ts', 'export const team = 2\n')
+    p.repo.fake('types', { stays: 'alone' }) // in a process group of its own, as a server in the background makes itself one
+    const r = await p.verify('--check')
+    const left = Number(p.repo.read('.fake/child'))
+    try {
+      assert.match(r.lines.find((l) => l.step === 'types').leftBehind, /could not be ended and runs on/)
+      assert.equal(r.last.final, true, r.out)
+      assert.equal(alive(left), true)
+    } finally {
+      process.kill(left)
+      await until(() => !alive(left), 'its end')
+    }
   })
 
   it('leaves the logs of a red run alone when a step runs by itself on another tree', async (t) => {

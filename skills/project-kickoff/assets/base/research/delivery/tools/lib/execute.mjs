@@ -29,7 +29,7 @@ export const stepLine = ({ step, ok, durationS, tests, filesRead, skipped, repea
   ...(notMore ? { notMore } : {}),
   ...(attempts > 1 ? { attempt: attempts } : {}),
   ...(unstable ? { unstable } : {}),
-  ...(leftBehind ? { leftBehind: 'it ended while something it had started was still running; that was ended too' } : {}),
+  ...(leftBehind ? { leftBehind: `it ended while something it had started was still running; ${leftBehind === 'runs on' ? 'that could not be ended and runs on: look for it in the list of processes, and end it' : 'that was ended too'}` } : {}),
   ...(notQuiet ? { notQuiet } : {}),
   ...(ok ? {} : { ...(timedOut ? { timedOut } : {}), load, ...(beside ? { beside } : {}), failures, ...(moreFailures ? { moreFailures } : {}), log }),
 })
