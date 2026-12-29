@@ -5,7 +5,7 @@ import { loadConfig } from './lib/config.mjs'
 import { leftContainers } from './lib/containers.mjs'
 import { laneEnv, laneOf, openLanes } from './lib/lanes.mjs'
 import {
-  describeOwner, lockEnv, lockOwner, otherLocks, quietHolder, takeLock, waitForQuiet, waitWhileQuiet, waitingRuns,
+  describeOwner, lockEnv, lockOwner, otherLocks, quietHolder, sinceOf, takeLock, waitForQuiet, waitWhileQuiet, waitingRuns,
 } from './lib/lock.mjs'
 import { findLeftovers, noteRun, withinEnv } from './lib/processes.mjs'
 import { ROOT, UsageError, trueCase } from './lib/repo.mjs'
@@ -18,7 +18,7 @@ export const HELP = `usage: node research/delivery/tools/machine-lock.mjs <comma
                                     have ended and the computer is quiet, and says so when it stays busy
   light -- <program> <arguments…>   without the lock, for a short command beside another lane: it only waits while
                                     somebody measures
-  status                            who holds the lock and who waits, as JSON, and which repositories beside this one hold theirs
+  status                            who holds the lock and who waits, as JSON, and the same of the repositories beside this one
   leftovers                         test runs whose owner is gone, and containers that a closed lane left or that keep
                                     restarting, each with the command that ends it; exit 1 when there are any. A line with
                                     "unsure" may be another project's: it counts for nothing, and is ended only by its owner
@@ -31,7 +31,7 @@ function status() {
   const owner = lockOwner()
   const gone = owner && !alive(owner.pid)
   const waiting = waitingRuns().map(({ label, pid, tree, since }) => ({ label, pid, tree, since: new Date(since).toISOString() }))
-  const beside = otherLocks().map((o) => ({ repository: o.repository, by: o.owner.label, pid: o.owner.pid, since: o.owner.since }))
+  const beside = otherLocks().map((o) => ({ repository: o.repository, by: o.owner.label, pid: o.owner.pid, since: sinceOf(o.owner), ...(o.waits ? { waits: true } : {}) }))
   console.log(JSON.stringify({
     lock: owner ? 'held' : 'free',
     ...(owner?.quiet ? { quiet: true } : {}),

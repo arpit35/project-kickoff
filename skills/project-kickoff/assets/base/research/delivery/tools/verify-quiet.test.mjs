@@ -2,7 +2,9 @@
 import assert from 'node:assert/strict'
 import { spawn, spawnSync } from 'node:child_process'
 import { once } from 'node:events'
-import { join } from 'node:path'
+import { mkdirSync, writeFileSync } from 'node:fs'
+import { hostname } from 'node:os'
+import { dirname, join } from 'node:path'
 import { describe, it } from 'node:test'
 
 import { busiest, whatIsBusy } from './lib/load.mjs'
@@ -63,6 +65,47 @@ describe('a busy computer', TOGETHER, () => {
     const memory = { processor: 100, memory: 0.0001, lookSeconds: 0.01 }
     assert.equal(await whatIsBusy(memory, 'darwin'), null)
     assert.ok((await whatIsBusy(memory, 'linux')).memory > 0)
+  })
+})
+
+describe('the test run of another project', TOGETHER, () => {
+  /** A repository beside the one of a test; `write(path, text)` puts a file into it. */
+  const neighbour = (p) => {
+    const root = join(dirname(p.repo.root), 'neighbour')
+    const write = (path, text) => {
+      mkdirSync(dirname(join(root, path)), { recursive: true })
+      writeFileSync(join(root, path), text)
+    }
+    write('.git/HEAD', 'ref: refs/heads/main\n')
+    return { root, write }
+  }
+
+  it('keeps the whole run of a milestone from starting, whether it goes on or waits for its turn', async (t) => {
+    const p = sample(t)
+    const { root, write } = neighbour(p)
+    const owner = { pid: process.pid, host: hostname(), label: 'verify S-004 --check: e2e', tree: root }
+    write('.git/delivery/machine.lock/owner.json', JSON.stringify({ ...owner, since: '2026-01-01T00:00:00Z' }))
+    write('.git/delivery/queue/a.json', JSON.stringify({ ...owner, id: 'a', label: 'verify S-005 --own: unit', since: Date.now() }))
+    const full = (...args) => p.repo.run('verify', ['--slice', 'M1', '--full', ...args])
+    const r = await full()
+    assert.deepEqual([r.code, r.last?.stopped?.by, names(p.repo.calls())], [4, 'beside', []], r.out + r.err)
+    assert.match(r.last.next.first, /tests of another project.*S-004.*neighbour.*S-005.*waits.*A milestone has the computer for itself/)
+    const on = await full('--resume')
+    assert.equal(on.last.final, true, on.out + on.err)
+    p.repo.write('web/src/features/team/team.ts', 'export const team = 2\n')
+    assert.equal((await p.verify('--check')).last.final, true, 'a slice is built beside others')
+  })
+
+  it('is seen without these tools too, by the folder that its command line names', async (t) => {
+    const suite = `their-suite-${process.pid}`
+    const p = sample(t, (verify) => (verify.leftovers = [suite]))
+    const { root, write } = neighbour(p)
+    write(`${suite}.mjs`, 'setTimeout(() => {}, 600_000)\n')
+    const theirs = spawn(process.execPath, [join(root, `${suite}.mjs`)], { stdio: 'ignore' })
+    t.after(() => theirs.kill())
+    const r = await p.repo.run('verify', ['--slice', 'M1', '--full'])
+    assert.deepEqual([r.code, r.last?.stopped?.by], [4, 'beside'], r.out + r.err)
+    assert.match(r.last.next.first, new RegExp(`${suite}.*process ${theirs.pid}`))
   })
 })
 

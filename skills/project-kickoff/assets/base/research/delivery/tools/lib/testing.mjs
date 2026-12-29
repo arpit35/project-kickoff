@@ -48,7 +48,10 @@ export function removeFolder(folder, { tries = 50, waitMs = 200 } = {}) {
 
 /** A repository with the tools, the given files and configuration, all in one commit. */
 export function makeRepo({ files = {}, config, tools = TOOLS } = {}) {
-  const root = realpathSync.native(mkdtempSync(join(tmpdir(), 'delivery-tools-')))
+  // In a folder of its own: the tools look at the repositories beside this one, and those of other tests are none of them.
+  const home = realpathSync.native(mkdtempSync(join(tmpdir(), 'delivery-tools-')))
+  const root = join(home, 'own')
+  mkdirSync(root)
   const git = (...args) => execFileSync('git', args, { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim()
   const write = (path, text) => {
     mkdirSync(dirname(join(root, path)), { recursive: true })
@@ -133,7 +136,7 @@ export function makeRepo({ files = {}, config, tools = TOOLS } = {}) {
       rmSync(file, { force: true })
       return found
     },
-    remove: () => removeFolder(root),
+    remove: () => removeFolder(home),
   }
 }
 

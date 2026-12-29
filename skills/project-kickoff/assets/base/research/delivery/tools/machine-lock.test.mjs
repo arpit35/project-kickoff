@@ -109,6 +109,9 @@ describe('the machine lock', () => {
     hold('delivery/machine.lock', { pid: process.pid })
     hold('heavy.lock', { pid: process.pid, label: 'another tool' })
     assert.deepEqual((await theirs()).map((o) => o.by).sort(), ['another tool', 'their suite'])
+    mkdirSync(join(beside, '.git/delivery/queue'), { recursive: true })
+    writeFileSync(join(beside, '.git/delivery/queue/a.json'), JSON.stringify({ id: 'a', pid: process.pid, host: hostname(), label: 'their next', tree: beside, since: 5_000 }))
+    assert.deepEqual((await theirs()).find((o) => o.waits), { repository: beside, by: 'their next', pid: process.pid, since: new Date(5_000).toISOString(), waits: true })
     assert.equal((await status()).lock, 'free', 'it is theirs, and nobody here waits for it')
   })
 

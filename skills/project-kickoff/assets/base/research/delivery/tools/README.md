@@ -60,8 +60,10 @@ node research/delivery/tools/verify.mjs --slice M0 --load-table                #
   before a release.
 - **Coverage is kept over a red run.** After a repair the few tests that run again add to what was measured, so no suite runs twice for its figure: only a file that the repair changed is measured again, and a repaired test runs without the tests of all the code it loads. The runner has to write its report for red tests too, such as Vitest with
   `--coverage.reportOnFailure=true`. A deleted test makes it measure anew, and so does a file that says what counts (`coverageSettings`): figures by two rules are never added up.
-- **A milestone has the computer for itself.** Its whole run first looks at the load, and stops with `by: load` when more is in use than `quiet` allows, with the programs that use it. Every run ends test runs whose owner is gone, and
+- **A milestone has the computer for itself.** Its whole run first looks for the tests of other projects, those that wait for their turn too, and stops with `by: beside`. Then it looks at the load, and stops with `by: load` when more is in use than `quiet` allows, with the programs that use it. Every run ends test runs whose owner is gone, and
   stops with `by: others` when one is there that nobody can place. A command that may be another project's is only told, as `unsure`: no run counts it, waits for it or ends it.
+- **Containers need memory.** Before a step with `dockerMemoryGB` the run looks at what Docker's machine has left. While another project's containers hold it, the run waits without the lock, says who holds how much, and goes on by itself. For this
+  project's own it stops with `by: containers` and the command that ends them, because nobody else will.
 - **Wrong versions stop it before it begins.** With `versions` in the settings a run asks each program for its version and compares it with the number the project pins. A run with another one proves nothing.
 - **The long waits stay long.** A test that is truly red costs its whole wait, so `SHORT_WAITS=1` makes the waits short for a test that somebody starts by hand. The project's files of limits read it. `verify.mjs`, `prove.mjs` and the commands of CI drop it and say so in one line,
   because a red test under it may only mean that the computer was busy.
@@ -80,7 +82,7 @@ Each step gives one line, a red one with the `load` while it ran; the last line 
 |---|---|
 | `final: true` | The run counts. Everything it owed was checked on the tree as it is now: each step has a green result or a stated reason, a test ran in each test file the slice wrote or named, coverage was judged where this run measures it, and each changed file is read by a step of this run or a later one. Quote this line in the report |
 | `notFinal` | Everything that keeps it from counting. For a changed file that no step reads: add a step that reads it, or a reason under `notChecked`. For a test that no step runs, such as those of a new shared package: `inputs` only say when a step runs, so it needs a step with a pattern for it under `tests`. When coverage was not judged for all that the slice wrote: name the tests of that code with `--specs`. For a file whose tests nobody can tell: `--specs`, with their names or `none`. When nothing has changed because the slice is committed: name its first commit's parent with `--base` |
-| `stopped` | It ended early. `by: programs` one is missing, `others` a test run is there that nobody can place, `load` the computer is busy: all three before the first step. `checks` a cheap check is red, `files` some changed while it ran. `next` gives the ways on |
+| `stopped` | It ended early. `by: programs` one is missing, `others` a test run is there that nobody can place, `beside` another project tests on this computer, `load` the computer is busy: all four before the first step. `containers` ours hold the memory that a step needs, `checks` a cheap check is red, `files` some changed while it ran. `next` gives the ways on |
 | `again` | The reasons why this whole run was made a second time |
 | `unstable` | A step was red and then green without a change. That is a defect, not luck; see `prove.mjs` |
 | `notInstalled`, `notSetUp`, `takenOut` | Nobody checked this: a program is missing ([Scanners](#scanners)), the folder is not there yet, or the owner has taken the step out, with the decision's id. A milestone's run cannot be final while a program is missing |
@@ -111,7 +113,7 @@ node research/delivery/tools/worktree.mjs open S-002                         # a
 ```
 
 - **Machine lock.** `verify.mjs` and `prove.mjs` take it by themselves. Use `run --` for any other heavy command, with the program and its arguments as separate words. It serves in the order of asking, and
-  a holder that died is noticed, so nobody ever removes the lock by hand. `status` also names the locks that repositories beside this one hold (`otherRepositories`): they share the computer, and nobody here waits for them.
+  a holder that died is noticed, so nobody ever removes the lock by hand. `status` also names the locks that repositories beside this one hold or wait for (`otherRepositories`): they share the computer. Only a milestone's whole run does not start beside them.
   `leftovers` lists test runs whose owner is gone, with the command that ends them; it ends nothing itself. A line with `"unsure": true` may be another project's: ask before anybody ends it. With a Compose file at the root it also names this project's containers that nobody uses any more: a test stack left running takes memory from every later run.
 - **A measurement needs quiet.** A figure of time taken beside another agent's tests says how busy the computer was, and nothing else. `run --quiet --` takes the lock, waits until the commands of the others have ended and the load
   is under `quiet`, and says so when it stays above. A step with `"quiet": true` does the same. Meanwhile the others wait: whoever takes the lock, and every short command under `light --`. So an agent in a lane runs its
@@ -299,6 +301,7 @@ Only `id`, `kind` and a command are needed. A command is a list of words, one fo
 | `modes` | Some of `own`, `check`, `checkpoint`, `full`. A step in both `check` and `full` is in the checkpoint too; `["full"]` alone is for the milestone only |
 | `repeats` | Only for `own-tests` and `e2e-own`, and only when this step is to differ from `verify.repeats`: a whole number, such as 1 where no command takes single tests |
 | `filesRead` | For a scanner: a pattern with one group, the number of files that it says it has read, such as `"on (\\d+) files"`. The step's line shows the number. A scan of the whole project that read none is red. One of a slice's files is `skipped` then, with the reason, and never green |
+| `dockerMemoryGB` | What the containers of this step take of the memory of Docker's machine at the most. See "Containers need memory" [above](#verifymjs) |
 | `quiet` | `true` for a step that measures time: see "A measurement needs quiet" [above](#the-other-tools). It holds the machine lock and has no `group` |
 | `cheap`, `lock` | Whether a red step stops the run before the long steps; whether it takes the machine lock (default: every step that is not cheap) |
 | `order`, `group` | Smaller numbers first; neighbours with the same group run side by side |

@@ -185,7 +185,7 @@
     },
     {
       "id": "frontend-own-pictures", "kind": "e2e-own", "cwd": "frontend", "program": "docker", "ifMissing": "note",
-      "onlyIf": ["frontend/package.json", "frontend/e2e/__screenshots__"], "needs": ["frontend-install"],
+      "onlyIf": ["frontend/package.json", "frontend/e2e/__screenshots__"], "needs": ["frontend-install"], "dockerMemoryGB": 6,
       "env": { "PLAYWRIGHT_JUNIT_OUTPUT_FILE": "{report}" },
       "tests": ["frontend/e2e/**/*.visual.spec.ts"], "golden": ["frontend/e2e/__screenshots__/**"],
       "stopAfter": 50,
@@ -196,7 +196,7 @@
     },
     {
       "id": "frontend-pictures", "kind": "e2e", "cwd": "frontend", "program": "docker", "ifMissing": "note",
-      "onlyIf": ["frontend/package.json", "frontend/e2e/__screenshots__"], "needs": ["frontend-install"],
+      "onlyIf": ["frontend/package.json", "frontend/e2e/__screenshots__"], "needs": ["frontend-install"], "dockerMemoryGB": 6,
       "env": { "PLAYWRIGHT_JUNIT_OUTPUT_FILE": "{report}" },
       "inputs": [
         "frontend/src/index.css", "frontend/src/components/**", "frontend/public/**", "frontend/pnpm-lock.yaml",

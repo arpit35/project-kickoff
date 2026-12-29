@@ -1,8 +1,9 @@
 // Runs what was planned: the cheap checks first, then the rest, one after another or in small groups, each heavy part
 // under the machine lock. Stops early when going on makes no sense, and leaves a state that --resume can finish.
 import { batches } from './config.mjs'
+import { describeRoom, dockerRoom, waitForDockerRoom } from './containers.mjs'
 import { whatIsBusy } from './load.mjs'
-import { describeOwner, lockEnv, takeLock, waitForQuiet, waitWhileQuiet } from './lock.mjs'
+import { describeOwner, lockEnv, otherLocks, takeLock, waitForQuiet, waitWhileQuiet } from './lock.mjs'
 import { settingsId } from './plan.mjs'
 import { endOrphans, findLeftovers } from './processes.mjs'
 import { isHere, missingPrograms, named, programOf } from './programs.mjs'
@@ -34,6 +35,19 @@ export const stepLine = ({ step, ok, durationS, tests, filesRead, skipped, repea
 })
 
 /**
+ * The tests of other projects on this computer, in words: those that hold the lock of their repository or wait for it, and
+ * of the repositories without one the runs that `processes` shows. One that waits begins in the middle of ours.
+ */
+function testsBeside(processes) {
+  const locks = otherLocks()
+  const known = new Set(locks.map((l) => l.repository))
+  return [
+    ...locks.map(({ repository, owner, waits }) => `${owner.label} (process ${owner.pid}, in ${repository}${waits ? ', waits for its turn' : ''})`),
+    ...processes.filter((p) => !known.has(p.repository)).map((p) => `${p.command} (process ${p.pid})`),
+  ]
+}
+
+/**
  * Runs `state.run.plans` (by step id) for the steps still in `state.run.todo`. `map` is the tree the run was given.
  * `folder` takes the logs. Returns when all ran, or with `state.run.stop` set. What would spoil the results is told
  * before the first step, not after the long ones: a missing program, a test run of this project that nobody looks after,
@@ -58,18 +72,23 @@ export async function execute({ state, config, map, folder, env, say }) {
   const missing = run.pastPrograms ? [] : missingPrograms(steps)
   if (missing.length) return stop({ by: 'programs', missing: missing.map(named) })
   const { leftovers, lock: timing, quiet: limits } = config.verify
-  if (leftovers.length && !run.pastOthers) {
+  const startsWhole = state.mode === 'full' && run.kind === 'run'
+  let theirs = []
+  if (leftovers.length && !(run.pastOthers && (run.pastBeside || !startsWhole))) {
     const ended = endOrphans()
     if (ended.length) say({ endedLeftovers: ended })
     // Beside a milestone nothing runs. A slice shares the computer with the other lanes, and theirs are not its concern.
-    const found = findLeftovers({ patterns: leftovers }).others
+    const { others: found, beside } = findLeftovers({ patterns: leftovers })
+    theirs = beside
     if (!found) say({ note: 'this system did not list its processes, so nobody has looked for test runs that were left behind' })
     const unsure = (found ?? []).filter((o) => o.unsure)
     if (unsure.length) say({ unsure, note: 'these may be of another project, so nothing waits for them: end one only when you started it' })
     const others = (found ?? []).filter((o) => !o.unsure && (state.mode === 'full' || trueCase(o.tree) === ROOT))
-    if (others.length) return stop({ by: 'others', processes: others.map((o) => `${o.command} (process ${o.pid})`) })
+    if (others.length && !run.pastOthers) return stop({ by: 'others', processes: others.map((o) => `${o.command} (process ${o.pid})`) })
   }
-  const busy = state.mode === 'full' && run.kind === 'run' && !run.pastLoad ? await whatIsBusy(limits) : null
+  const beside = startsWhole && !run.pastBeside ? testsBeside(theirs) : []
+  if (beside.length) return stop({ by: 'beside', runs: beside })
+  const busy = startsWhole && !run.pastLoad ? await whatIsBusy(limits) : null
   if (busy) return stop({ by: 'load', ...busy })
 
   // What ran while a file changed proves nothing about either tree, so it is taken back and stays to be done. The tree
@@ -88,17 +107,30 @@ export async function execute({ state, config, map, folder, env, say }) {
     const quiet = ready.some((s) => s.quiet)
     const needsLock = ready.some((s) => s.lock)
     if (!needsLock) await waitWhileQuiet({ timing, onWait: (owner) => say({ waiting: 'a measurement', heldBy: describeOwner(owner) }) })
-    const lock = needsLock
-      ? await takeLock({
-          label: `verify ${state.slice} --${state.mode}: ${ready.map((s) => s.id).join(', ')}`,
-          slice: state.slice,
-          timing,
-          quiet,
-          comparesTree: true,
-          onWait: (owner) => say({ waiting: 'the machine lock', heldBy: describeOwner(owner) }),
-        })
-      : null
-    if (lock?.ended.length) say({ endedLeftovers: lock.ended })
+    const take = () => takeLock({
+      label: `verify ${state.slice} --${state.mode}: ${ready.map((s) => s.id).join(', ')}`,
+      slice: state.slice,
+      timing,
+      quiet,
+      comparesTree: true,
+      onWait: (owner) => say({ waiting: 'the machine lock', heldBy: describeOwner(owner) }),
+    })
+    // It waits for another project's containers without the lock, so that the other lanes can work. Whoever had the lock
+    // meanwhile may have started some: then it looks again, and gives the lock back when there is no room.
+    const heavy = ready.filter((s) => s.dockerMemoryGB && !run.pastContainers?.includes(s.id))
+    const needGB = heavy.reduce((sum, s) => sum + s.dockerMemoryGB, 0)
+    const who = heavy.map((s) => s.id)
+    const onWait = (room) => say({ waiting: 'room in Docker’s machine', for: `${who.join(', ')} ${describeRoom(room)}` })
+    const roomless = () => (needGB ? waitForDockerRoom({ slug: config.project.slug, needGB, timing, onWait }) : null)
+    let lock = null
+    for (;;) {
+      const room = await roomless()
+      if (room) return stop({ by: 'containers', steps: who, said: describeRoom(room), end: room.holders.filter((h) => h.isOurs).map((h) => h.end) })
+      lock = needsLock ? await take() : null
+      if (lock?.ended.length) say({ endedLeftovers: lock.ended })
+      if (!lock?.waitedS || !needGB || dockerRoom(config.project.slug, needGB).fits) break
+      lock.release()
+    }
     try {
       const notQuiet = quiet ? await waitForQuiet({ limits, timing, onWait: (b) => say({ waiting: 'a quiet computer', busy: b }) }) : null
       const before = lock?.waitedS || quiet ? changedFiles() : []

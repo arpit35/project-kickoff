@@ -86,7 +86,7 @@
     },
 <!-- /only -->
     {
-      "id": "stack-starts", "kind": "docker", "program": "docker", "ifMissing": "note",
+      "id": "stack-starts", "kind": "docker", "program": "docker", "ifMissing": "note", "dockerMemoryGB": 4,
       "note": "a stack of its own from nothing, beside the developer's: a slice runs it only when it changed the stack",
       "onlyIf": ["compose.yaml", "infra/docker/stack-try.mjs"],
       "inputs": [

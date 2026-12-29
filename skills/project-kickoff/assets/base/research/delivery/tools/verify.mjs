@@ -278,8 +278,10 @@ function openState(args, plan) {
   if (args.kind === 'resume') {
     // Whoever resumes after red checks has decided to collect the other failures too, and the same for what the run was
     // stopped by before its first step.
-    const past = { programs: 'pastPrograms', others: 'pastOthers', load: 'pastLoad' }[joined.run.stop?.by] ?? 'pastChecks'
-    joined.run = { ...joined.run, ...newRun({ [past]: true, stop: undefined }) }
+    // Whoever goes on beside other tests knows that the computer is busy.
+    const past = { programs: ['pastPrograms'], others: ['pastOthers'], beside: ['pastBeside', 'pastLoad'], load: ['pastLoad'] }[joined.run.stop?.by] ?? ['pastChecks']
+    const pastContainers = union(joined.run.pastContainers, joined.run.stop?.by === 'containers' ? joined.run.stop.steps : [])
+    joined.run = { ...joined.run, ...newRun({ pastContainers, ...Object.fromEntries(past.map((key) => [key, true])), stop: undefined }) }
     return joined
   }
   const past = args.again ? loadState(args.slice, folder)?.again ?? [] : []
@@ -351,11 +353,13 @@ function nextOf(args, state, { config, red, brokenFlows }) {
   const before = {
     programs: waysOut(missing),
     others: 'end these when they are yours; ask when they are somebody else\'s',
+    beside: `tests of another project are on this computer: ${short(stop?.runs ?? []).join('; ')}. Wait for their end, or ask the owner which of the two goes first. A milestone has the computer for itself`,
+    containers: `${stop?.steps?.join(', ')} ${stop?.said}. End the ones that are yours (${stop?.end?.join('; ') || 'none is of this project: give the machine more, or the step a smaller dockerMemoryGB'}), then ${ways.resume}`,
     load: `wait, or end what is not needed: ${describeLoad(stop ?? {})}. A milestone has the computer for itself`,
   }[stop?.by]
   if (status === 'stopped' && before && !Object.values(state.steps).some((r) => r.ok !== undefined))
     return { first: before, thenAnew: ways.anew, goOnAnyway: ways.resume }
-  if (status === 'stopped') return { ...(stop?.by === 'files' ? {} : { goOnAnyway: ways.resume }), afterAFix: ways.afterFix }
+  if (status === 'stopped') return { ...(before ? { first: before } : {}), ...(stop?.by === 'files' ? {} : { goOnAnyway: ways.resume }), afterAFix: ways.afterFix }
   const open = openFiles(state)
   const afterFix = `${ways.afterFix}${open.length ? ' --specs <files, or none>' : ''}`
   if (state.mode === 'check' && brokenFlows.length >= config.verify.wideFailure) {

@@ -3,6 +3,7 @@
 import { spawnSync } from 'node:child_process'
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
+import { setTimeout as pause } from 'node:timers/promises'
 
 import { escapeRegExp } from './globs.mjs'
 import { ROOT } from './repo.mjs'
@@ -64,4 +65,72 @@ export function leftContainers(slug, lanes, options) {
   const named = new Set(left.map((c) => c.project))
   const up = [...new Set(containers.filter((c) => c.isUp && !named.has(c.project)).map((c) => c.project))]
   return { left, up: up.map((project) => ({ upNow: project, services: containers.filter((c) => c.project === project).map((c) => c.service), end: howToEndProject(project) })), note }
+}
+
+// ------------------------------------------------------------------ memory
+
+const UNITS = { B: 1, KB: 1e3, MB: 1e6, GB: 1e9, TB: 1e12, KIB: 1024, MIB: 1024 ** 2, GIB: 1024 ** 3, TIB: 1024 ** 4 }
+const inGB = (bytes) => bytes / UNITS.GIB
+/** "71.26MiB" in GB, as Docker writes the memory that a container uses. */
+const sizeOf = (text) => {
+  const [, number, unit] = /^([\d.]+)\s*([KMGT]?i?B)/i.exec(text ?? '') ?? []
+  return number ? inGB(Number(number) * UNITS[unit.toUpperCase()]) : 0
+}
+const round = (gb) => Math.round(gb * 10) / 10
+
+/**
+ * Whether Docker's machine has `needGB` left for a step's containers: `{ fits, needGB, totalGB, usedGB, othersHoldIt,
+ * holders }`. A container started by hand counts with its whole limit, because it may still take it; the limits of a
+ * Compose stack come to far more than it ever uses. `othersHoldIt`: beside our own alone there would be room, so it is
+ * worth waiting for the other project. A Docker that does not answer stops nothing: the step itself will say so.
+ */
+export function dockerRoom(slug, needGB, { ask = docker } = {}) {
+  const total = ask(['info', '--format', '{{.MemTotal}}'])
+  if (total.note) return { fits: true, note: total.note }
+  const lines = (answer) => (answer.out ?? '').split('\n').filter((line) => line.trim())
+  const used = new Map(lines(ask(['stats', '--no-stream', '--format', '{{json .}}'])).map((line) => JSON.parse(line)).map((c) => [c.Name, sizeOf(c.MemUsage)]))
+  const format = '{{json .Name}} {{.HostConfig.Memory}} {{json .Config.Image}} {{json .Config.Labels}}'
+  const known = new Map((used.size ? lines(ask(['inspect', '--format', format, ...used.keys()])) : []).flatMap((line) => {
+    const [, name, cap, image, labels] = /^"\/?([^"]+)" (\d+) "([^"]*)" (.*)$/.exec(line) ?? []
+    return name ? [[name, { cap: inGB(Number(cap)), image, project: JSON.parse(labels)?.['com.docker.compose.project'] }]] : []
+  }))
+  const isOurs = (text) => new RegExp(`(?:^|/)${escapeRegExp(slug)}(?:[-:@]|$)`).test(text ?? '')
+  const holders = new Map()
+  for (const [name, use] of used) {
+    const { cap = 0, image, project } = known.get(name) ?? {}
+    const key = project ?? name
+    const before = holders.get(key) ?? { name: key, gb: 0, isOurs: [project, name, image].some(isOurs), end: project ? howToEndProject(project) : `docker stop ${name}` }
+    holders.set(key, { ...before, gb: before.gb + (project ? use : Math.max(use, cap)) })
+  }
+  const all = [...holders.values()].sort((a, b) => b.gb - a.gb)
+  const sum = (list) => list.reduce((gb, h) => gb + h.gb, 0)
+  const totalGB = inGB(Number(total.out))
+  const fits = sum(all) + needGB <= totalGB
+  return {
+    fits, needGB, totalGB: round(totalGB), usedGB: round(sum(all)),
+    othersHoldIt: !fits && sum(all.filter((h) => h.isOurs)) + needGB <= totalGB,
+    holders: all.map((h) => ({ ...h, gb: round(h.gb) })),
+  }
+}
+
+/** That in words. */
+export const describeRoom = ({ needGB, totalGB, usedGB, holders }) =>
+  `needs ${needGB} GB of Docker's memory, and its machine has ${totalGB}, of which ${usedGB} are taken: ${holders.slice(0, 5).map((h) => `${h.name} ${h.gb} GB`).join(', ') || 'by nobody'}`
+
+/**
+ * Waits while another project's containers hold the memory that a step needs, and gives null once there is room. Our own
+ * are nobody's to wait for: then it gives what it saw at once. `onWait` is told at the start and every five minutes.
+ */
+export async function waitForDockerRoom({ slug, needGB, timing, onWait = () => {}, look = () => dockerRoom(slug, needGB) }) {
+  let told = 0
+  for (;;) {
+    const room = look()
+    if (room.fits) return null
+    if (!room.othersHoldIt) return room
+    if (Date.now() - told >= 300_000) {
+      onWait(room)
+      told = Date.now()
+    }
+    await pause(timing.lookSeconds * 15_000)
+  }
 }

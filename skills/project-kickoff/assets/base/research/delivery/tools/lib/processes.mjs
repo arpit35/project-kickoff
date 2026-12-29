@@ -241,7 +241,8 @@ const namesAPlace = (command) => /(?:^|[\s"'=])(?:[A-Za-z]:[\\/]|\/[^\s"'/]+\/)/
 /**
  * The runs still going whose owner is gone (`leftovers`), and what is told and never counted among them (`others`): test
  * runs of this repository that no tool of ours started. With `unsure: true` it may be anybody's, such as a run by a
- * relative path whose parent is gone: it is shown, and nobody waits for it, stops for it or ends it.
+ * relative path whose parent is gone: it is shown, and nobody waits for it, stops for it or ends it. `beside` are the test
+ * runs whose command line names a repository beside this one: `[{ repository, pid, command }]`.
  */
 export function findLeftovers({ patterns = [], cwd = ROOT, processes = listProcesses(), runs = readRuns(cwd, { processes: processes ?? undefined }) } = {}) {
   const trees = listTrees(cwd).map((t) => t.path)
@@ -256,7 +257,7 @@ export function findLeftovers({ patterns = [], cwd = ROOT, processes = listProce
     for (const { pid } of found.filter((f) => !f.sure))
       unsure.push({ pid, unsure: true, command: shownProcess(processes.find((p) => p.pid === pid).command), note: `began after "${command}" was cut off, under its number: look before you end it` })
   }
-  if (!processes) return { leftovers: left, others: null }
+  if (!processes) return { leftovers: left, others: null, beside: [] }
   const ours = new Set([...runs.flatMap((r) => [r.owner, r.pid]), ...left.map((l) => l.pid)].flatMap((id) => descendants(id, processes)))
   const wanted = patterns.map((p) => new RegExp(p, 'i'))
   const runsNow = processes
@@ -270,7 +271,9 @@ export function findLeftovers({ patterns = [], cwd = ROOT, processes = listProce
   const theirs = nameless.length ? notedBeside(cwd, processes) : new Set()
   for (const p of nameless.filter((q) => !theirs.has(q.pid)))
     unsure.push({ ...shown(p), unsure: true, note: 'it names no repository, and whatever started it is gone: end it only when you started it' })
-  return { leftovers: left, others: [...runsNow.filter((p) => p.tree).map(shown), ...unsure] }
+  const neighbours = gitBeside(cwd).map(dirname)
+  const beside = runsNow.filter((p) => !p.tree).map((p) => ({ repository: treeNamed(p.command, neighbours), pid: p.pid, command: shownProcess(p.command) }))
+  return { leftovers: left, others: [...runsNow.filter((p) => p.tree).map(shown), ...unsure], beside: beside.filter((p) => p.repository) }
 }
 
 /**

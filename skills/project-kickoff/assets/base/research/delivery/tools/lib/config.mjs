@@ -84,7 +84,7 @@ const GROUPS = ['lock', 'watch', 'quiet']
 const STEP_KEYS = new Set([
   ...['id', 'kind', 'cwd', 'command', 'scoped', 'rerun', 'coverageArgs', 'coverageSettings', 'argsIf', 'files', 'sources', 'tests', 'inputs'],
   ...['golden', 'wholeWhen', 'onlyIf', 'runIfMissing', 'modes', 'browsers', 'lock', 'cheap', 'order', 'group', 'needs', 'env'],
-  ...['stopAfter', 'program', 'ifMissing', 'off', 'timeoutMinutes', 'proves', 'repeats', 'filesRead', 'quiet', 'note'],
+  ...['stopAfter', 'program', 'ifMissing', 'off', 'timeoutMinutes', 'proves', 'repeats', 'filesRead', 'dockerMemoryGB', 'quiet', 'note'],
 ])
 /** Folders and files that any command makes again, so nobody misses them when a lane is closed. */
 const REMADE = [
@@ -173,6 +173,7 @@ function checkStep(step, at, say) {
   if (step.repeats !== undefined && !KINDS[step.kind]?.ownOnly) say(`${at}: only own-tests and e2e-own steps have repeats: other tests run once`)
   if (step.filesRead !== undefined && !hasOneGroup(step.filesRead))
     say(`${at}: filesRead takes a pattern with one group, the number of files that the program says it read, such as "on (\\d+) files"`)
+  if (step.dockerMemoryGB !== undefined && !(step.dockerMemoryGB > 0)) say(`${at}: dockerMemoryGB is a number over 0: what its containers take of Docker's memory at the most`)
   if (step.quiet && (step.group || step.lock === false || (step.cheap ?? KINDS[step.kind]?.cheap)))
     say(`${at}: a step that measures holds the machine lock and has nothing beside it, so it cannot be cheap and has no group and no "lock": false`)
   if (step.ifMissing && !['fail', 'note'].includes(step.ifMissing)) say(`${at}: ifMissing takes fail or note`)

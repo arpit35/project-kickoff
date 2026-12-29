@@ -27,8 +27,8 @@ Write each step's section in the report before you start the next step.
 1. **Pre-check.** Every slice the brief lists under "Slices" is `validated`, and `machine-lock.mjs leftovers` finds nothing. Otherwise stop
    and report what is missing. Slices it names as dropped or rejected are not part of the pass. If `followups.md` still has items or advisories for this milestone, settle those in shared code (what most of the product uses)
    before anything else, because a later fix there would repeat every run.
-2. **Everything, once**, in the background. The computer belongs to this pass, so look at its load first. When agents of another project or
-   heavy programs are at work, hand back and name them: a run beside them fails for reasons that are not in the code, and costs as much.
+2. **Everything, once**, in the background. The computer belongs to this pass: the run looks for tests of another project and at the load, and
+   stops when it finds any (`by: beside`, `by: load`). Then hand back and name them: a run beside them fails for reasons that are not in the code, and costs as much.
 
    ```bash
    node research/delivery/tools/verify.mjs --slice MN --full

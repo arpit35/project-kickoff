@@ -208,7 +208,7 @@ When every slice of a milestone is closed (section 2), the coordinator sets it t
 
 1. **Known problems first.** Open follow-ups and advisories for this milestone are settled, those in shared code
    before all others.
-2. **Everything, once.** `verify.mjs --slice M0 --full`; on a busy computer the tester says so instead of starting.
+2. **Everything, once.** `verify.mjs --slice M0 --full`; it does not start on a busy computer, or beside other tests.
    Every failure is read before the first fix, because one cause often breaks several tests.
 3. **Scenarios.** Each `e2eScenarios` entry becomes an automated test that does what the user does, with no state
    planted inside the steps. Each of its checks leaves a proof: what was entered and what came back.

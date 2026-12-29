@@ -40,25 +40,31 @@ const ageOf = (path) => {
 export const lockOwner = (cwd = ROOT) => readJson(ownerFile(paths(cwd).lock))
 
 /**
- * The locks that repositories beside this one hold on this computer now: `[{ repository, owner }]`. They are only told: two
- * projects share its processor and memory, and neither waits for the other. A holder that is gone is left out.
+ * The heavy commands of the repositories beside this one: `[{ repository, owner, waits }]`, those that hold their lock on
+ * this computer now, and with `waits: true` those in its queue. They share the processor and the memory. A slice does not
+ * wait for them; a milestone's whole run does not start beside them. Whoever is gone is left out.
  */
 export function otherLocks(cwd = ROOT) {
-  const locksIn = (dir) => {
+  const filesIn = (dir, ending) => {
     try {
-      return readdirSync(dir).filter((name) => name.endsWith('.lock')).map((name) => join(dir, name))
+      return readdirSync(dir).filter((name) => name.endsWith(ending)).map((name) => join(dir, name))
     } catch {
       return []
     }
   }
   return gitBeside(cwd)
-    .flatMap((git) => [...locksIn(git), ...locksIn(join(git, 'delivery'))].map((lock) => ({ repository: dirname(git), owner: readJson(ownerFile(lock)) })))
+    .flatMap((git) => {
+      const held = [...filesIn(git, '.lock'), ...filesIn(join(git, 'delivery'), '.lock')].map((lock) => ({ owner: readJson(ownerFile(lock)) }))
+      const queue = filesIn(join(git, 'delivery/queue'), '.json').map((file) => ({ owner: readJson(file), waits: true }))
+      return [...held, ...queue].map((found) => ({ repository: dirname(git), ...found }))
+    })
     .filter(({ owner }) => owner?.pid && owner.host === hostname() && alive(owner.pid))
 }
 
 /** `since` is a time in words for a holder and in milliseconds for one that waits. */
+export const sinceOf = ({ since }) => (Number.isFinite(since) ? new Date(since).toISOString() : since)
 export const describeOwner = (owner) =>
-  owner ? `${owner.label} (process ${owner.pid}, in ${owner.tree}, since ${Number.isFinite(owner.since) ? new Date(owner.since).toISOString() : owner.since})` : 'a run that is starting'
+  owner ? `${owner.label} (process ${owner.pid}, in ${owner.tree}, since ${sinceOf(owner)})` : 'a run that is starting'
 
 /** The commands that wait for the lock, the one that asked first at the top. The entries of dead ones are deleted. */
 export function waitingRuns(cwd = ROOT) {
