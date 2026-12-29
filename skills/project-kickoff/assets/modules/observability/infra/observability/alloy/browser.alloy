@@ -73,7 +73,7 @@ loki.process "browser" {
 
 	// A signed token, an email address.
 	stage.replace {
-		expression = `(eyJ[A-Za-z0-9_-]{2,}[.][A-Za-z0-9_-]{2,}(?:[.][A-Za-z0-9_-]*)*|[A-Za-z0-9._%+-]+(?:@|%40)[A-Za-z0-9-]+(?:[.][A-Za-z0-9-]+)*[.][A-Za-z]{2,})`
+		expression = `(eyJ[A-Za-z0-9_-]{2,}[.][A-Za-z0-9_-]{2,}(?:[.][A-Za-z0-9_-]*)*|[A-Za-z0-9._%+-]+(?:@|%(?:25)*40)[A-Za-z0-9-]+(?:[.][A-Za-z0-9-]+)*[.][A-Za-z]{2,})`
 		replace    = "[REDACTED]"
 	}
 

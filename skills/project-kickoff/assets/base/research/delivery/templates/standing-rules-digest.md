@@ -57,6 +57,9 @@ for the slice's scope.
 - **A test waits for a state, never for a time.** Its limits are long, so that only a hang reaches them, and stand
   in one file for each kind of test; no test sets one of its own. What measures speed is the exception, in its
   quiet step. A wait until something stands still counts what was drawn or read since, never ticks of a clock.
+- **A script that changes something and puts it back** (stops a service, makes a table, writes over a file) is tested
+  by a real Ctrl+C: `startInTerminal` in `tools/lib/testing-terminal.mjs` presses it. A signal that a test sends or
+  emits itself does not show that the programs the script waits for end in the same moment.
 - **You expect red, or look for a cause?** Start the test by hand with `SHORT_WAITS=1`: a red test then ends in
   seconds and not after its whole wait. Red under it is no evidence by itself, because a busy computer fails
   short waits too; run it again without. `verify.mjs`, `prove.mjs` and CI ignore the variable.

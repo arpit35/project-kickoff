@@ -10,7 +10,8 @@
 //                     "status" is "degraded". An app that calls itself unready here takes the whole product down
 //                     because of a cache
 //
-// At the end the app gets the stop signal and has to be done within its stop_grace_period. The stack is left as it was.
+// At the end the app gets the stop signal and has to be done within its stop_grace_period. The stack is left as it was, also
+// after Ctrl+C: from then on nothing is taken away any more, and what is away comes back.
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { setTimeout as pause } from 'node:timers/promises'
@@ -25,6 +26,7 @@ the app itself are stopped; no data is lost. Exit 0 when every promise held or t
 `
 
 const SETTINGS = 'research/delivery/steps/docker.ci.json'
+const SIGNALS = ['SIGINT', 'SIGTERM', 'SIGHUP']
 const EVERY_MS = 250
 /** How long the dependency stays away once the app has noticed. */
 const AWAY_MS = 3_000
@@ -176,16 +178,34 @@ export async function main(
   const file = join(root, SETTINGS)
   const apps = existsSync(file) ? (JSON.parse(readFileSync(file, 'utf8')).stack?.smoke ?? []) : []
   if (!apps.length) throw new Refusal(`stack-smoke: ${SETTINGS} names no app under stack.smoke`)
-  const docker = (args) => finish(start('docker', args))
-  for (const app of apps) {
-    if (!existsSync(join(root, app.exists))) {
-      log(`stack-smoke: ${app.service} is skipped, because ${app.exists} is not there yet`)
-      continue
+  let isStopped = false
+  const goOn = () => {
+    if (isStopped) throw new Refusal('stopped before the end; what was away is back')
+  }
+  const docker = async (args) => {
+    if (args[0] !== 'start') goOn()
+    return finish(start('docker', args))
+  }
+  const waitOn = async (ms) => {
+    await wait(ms)
+    goOn()
+  }
+  // It stays until the end, so that a second Ctrl+C does not cut off the way back.
+  const end = () => (isStopped = true)
+  for (const signal of SIGNALS) process.on(signal, end)
+  try {
+    for (const app of apps) {
+      if (!existsSync(join(root, app.exists))) {
+        log(`stack-smoke: ${app.service} is skipped, because ${app.exists} is not there yet`)
+        continue
+      }
+      await tryApp(app, { docker, ask, now, wait: waitOn, log: (line) => log(`stack-smoke: ${line}`) })
     }
-    await tryApp(app, { docker, ask, now, wait, log: (line) => log(`stack-smoke: ${line}`) }).catch((error) => {
-      if (error instanceof Refusal) error.message = `stack-smoke: ${error.message}`
-      throw error
-    })
+  } catch (error) {
+    if (error instanceof Refusal) error.message = `stack-smoke: ${error.message}`
+    throw error
+  } finally {
+    for (const signal of SIGNALS) process.off(signal, end)
   }
   return 0
 }

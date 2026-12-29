@@ -107,7 +107,7 @@ Below some hundred requests a day a single failure decides, and these numbers me
 Telemetry is copied, kept, searched and often given to another company. So the rule is stricter than for the database: **what is not there cannot leak.**
 
 - Two layers. The code sends only fields from a list. The collector masks what looks like a password, token, address or email, in every text, field and name. The second layer is for mistakes, not a reason to relax the first.
-- A secret of a new form (a key of another service, a field with a telling name) gets a line in `tests/cases.mjs` first, and then the mask that catches it.
+- A secret of a new form (a key of another service, a field with a telling name) gets a line in `tests/cases.mjs` first, and then the mask that catches it. A filter in the code is held to the same list in whatever language it is written, and to a time that grows in proportion to the text: an expression that begins to look at each letter can stop a server with one long word.
 - Never: request and response bodies, form input, file names, addresses with their values, query strings, emails, IP addresses, the text of an exception that quotes input.
 - An account's id only as a keyed hash, only on spans and log lines, never on a metric.
 - Set how long each kind is kept, and write the store into `docs/data-map.md` as a place where data lives.

@@ -1,8 +1,10 @@
 // The masks of ../alloy/pipeline.alloy and ../alloy/browser.alloy, held to the list in cases.mjs. alloy.mjs reads them out
 // of the files, so a mask that is changed there is a mask that is tested here.
 import { equal, deepEqual, match, ok, throws } from 'node:assert/strict'
+import { execFileSync } from 'node:child_process'
 import { existsSync } from 'node:fs'
 import { test } from 'node:test'
+import { fileURLToPath } from 'node:url'
 
 import { exportsOf, parseAlloy, parseFile, regexOf, runStages, runStatements, statementsOf } from './alloy.mjs'
 import { ADDRESSES, DELETED, FIELDS_KEPT, KEPT, MASKED } from './cases.mjs'
@@ -64,6 +66,15 @@ for (const [place, clean] of Object.entries(PLACES)) {
     for (const text of KEPT) equal(clean(text), text)
   })
 }
+
+test('a filter in another language gets the same list', () => {
+  const said = execFileSync(process.execPath, [fileURLToPath(new URL('cases.mjs', import.meta.url))], {
+    encoding: 'utf8',
+  })
+  const { masked, addresses, kept, repeated } = JSON.parse(said)
+  deepEqual([masked, addresses, kept], [MASKED, ADDRESSES, KEPT])
+  ok(repeated.length > 10 && repeated.every((part) => part.length > 0))
+})
 
 test('what stands around a secret stays, so the line can still be read', () => {
   const line = PLACES['a log line']

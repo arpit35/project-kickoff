@@ -281,6 +281,28 @@ describe('the command', () => {
     }
   })
 
+  it('fails when an image has another Python than the project, or when uv does not see what pins it', () => {
+    const root = repo({
+      'compose.yaml': COMPOSE,
+      'infra/docker/env.example': '# DB_HOST_PORT=5432\n',
+      'api.Dockerfile': `ARG PYTHON_IMAGE=python:3.14.11-slim@sha256:${'0'.repeat(64)}\nFROM \${PYTHON_IMAGE} AS python\nARG APP_DIR=server\n`,
+      'server/pyproject.toml': '',
+    })
+    const built = model({ image: undefined, build: { context: root, dockerfile: 'api.Dockerfile' } })
+    writeFileSync(join(root, 'model.json'), JSON.stringify(built))
+    const lint = () => quiet(['--model', join(root, 'model.json')], root)
+    assert.equal(lint()[0], 0, 'nothing is pinned yet')
+    writeFileSync(join(root, '.python-version'), '3.14.11\n')
+    assert.match(
+      lint()[1],
+      /images\] db: \.python-version is in the root, and uv looks for it in server alone: put it there/,
+    )
+    writeFileSync(join(root, 'server/.python-version'), '3.14.3\n')
+    assert.match(lint()[1], /images\] db: is built on Python 3\.14\.11, but server\/\.python-version says 3\.14\.3\n/)
+    writeFileSync(join(root, 'server/.python-version'), '3.14.11\n')
+    assert.equal(lint()[0], 0)
+  })
+
   it('refuses a stack that lies somewhere else, instead of finding nothing in it', () => {
     const [code, said] = quiet([], repo({ 'deploy/docker-compose-dev.yml': COMPOSE }))
     assert.equal(code, 2)

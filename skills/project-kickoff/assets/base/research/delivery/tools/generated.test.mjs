@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict'
+import { join } from 'node:path'
 import { after, before, beforeEach, describe, it } from 'node:test'
 
+import { startInTerminal } from './lib/testing-terminal.mjs'
 import { makeRepo, until } from './lib/testing.mjs'
 
 const FILES = { 'web/src/api/client.ts': 'one\r\ntwo\r\n', 'web/src/api/old.ts': 'gone\n', 'web/src/app.ts': 'app\n', 'web/src/api/by-hand.ts': 'mine\n' }
@@ -61,17 +63,20 @@ describe('generated files', () => {
     assert.match(r.out, /it also changed web\/src\/app\.ts, which no --writes names/)
   })
 
-  it('come back when the generator fails or the check is ended', async () => {
+  it('come back when the generator fails', async () => {
     const failed = await check({ 'web/src/api/client.ts': 'half\n' }, { fail: 3 })
     assert.equal(failed.code, 1)
     assert.match(failed.out, /the generator failed \(3\): node gen\.mjs/)
     unchanged()
-    if (process.platform === 'win32') return // there a kill reaches nobody's handler
+  })
+
+  it('come back after Ctrl+C, which ends the generator in the same moment', async () => {
     repo.write('.fake/writes.json', { files: { 'web/src/api/client.ts': 'half\n' }, hold: true })
-    const { child, done } = repo.startTool('generated', ARGS)
+    const check = startInTerminal(join(repo.root, 'research/delivery/tools/generated.mjs'), ARGS, { cwd: repo.root })
     await until(() => repo.has('.fake/holds'), 'the generator')
-    child.kill('SIGTERM')
-    assert.equal((await done).code, 4)
+    check.press()
+    check.end()
+    assert.equal((await check.ended).code, 4)
     unchanged()
   })
 

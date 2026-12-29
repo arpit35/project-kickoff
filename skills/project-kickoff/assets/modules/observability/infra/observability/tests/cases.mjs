@@ -4,6 +4,11 @@
 // A new kind of secret in the product gets a line in MASKED. A text that was masked although nobody needed that gets one in
 // KEPT. The made-up secrets are put together while this runs: written out, the secret scanner would stop the repository's
 // own CI.
+//
+// A filter that the code has as well, in the browser or in a service, is held to the same list, or the three drift apart.
+// `node infra/observability/tests/cases.mjs` prints it as JSON for a test in another language.
+import { pathToFileURL } from 'node:url'
+
 const join = (...parts) => parts.join('')
 
 const WORD = join('hunter', '2-Xk9')
@@ -90,6 +95,11 @@ export const MASKED = [
   ['a signed token', `the token ${JWT} has expired`, JWT],
   ['an email address', `no account for ${EMAIL}`, EMAIL],
   ['an email address in the query of an address', `/search?q=${EMAIL.replace('@', '%40')}`, 'lovelace'],
+  [
+    'an email address in an address inside an address',
+    `/sign-in?next=%2Finvite%3Fto%3D${EMAIL.replace('@', '%2540')}`,
+    'lovelace',
+  ],
   ['a key with a known beginning', `used ${join('ghp', '_', HEX.slice(0, 36))} there`, HEX.slice(0, 36)],
   ['a private key', join('-----BEGIN ', 'PRIVATE KEY-----\n', HEX, '\n-----END ', 'PRIVATE KEY-----'), HEX],
 ]
@@ -112,6 +122,7 @@ export const KEPT = [
   '{"route":"/orders","took":12,"password":"","user":7}',
   'File "/app/orders/service.py", line 42, in create',
   String.raw`/files?page=2&sort=name\u0026dir=asc%26size%3D10%2526view%253Dlist`,
+  'GET /packages/react%4019.2.0 and 5%40 of them',
   String.raw`a share of 100%25, R\u0026D, and 50%26 more`,
 ]
 
@@ -157,3 +168,33 @@ export const FIELDS_KEPT = {
   'gen_ai.usage.output_tokens': 512,
   'code.function.name': 'create',
 }
+
+/**
+ * Parts that a test of a filter in the code repeats to one long word. An expression that looks for the beginning of a
+ * match at each letter takes four times as long for twice the text: 100,000 letters are enough to stop a server for a
+ * minute. So 16 times the text may take at most 80 times as long, the best of several runs each (16 is in proportion, 256
+ * the square). It is the growth that counts and not the time, which depends on the computer. The collector needs no such
+ * test: the time of its expressions is in proportion to the text by the way they are built.
+ */
+export const REPEATED = [
+  'a',
+  'a.',
+  'a-',
+  'a@',
+  'a%40',
+  'eyJaa-',
+  'eyJaa.',
+  '%',
+  '%25',
+  '?',
+  '?a=',
+  'token',
+  'x://a:',
+  '-----BEGIN ',
+  '"',
+  '\\',
+  '\n',
+]
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href)
+  console.log(JSON.stringify({ masked: MASKED, addresses: ADDRESSES, kept: KEPT, repeated: REPEATED }))

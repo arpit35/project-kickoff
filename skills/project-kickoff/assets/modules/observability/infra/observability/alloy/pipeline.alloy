@@ -71,7 +71,7 @@ declare "clean" {
 			// group of fields.
 			argument.on.value + `, "(?i)(([?&;#]|%(25)*(3f|26|23)|\\\\u0026)([a-z0-9_-]*(token|secret|password|signature|credential|key([_-]?id)?)|sig|code)(=|%(25)*3d|\\\\+u003d))[^&# \"'<>\\\\]+", "${1}[REDACTED]")`,
 			// A signed token, an email address.
-			argument.on.value + `, "eyJ[A-Za-z0-9_-]{2,}[.][A-Za-z0-9_-]{2,}([.][A-Za-z0-9_-]*)*|[A-Za-z0-9._%+-]+(@|%40)[A-Za-z0-9-]+([.][A-Za-z0-9-]+)*[.][A-Za-z]{2,}", "[REDACTED]")`,
+			argument.on.value + `, "eyJ[A-Za-z0-9_-]{2,}[.][A-Za-z0-9_-]{2,}([.][A-Za-z0-9_-]*)*|[A-Za-z0-9._%+-]+(@|%(25)*40)[A-Za-z0-9-]+([.][A-Za-z0-9-]+)*[.][A-Za-z]{2,}", "[REDACTED]")`,
 			// Keys that one knows by their beginning. Add those of the services you use here, and in browser.alloy.
 			argument.on.value + `, "-----BEGIN [A-Z ]*PRIVATE KEY-----[^-\"]*|\\b((gh[pousr]|github_pat|whsec|[sr]k_(live|test))_|xox[abeoprs]-|glpat-|sk-)[A-Za-z0-9_-]{16,}|\\b(AKIA|ASIA)[A-Z0-9]{16}\\b", "[REDACTED]")`,
 		]

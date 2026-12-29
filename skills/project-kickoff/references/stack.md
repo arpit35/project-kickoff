@@ -124,7 +124,7 @@ Then choose:
 - **Check the pairs.** Most trouble comes from two right versions that do not work together: the TypeScript major and the linter's parser, the framework and its component library, the database and its driver,
   the test runner and the browser image. Read the peer dependencies, install once, run every check once.
 - **Wait a few days before taking a release** (pnpm and uv have a setting for it, Renovate too), because a compromised package is usually found in its first days. Security fixes do not wait.
-- **Pin**: the exact runtime (`.nvmrc`, `.python-version`), the package manager (`packageManager`), a committed lockfile in each project, images by tag and digest, actions by commit. Then CI, containers and laptops run the same thing.
+- **Pin**: the exact runtime, its patch version too, in the file and the folder where the package manager looks for it (`.nvmrc`; `.python-version` in the uv project's own folder, because uv looks in none above it), with a check that holds the images to it, the package manager (`packageManager`), a committed lockfile in each project, images by tag and digest, actions by commit. Then CI, containers and laptops run the same thing.
 - **Name one place for each pin**, and let an update bot open the pull requests ([github.md](github.md)).
 
 ## Licences

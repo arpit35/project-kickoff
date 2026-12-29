@@ -1,10 +1,12 @@
 import assert from 'node:assert/strict'
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { PassThrough, Readable } from 'node:stream'
 import { after, describe, it } from 'node:test'
+import { setTimeout as pause } from 'node:timers/promises'
 
+import { startInTerminal } from '../../research/delivery/tools/lib/testing-terminal.mjs'
 import { Refusal } from './common.mjs'
 import { main } from './stack-smoke.mjs'
 import { shipped } from './testing.mjs'
@@ -158,6 +160,42 @@ describe('an app that does not', () => {
       assert.deepEqual(stopped, {})
     })
   }
+})
+
+/** A program of its own, because Ctrl+C is pressed: its Docker writes down each call, and its app notices nothing. */
+const PLAYED = `import { appendFileSync } from 'node:fs'
+import { PassThrough, Readable } from 'node:stream'
+const [script, root, calls] = process.argv.slice(2)
+const { main } = await import(script)
+const start = (_, args) => {
+  appendFileSync(calls, args.join(' ') + '\\n')
+  const says = args.includes('port') ? '127.0.0.1:8123' : args.includes('ps') ? JSON.stringify({ ID: 'id-' + args.at(-1), Health: 'healthy' }) : ''
+  return { stdin: new PassThrough().resume(), stdout: Readable.from([Buffer.from(says)]), ended: Promise.resolve({ status: 0, stderr: '' }) }
+}
+const ask = async () => new Response('{"status":"ready"}')
+await main([], { root, start, ask }).catch((error) => { console.error(error.message); process.exitCode = error.code })
+`
+
+// The limit ends a test that hangs. A console and the script take a second, and many on a busy computer.
+describe('a try that is stopped with Ctrl+C', { timeout: 600_000 }, () => {
+  it('brings back what it had taken away, whatever is pressed meanwhile', async () => {
+    const root = repo([{ ...APP, noticesSeconds: 3600 }])
+    const [player, calls] = ['play.mjs', 'calls'].map((name) => join(root, name))
+    writeFileSync(player, PLAYED)
+    const script = new URL('stack-smoke.mjs', import.meta.url).href
+    const tried = startInTerminal(player, [script, root, calls])
+    const called = () => (existsSync(calls) ? readFileSync(calls, 'utf8').trim().split('\n') : [])
+    const isAway = (call) => call.endsWith(' stop postgres')
+    while (!called().some(isAway)) await pause(20)
+    tried.press()
+    tried.press()
+    tried.end()
+    const { code, text } = await tried.ended
+    assert.equal(code, 1, text)
+    assert.match(text, /stopped before the end/)
+    const after = called().slice(called().findIndex(isAway) + 1)
+    assert.deepEqual(after, ['start id-postgres'])
+  })
 })
 
 describe('the settings', () => {

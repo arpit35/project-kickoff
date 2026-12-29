@@ -41,6 +41,10 @@ to an error carries the trace id, so that a person can send it to us.
 what it sends, by a list of allowed fields. `alloy/pipeline.alloy` is the second net: it deletes fields with a telling name and masks secrets inside texts. What it catches and what it leaves alone is the list in `tests/cases.mjs`; a new kind of secret
 gets a line there first.
 
+**One list of cases for every filter.** A filter that the code has as well, in the browser or in a service, is held to the same list, whatever language it is in: `node infra/observability/tests/cases.mjs` prints it as JSON. There an expression can also
+stop a server on one long word, because its time grows with the square of the text. So its test repeats each part of `repeated` to a word of some 1,000 letters and to one of 16 times that: the second may take at most 80 times as long, the best
+of seven runs each. It measures the growth and not a time, which depends on the computer.
+
 **A metric's label has few values.** Each value makes a new series that is stored and paid for. Allowed labels are the list in `alloy/pipeline.alloy`; whatever else arrives is dropped there without a sound, so add a label there first.
 
 **Logs are JSON with a `trace_id`.** `error` means that somebody should look, `warning` that something was handled, `info` what happened. An expected refusal (a wrong password, a missing page) is not an error.

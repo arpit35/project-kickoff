@@ -6,7 +6,8 @@
 //             comes from a variable, so that a second stack can move it. No `network_mode: host`
 //   names     no fixed container, volume or network name: the project name keeps two stacks apart
 //   images    a pulled image has a digest, and so has everything that the Dockerfile of a built one pulls. One that is
-//             built on Node has the version of .nvmrc, or what is tested is not what is delivered
+//             built on Node or Python has the version that the project pins (.nvmrc, .python-version), or what is tested is
+//             not what is delivered
 //   memory    each service has a limit, with no swap on top (mem_limit = memswap_limit). Without one, a single service
 //             can fill Docker's virtual machine, and then every container on it slows down or dies
 //   health    each service that keeps running has a health check, or a `lint.no-healthcheck` label with the reason
@@ -129,27 +130,44 @@ export function unpinnedIn(text) {
   return found
 }
 
-/** The versions of the official Node image that a Dockerfile starts from. */
-export const nodesIn = (text) =>
-  [...text.matchAll(/^\s*(?:FROM\s.*?|ARG\s+\w+=["']?)\b(?:library\/)?node:(\d[\d.]*)/gim)].map(
-    ([, version]) => version,
-  )
+/**
+ * The runtimes that images are built on, and the file that pins each. nvm looks in the folders above too; uv looks in the
+ * folder of the project that it runs and in none above it, so there a pin in the root is read by nobody.
+ */
+const RUNTIMES = [
+  { name: 'Node', image: 'node', file: '.nvmrc' },
+  { name: 'Python', image: 'python', file: '.python-version', inFolder: 'uv' },
+]
 
-/** The Node that .nvmrc pins, in the root or in the folder that the Dockerfile builds (`ARG APP_DIR=`); null without one. */
-function pinnedNode(root, text) {
+/** The versions of the official image `name` (node, python) that a Dockerfile starts from. */
+export const versionsIn = (text, name) =>
+  [
+    ...text.matchAll(new RegExp(`^\\s*(?:FROM\\s.*?|ARG\\s+\\w+=["']?)\\b(?:library/)?${name}:(\\d[\\d.]*)`, 'gim')),
+  ].map(([, version]) => version)
+
+/** What is wrong with the runtimes of an image, a line each. A pin may name the major version alone. */
+export function wrongRuntimes(root, text) {
   const folder = /^\s*ARG\s+APP_DIR=["']?([^"'\s]+)/im.exec(text)?.[1]
-  const file = ['.nvmrc', ...(folder ? [`${folder}/.nvmrc`] : [])]
-    .map((path) => join(root, path))
-    .find((path) => existsSync(path))
-  return (file && /^\s*v?(\d[\d.]*)\s*$/m.exec(readFileSync(file, 'utf8'))?.[1]) || null
+  return RUNTIMES.flatMap(({ name, image, file, inFolder }) => {
+    const versions = versionsIn(text, image)
+    const own = folder && `${folder}/${file}`
+    const path = (inFolder ? [own, file] : [file, own]).find((one) => one && existsSync(join(root, one)))
+    if (!versions.length || !path) return []
+    if (inFolder && own && path !== own)
+      return [`${file} is in the root, and ${inFolder} looks for it in ${folder} alone: put it there`]
+    const pinned = /^\s*v?(\d[\d.]*)\s*$/m.exec(readFileSync(join(root, path), 'utf8'))?.[1]
+    return versions
+      .filter((version) => pinned && !`${version}.`.startsWith(`${pinned}.`))
+      .map((version) => `is built on ${name} ${version}, but ${path} says ${pinned}`)
+  })
 }
 
 /**
  * Every finding in a resolved model: `[{ rule, where, message }]`. `variables`, `moving` and `documented` come from the
- * functions above, `readDockerfile(path)` returns the text of a built service's Dockerfile, `nodeFor(text)` the version of
- * Node that the project pins for it. What is not given is not checked.
+ * functions above, `readDockerfile(path)` returns the text of a built service's Dockerfile, `runtimesOf(text)` what is
+ * wrong with the Node and the Python that it is built on. What is not given is not checked.
  */
-export function lintModel(model, { variables, moving, documented, readDockerfile, nodeFor } = {}) {
+export function lintModel(model, { variables, moving, documented, readDockerfile, runtimesOf } = {}) {
   const findings = []
   const add = (rule, where, message) => findings.push({ rule, where, message })
 
@@ -187,11 +205,7 @@ export function lintModel(model, { variables, moving, documented, readDockerfile
       const text = inline ?? readDockerfile?.(isAbsolute(dockerfile) ? dockerfile : join(context, dockerfile))
       for (const image of text ? unpinnedIn(text) : [])
         add('images', name, `is built from ${image}, which has no digest`)
-      const pinned = text && nodeFor?.(text)
-      // .nvmrc may name the major version alone.
-      for (const version of pinned ? nodesIn(text) : [])
-        if (!`${version}.`.startsWith(`${pinned}.`))
-          add('images', name, `is built on Node ${version}, but .nvmrc says ${pinned}`)
+      for (const wrong of (text && runtimesOf?.(text)) || []) add('images', name, wrong)
     } else if (!DIGEST.test(service.image ?? '')) add('images', name, `${service.image ?? 'no image'} has no digest`)
 
     const limit = service.mem_limit ?? service.deploy?.resources?.limits?.memory
@@ -285,7 +299,7 @@ function check(argv, root) {
     moving: portNames(texts),
     documented: new Set(examplesOf(root).flatMap((file) => [...documentedIn(read(file))])),
     readDockerfile: (path) => (existsSync(path) ? read(path) : null),
-    nodeFor: (text) => pinnedNode(root, text),
+    runtimesOf: (text) => wrongRuntimes(root, text),
   })
   for (const { rule, where, message } of findings) console.error(`compose-lint [${rule}] ${where}: ${message}`)
   const count = Object.keys(model.services ?? {}).length

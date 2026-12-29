@@ -11,12 +11,24 @@ const read = (name) => readFileSync(join(import.meta.dirname, '../..', name), 'u
 
 it('lets nothing in that git ignores, whichever folder of the project it is in', () => {
   const isIgnored = ignoredBy(read('.dockerignore'))
-  const lines = read('.gitignore').split(/\r?\n/).map((line) => line.trim()).filter((line) => line && !/^[#!]/.test(line))
+  const lines = read('.gitignore')
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter((line) => line && !/^[#!]/.test(line))
   const paths = lines.flatMap((line) => {
-    const name = line.replace(/^\/|\/$/g, '').replaceAll('**', 'x').replaceAll('*', 'x')
+    const name = line
+      .replace(/^\/|\/$/g, '')
+      .replaceAll('**', 'x')
+      .replaceAll('*', 'x')
     // A line with a slash inside, or in front, is about one place; any other about every folder.
-    return /\/./.test(line) || line.startsWith('/') ? [name] : ['frontend', 'backend/apps/api', 'shared/x'].map((folder) => `${folder}/${name}`)
+    return /\/./.test(line) || line.startsWith('/')
+      ? [name]
+      : ['frontend', 'backend/apps/api', 'shared/x'].map((folder) => `${folder}/${name}`)
   })
   assert.ok(paths.length > 10)
-  assert.deepEqual(paths.filter((path) => !isIgnored(path)), [], 'add these to .dockerignore, or name the one place of each in .gitignore')
+  assert.deepEqual(
+    paths.filter((path) => !isIgnored(path)),
+    [],
+    'add these to .dockerignore, or name the one place of each in .gitignore',
+  )
 })
