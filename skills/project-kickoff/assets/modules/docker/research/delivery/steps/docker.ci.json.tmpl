@@ -6,7 +6,7 @@
       "exists": "infra/docker/compose-lint.mjs",
       "changes": [
         "compose.yaml", "infra/**/compose*.yaml", "infra/**/env.example", ".env.example", "infra/docker/**/*.mjs",
-        "infra/docker/*/*.{json,envsh}", "research/delivery/steps/docker.ci.json"
+        "infra/docker/*/*.{json,envsh}", "research/delivery/steps/docker.ci.json", ".dockerignore", ".gitignore"
       ],
       "run": ["node --test \"infra/docker/**/*.test.mjs\"", "node infra/docker/compose-lint.mjs"]
     }

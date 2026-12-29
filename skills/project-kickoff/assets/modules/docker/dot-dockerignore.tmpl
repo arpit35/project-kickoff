@@ -11,20 +11,58 @@
 !shared
 !infra/docker
 
-# Never, wherever they are.
+# Never, wherever they are: what git ignores too. context.test.mjs in infra/docker holds this list to .gitignore.
 .git
 .claude/worktrees
 **/.env*
 **/*.pem
 **/*.key
+**/*.p12
+**/*.pfx
+**/CLAUDE.local.md
+**/.idea
+**/.vscode
+**/.DS_Store
+**/Thumbs.db
+**/*.swp
+**/*.swo
+**/*.log
+**/*-debug.log*
 **/node_modules
+**/.pnpm-store
 **/.venv
+**/*.egg-info
+**/dist
+**/dist-ssr
+**/*.tsbuildinfo
+**/.cache
+**/.vite
+**/.eslintcache
 **/__pycache__
 **/.pytest_cache
 **/.ruff_cache
-**/.cache
-**/dist
+
+# The tests, their settings and what a run of them writes. With one of these in the image, each changed test and each run
+# makes it again, and that takes minutes. The steps image-web-imports and image-api-imports are red when one goes in, and
+# when a file that the build needs stays out.
+<!-- only: web-image -->
+frontend/tests
+frontend/e2e
+frontend/playwright.config.ts
+frontend/vitest.config.ts
+<!-- /only -->
+<!-- only: api-image -->
+backend/tests
+backend/**/test_*.py
+<!-- /only -->
+shared/*/tests
+**/*.test.[jt]s
+**/*.test.[jt]sx
+**/*.test.mjs
 **/coverage
+**/.coverage*
+**/htmlcov
 **/test-results
 **/playwright-report
-**/*.log
+**/blob-report
+**/.playwright

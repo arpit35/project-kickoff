@@ -128,7 +128,7 @@ The numbers (how much may be lost, how long a restore may take, how many copies 
 <!-- /only -->
 ## Changing the stack
 
-- **Another folder name**: `APP_DIR` in the image file (or as `build.args` in `compose.yaml`), the lines with `!` in `.dockerignore`, and the paths in `research/delivery/steps/docker.json` and `docker.ci.json`.
+- **Another folder name**: `APP_DIR` in the image file (or as `build.args` in `compose.yaml`), the lines in `.dockerignore` that name the folder (with `!` it goes in, the others keep its tests out), and the paths in `research/delivery/steps/docker.json` and `docker.ci.json`.
 <!-- only: database+sign-in|api-image+web-image -->
 - **A part that this project does not have**: `pieces` in `research/kickoff.json` names what there is, and a new run of the scaffold leaves the rest out. By hand: its service, its variables, its image file, and its entries in the same two files.
 <!-- /only -->

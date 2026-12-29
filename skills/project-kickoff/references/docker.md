@@ -27,7 +27,7 @@ It is worth its cost when the product has a server or needs a service. A library
 | File | What it is |
 |---|---|
 | `compose.yaml` | The services with the profiles `core` (Postgres, Valkey, object storage, mail catcher), `auth` (Keycloak), `app` (our images) and `backup` (a second store) |
-| `.dockerignore` | Lets in only the folders an image needs. Everything new stays out until somebody lets it in |
+| `.dockerignore` | Lets in only the folders an image needs, and of these no test and no report. Everything new stays out until somebody lets it in |
 | `infra/docker/web.Dockerfile`, `web/` | The web app as files behind nginx, with security headers and settings that arrive when the container starts. With a wrong one it does not start |
 | `infra/docker/api.Dockerfile` | Any service of the Python workspace |
 | `infra/docker/postgres/`, `keycloak/` | The first start: roles and databases, sign-in settings, one local person |

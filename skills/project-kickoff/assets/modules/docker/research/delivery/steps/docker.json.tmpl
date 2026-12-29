@@ -38,19 +38,19 @@
       "id": "stack-scripts", "kind": "static", "onlyIf": ["infra/docker"],
       "inputs": [
         "infra/docker/**/*.mjs", "infra/docker/*/*.{json,envsh}", "infra/**/env.example",
-        "compose.yaml", "research/delivery/steps/docker.ci.json"
+        "compose.yaml", "research/delivery/steps/docker.ci.json", ".dockerignore", ".gitignore"
       ],
       "command": ["node", "--test", "infra/docker/**/*.test.mjs"]
     },
 <!-- only: api-image -->
     {
       "id": "image-api-imports", "kind": "static", "proves": false,
-      "note": "What the code imports is copied into the image. Read from the Dockerfile, so a slice needs no build to know",
+      "note": "What the build needs and the code imports is copied into the image, and no test or report. Read from the Dockerfile, so a slice needs no build to know",
       "onlyIf": ["infra/docker/api.Dockerfile", "backend/pyproject.toml"],
-      "inputs": ["infra/docker/api.Dockerfile", ".dockerignore", "backend/**/*.py", "shared/**"],
+      "inputs": ["infra/docker/api.Dockerfile", ".dockerignore", "backend/**/{*.py,pyproject.toml}", "backend/uv.lock", "shared/**"],
       "command": [
         "node", "research/delivery/tools/image-imports.mjs", "--dockerfile", "infra/docker/api.Dockerfile", "--files",
-        "backend/{apps,libs}/*/src/**/*.py"
+        "backend/{apps,libs}/*/src/**/*.py", "backend/**/pyproject.toml", "backend/uv.lock"
       ]
     },
     {
@@ -65,12 +65,13 @@
 <!-- only: web-image -->
     {
       "id": "image-web-imports", "kind": "static", "proves": false,
-      "note": "What the code imports is copied into the image. Read from the Dockerfile, so a slice needs no build to know",
+      "note": "What the build needs and the code imports is copied into the image, and no test or report. Read from the Dockerfile, so a slice needs no build to know",
       "onlyIf": ["infra/docker/web.Dockerfile", "frontend/package.json", "frontend/src"],
-      "inputs": ["infra/docker/web.Dockerfile", ".dockerignore", "frontend/src/**", "frontend/*.ts", "shared/**"],
+      "inputs": ["infra/docker/web.Dockerfile", ".dockerignore", "frontend/**", "!frontend/**/*.md", "shared/**"],
       "command": [
         "node", "research/delivery/tools/image-imports.mjs", "--dockerfile", "infra/docker/web.Dockerfile", "--files",
-        "frontend/src/**", "frontend/*.ts"
+        "frontend/{src,public,scripts}/**", "frontend/{index.html,package.json,pnpm-lock.yaml,tsconfig*.json}",
+        "frontend/*.ts", "!frontend/{playwright,vitest}.config.ts"
       ]
     },
     {
