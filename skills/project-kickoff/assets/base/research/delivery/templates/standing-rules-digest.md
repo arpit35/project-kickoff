@@ -35,7 +35,8 @@ for the slice's scope.
 - Tests ship with the change, at the tier the table in `CLAUDE.md` ("Testing") gives. A bug fix starts with
   a test that fails.
 - A test asserts what the user or caller gets, not how the code does it. Its name says the behaviour.
-- **You run the test files you added or changed, and no others**: no older test "to be sure", no whole suite,
+- **You run the test files you added or changed, and no others**: no older test "to be sure" (the guards alone,
+  which your check starts itself), no whole suite,
   no coverage, no job that runs elsewhere, and no second environment but the one your check brings itself for
   stored results. The rest belongs to the validator and the milestone. Search the older tests for
   each name, text and state you changed, and read them; one that is no longer true you change, and then it is yours.

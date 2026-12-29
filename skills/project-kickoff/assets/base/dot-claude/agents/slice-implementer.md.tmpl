@@ -83,7 +83,7 @@ When your brief has a worktree part, your slice has its own folder and branch.
 
 ## Your tests, and your own check
 
-You run the test files you add or change, and no others: no older test, no whole suite, no coverage, no job that runs elsewhere, and no
+You run the test files you add or change and the guards, and no others: no other older test, no whole suite, no coverage, no job that runs elsewhere, and no
 second environment but the one your check brings itself for stored results. The validator and the milestone do that. So
 search the older tests for every name, text or state you changed, and read them; one that is no longer true you change, and then it is yours.
 
@@ -95,13 +95,13 @@ check **once**:
 node research/delivery/tools/verify.mjs --slice S-NNN --own
 ```
 
-It finds your tests and files itself: your new and changed tests, as often as the settings say, lint and format, types and the build, secrets
+It finds your tests and files itself: the guard tests first, your new and changed tests three times or more, lint and format, types and the build, secrets
 and static analysis of what you changed. Add nothing to it.
 
 - It counts only when its last line says `"ok":true` and `"final":true`. That line names what keeps it from being final.
 - Red? Read every failure, fix them together, then `--own --after-fix`. Cut off? `--resume` on the unchanged tree. Never the whole
   check again.
-- Your new thing goes into the list that a guard test reads (exports, settings, whatever a user can open or call), although your own check does not run that test: the validator's does.
+- Your new thing goes into the list that a guard test reads (exports, settings, whatever a user can open or call). The guards run before every longer step, so a list you forgot shows at once.
 - A test of yours that fails in one of the repeats is a defect now, not later. Fix the cause and prove it with
   `node research/delivery/tools/prove.mjs --slice S-NNN --cause "<why it failed>" "<test file>::<title>"`. The long proof is the
   milestone's. An older test outside your write set goes into your report by name.

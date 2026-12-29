@@ -63,7 +63,7 @@
       "scoped": ["uv", "run", "--frozen", "pytest", "-q", "--junitxml={report}", "{test}"]
     },
     {
-      "id": "backend-own-integration", "kind": "own-tests", "repeats": true, "cwd": "backend",
+      "id": "backend-own-integration", "kind": "own-tests", "cwd": "backend",
       "onlyIf": ["backend/pyproject.toml"], "needs": ["backend-install"],
       "note": "Against a real database, queue or storage: a wrong wait or a shared row shows only now and then",
       "tests": ["backend/tests/integration/**/test_*.py"],

@@ -55,6 +55,17 @@ describe('the settings', () => {
     assert.deepEqual(ownSettings().config.rules, scan.semgrepRules.length ? scan.semgrepRules : ['p/default'])
   })
 
+  it('leave the same folders out of a scan as a slice’s own does: it would be red for what CI never reads', () => {
+    const { delivery, steps } = ownDelivery()
+    const all = [delivery.verify, ...Object.values(steps)].flatMap((part) => part.steps ?? [])
+    const scans = all.filter((step) => !step.off && step.command?.some((word) => word.includes('{rule}')))
+    for (const { files, command } of scans)
+      for (const folder of ownSettings().config.security.skip) {
+        assert.ok(files.includes(`!${folder}/**`), `files of the scan: ${folder}`)
+        assert.ok(command.includes(`--exclude=${folder}`), `command of the scan: ${folder}`)
+      }
+  })
+
   it('excuse the same files as verify.mjs does with the settings of this repository', async () => {
     const { withDefaults } = await deliveryTool('lib/config.mjs')
     const { delivery, steps } = ownDelivery()

@@ -36,8 +36,8 @@ node research/delivery/tools/verify.mjs --slice M0 --load-table                #
 - **Look first.** `--list-steps` with any of these prints what would run and why, and starts nothing. Its last line has every step under `runs`, or under who runs it in this one's place: `leftToValidator`, `leftToCheckpoint`,
   `leftToMilestone`. `testsToName` has the changed files whose tests nobody can tell, and `runsWhole` each step of tests that cannot run single files. It also names changed files that no step reads (`readByNoStep`) or only a later run does (`readLater`), changed tests that no step runs (`testsOfNoStep`) or none of this run (`ownTestsLeftOut`), and languages
   and lockfiles that no scan reads (`readByNoScan`): something new in the project needs a step of its own, or a reason under `notChecked` or `notScanned`.
-- **The builder runs the slice's own tests**: the ones it added or changed, those whose stored picture or result it changed (`golden`), and those that `--tests` or `--specs` name.
-- **The validator's `--check` runs more**, once each and in one browser: also the older tests that are known to use what changed, by `imports` and `areas`, the `guards`, and for shared code the main flows. With `"sliceTests": "own"` it runs
+- **The builder runs the slice's own tests**, several times each (`repeats`): the ones it added or changed, those whose stored picture or result it changed (`golden`), and those that `--tests` or `--specs` name. The `guards` run first, once.
+- **The validator's `--check` runs more**, once each and in one browser: also the older tests that are known to use what changed, by `imports` and `areas`, and for shared code the main flows. With `"sliceTests": "own"` it runs
   the slice's own tests and no older one. Tests that are too heavy for a slice are a step with `"modes": ["checkpoint", "full"]`, beside an `own-tests` step for the slice that changes one of them.
 - **A slice never runs a whole suite of tests**, whatever it changed. Where a change reaches more tests than anybody can name (a dependency, a setting of the build or the tests, a helper that all tests share, a migration, all in `wholeWhen`; a file that
   more tests than `hubLimit` use; one that no import and no area leads to), the main flows stand for them, beside the tests that are known. What breaks in an unexpected place all the same is found by the milestone's pass, which runs everything.
@@ -159,7 +159,8 @@ its first step, because nobody else checks it before the push; `--resume` collec
 ```
 
 Semgrep and Trivy go the same way, with the repository mounted as the working folder (`-v {root}:/repo:ro -w /repo`), so that the paths in the command stay as they are. A step whose first word is not the scanner names it under
-`program`: make that `docker` too. To audit an image that was built here, Trivy needs a file from `docker save`, or a real installation. The rule sets of Semgrep stand under `scan`: those for every language in `delivery.config.json`, those of a part, with the files they are for, in its steps file. CI joins the same list.
+`program`: make that `docker` too.
+A scan says how many files it has read (`filesRead`), because one that read none finds nothing either. A slice's own list leaves out what CI leaves out: `security.skip` of `.github/ci.config.json`, `files` and `--exclude` of the step, and the folders that Semgrep leaves out by itself, such as `tests/`. Do you want such a file read once? Name it by hand, with an empty `.semgrepignore` in the folder you start from, and look at the number. To audit an image that was built here, Trivy needs a file from `docker save`, or a real installation. The rule sets of Semgrep stand under `scan`: those for every language in `delivery.config.json`, those of a part, with the files they are for, in its steps file. CI joins the same list.
 
 ## Record keeping
 
@@ -245,7 +246,7 @@ and write the reason into the decisions log.
 |---|---|---|
 | `sliceTests` | `reached` | Which tests the validator's check of a slice runs: `reached`, the ones it added, changed or named, the older ones that are known to use what it changed, once each, and the main flows for shared code; `own`, the first of these only |
 | `checkpointEvery` | 0 | 0 is no checkpoint: the milestone's pass is the first to run everything. With 5 every test runs once after five validated slices of a milestone, and no slice starts before that. Turn it on where a break in an unexpected place may not wait for the milestone |
-| `repeats` | 5 | How often the builder runs a new test that a browser or a real service takes part in: there chance has a hand. The validator runs it once |
+| `repeats` | `{ "least": 3, "most": 5, "minutes": 10 }` | How often the builder runs the slice's own tests: each of them `least` times, however long that takes, and up to `most` while the next run would still end within `minutes` of the step's start. `notMore` in the step's line says that the time was up. One number counts for both. The validator runs them once |
 | `coverage` | 90 | The coverage limit in percent, given to commands as `{coverage}` |
 | `maxReruns` | 2 | How often one red step may run again on an unchanged tree |
 | `proofRuns` | `{ "slice": 5, "milestone": 20 }` | How often `prove.mjs` runs a repaired test. A plain number counts for both |
@@ -296,7 +297,8 @@ Only `id`, `kind` and a command are needed. A command is a list of words, one fo
 | `needs` | Steps that must be green first |
 | `browsers` | `{ "slice": ["chromium-desktop"], "full": ["*"] }`: what `{browser}` stands for in a slice and a checkpoint, and in a milestone |
 | `modes` | Some of `own`, `check`, `checkpoint`, `full`. A step in both `check` and `full` is in the checkpoint too; `["full"]` alone is for the milestone only |
-| `repeats` | Only for `own-tests` and `e2e-own`: how often the builder runs these new tests. `true` is as often as `verify.repeats` says, else a number. Default: `true` for `e2e-own`, 1 for `own-tests`, whose tests stay in one process. Give `true` to a step whose tests use a real database or service |
+| `repeats` | Only for `own-tests` and `e2e-own`, and only when this step is to differ from `verify.repeats`: a whole number, such as 1 where no command takes single tests |
+| `filesRead` | For a scanner: a pattern with one group, the number of files that it says it has read, such as `"on (\\d+) files"`. The step's line shows the number. A scan of the whole project that read none is red. One of a slice's files is `skipped` then, with the reason, and never green |
 | `quiet` | `true` for a step that measures time: see "A measurement needs quiet" [above](#the-other-tools). It holds the machine lock and has no `group` |
 | `cheap`, `lock` | Whether a red step stops the run before the long steps; whether it takes the machine lock (default: every step that is not cheap) |
 | `order`, `group` | Smaller numbers first; neighbours with the same group run side by side |
@@ -308,7 +310,7 @@ Only `id`, `kind` and a command are needed. A command is a list of words, one fo
 | `kind`, in the order of a run | Runs in | What is special |
 |---|---|---|
 | `static` | all | Cheap: types, lint, format |
-| `guards` | `check`, `checkpoint`, `full` | Cheap: tests that hold lists and files to each other. All of them, whatever changed. With `own` not in `check` |
+| `guards` | all | Cheap: tests that hold lists and files to each other, in every language that has such tests. All of them, whatever changed, before the long steps and again after a repair. With `sliceTests` on `own` only in `checkpoint` and `full` |
 | `build` | all | |
 | `own-tests` | `own`, `check` | The slice's new, changed and named tests, and nothing else. In `check` those that another step runs are left to it, so that no test runs twice |
 | `related-unit` | `check`, `checkpoint`, `full` | In `check` the tests that belong to the changed files; with `own` it is not in `check`. Whole in the others. The tests: with `{file}` in `scoped` the runner finds them (`vitest related`, `jest --findRelatedTests`), otherwise we do, by `imports` and `areas` |
@@ -319,7 +321,7 @@ Only `id`, `kind` and a command are needed. A command is a list of words, one fo
 | `parity` | `full` | For a check that is worth its time only once in a milestone, such as a measurement |
 
 - **Words in commands.** An argument with one of these is repeated for each value: `{file}`, `{source}`, `{browser}`, `{rule}`, and for a test file `{test}` (its path), `{testPattern}` (a regular expression for exactly it), `{testDir}`
-  (its folder), `{testName}` (its name without an ending). These stand for one value: `{base}`, `{slice}`, `{root}`, `{logs}`, `{step}`, `{report}`, `{repeats}`, `{coverage}`, `{stopAfter}`, and `{changedDir}`, a folder with
+  (its folder), `{testName}` (its name without an ending). These stand for one value: `{base}`, `{slice}`, `{root}`, `{logs}`, `{step}`, `{report}`, `{repeats}` (the least number in the first command, 1 in each one after it), `{coverage}`, `{stopAfter}`, and `{changedDir}`, a folder with
   copies of the changed files for a scanner that reads folders only. Paths are written as the step's folder sees them. A step may need several commands, for a long list or for tests that run again in fewer browsers than others.
   Then each has a `{step}` and a `{report}` of its own, the second `web-e2e-part-2`: write what a runner leaves behind to `{logs}/{step}`, and no command empties the folder of another. The record counts them together.
 - **Reports.** Let the runner write a JUnit XML file to `{report}`. Then a failure has a file and a title, a test file in which nothing ran is noticed, and after a fix only the failed files run again. Without it the step shows
@@ -352,7 +354,7 @@ A Rust tool. Its tests live inside the source files, so the pattern of tests cov
 {
   "steps": [
     { "id": "lint", "kind": "static", "inputs": ["**/*.rs", "**/Cargo.*"], "command": ["cargo", "clippy", "--all-targets", "--", "-D", "warnings"] },
-    { "id": "own-tests", "kind": "own-tests", "tests": ["**/*.rs"], "scoped": ["cargo", "test", "--workspace"] },
+    { "id": "own-tests", "kind": "own-tests", "repeats": 1, "tests": ["**/*.rs"], "scoped": ["cargo", "test", "--workspace"] },
     { "id": "tests", "kind": "unit", "inputs": ["**/*.rs", "**/Cargo.*"], "command": ["cargo", "test", "--workspace"] }
   ]
 }

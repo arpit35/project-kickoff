@@ -369,7 +369,7 @@ names in `code type` below are settings under `verify` in `research/delivery/del
 | | Implementer: `--own` | Validator: `--check` | Coordinator: `--checkpoint`, if the project turns it on | Milestone tester: `--slice M0 --full`, then the matrix |
 | --- | --- | --- | --- | --- |
 | When | Once, when the slice is built | Once, after reviewing and fixing | After every `checkpointEvery` validated slices (0, the default, is never) | One pass, when every slice is closed |
-| Tests | The test files the slice added or changed: `repeats` times (5) when they work through other programs, once in one process | The same and the validator's own, the older ones known to use what changed, the guard tests, and for shared code the main flows, each once | Every test of every kind | Every test of every kind |
+| Tests | The guard tests. The test files the slice added or changed, `repeats` times: three at least, five in what fits the time | The guard tests. The slice's and the validator's own, the older ones known to use what changed, and for shared code the main flows, each once | Every test of every kind | Every test of every kind |
 | Coverage | No | `coverage` of what the slice wrote | As at the milestone | `coverage` (90%) over the repository |
 | Scenarios | No | No | No | Each one in every cell of the matrix, with its proof |
 <!-- only: screens -->

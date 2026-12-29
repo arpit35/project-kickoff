@@ -38,15 +38,15 @@ function notHere(step, ctx) {
 
 /** Where a planned run writes its logs and reports: a mode's own folder, or "steps" for steps that ran by themselves. */
 const folderOf = (ctx) => `${ctx.logs}/${ctx.folder ?? ctx.mode}`
-/** Only the builder repeats its tests: one that fails now and then is found where it is written. */
-const repeatsOf = (step, ctx) => (ctx.mode === 'own' ? step.repeats : 1)
+/** How often a step's tests run, `{ least, most, minutes }`. Only the builder repeats them: one that fails now and then is found where it is written. */
+const repeatsOf = (step, ctx) => (ctx.mode === 'own' ? step.repeats : { least: 1, most: 1 })
 /** The browsers of a run: a milestone has all of them, every other run the slices' own. */
 const browsersOf = (step, ctx) => (ctx.mode === 'full' ? step.browsers?.full : step.browsers?.slice)
 /** A milestone runs everything once, so it has to show every failure the first time. The other runs may give up early. */
 const stopAfterOf = (step, ctx) => (ctx.mode === 'full' ? 0 : (step.stopAfter ?? 0))
 const valuesOf = (step, ctx) => ({
   base: ctx.base, slice: ctx.slice, logs: ctx.logs, root: ctx.root, coverage: ctx.config.verify.coverage,
-  repeats: repeatsOf(step, ctx), stopAfter: stopAfterOf(step, ctx), changedDir: `${folderOf(ctx)}/${step.id}-files`,
+  repeats: repeatsOf(step, ctx).least, stopAfter: stopAfterOf(step, ctx), changedDir: `${folderOf(ctx)}/${step.id}-files`,
 })
 /** The values that differ between the commands of one step. */
 const valuesOfPart = (step, ctx, nth) => ({ step: partName(step.id, nth), report: `${folderOf(ctx)}/${partName(step.id, nth)}.xml` })
@@ -70,19 +70,24 @@ function job(step, ctx, argv, why, { files = [], tests = [], reasons = {}, whole
   const isLong = !whole && step.coverageArgs && lineLength(sources) > lineLimit() / 3
   const covered = isLong ? step.sources.filter((p) => !p.startsWith('!')) : sources
   const lists = { files, tests, sources: covered, browsers: browsersOf(step, ctx), rules: ctx.config.scan?.semgrepRules ?? [] }
-  const context = { cwd: step.cwd, lists, values: valuesOf(step, ctx) }
   const more = Object.entries(step.argsIf).flatMap(([file, words]) => (ctx.exists(file) ? words : []))
   const withCoverage = [...argv, ...(!whole && step.coverageArgs && sources.length ? step.coverageArgs : []), ...more]
   const name = picks(argv) ? 'tests' : 'files'
-  // `split`: some of the tests have fewer browsers than others, and one command has one list for all of its tests.
-  const inParts = split?.map((part) => ({ ...context, lists: { ...lists, ...part } })) ?? [context]
   // A list that is too long for one command goes in parts, and each part adds to what the ones before it have measured:
   // by the form for single tests after another run, or by changed-coverage.mjs, which judges with the last one.
   const later = argv === step.scoped && name === 'tests' && !step.coverageArgs && picks(step.rerun) ? [...step.rerun, ...more] : withCoverage
-  const own = inParts.flatMap((part) => inBatches(withCoverage, part, name, { later }))
-  const commands = [...extra, ...own.map((words, i) => expand(words, { values: valuesOfPart(step, ctx, extra.length + i) }))]
+  // `split`: some of the tests have fewer browsers than others, and one command has one list for all of its tests.
+  const commandsWith = (more) => {
+    const context = { cwd: step.cwd, lists, values: { ...valuesOf(step, ctx), ...more } }
+    const inParts = split?.map((part) => ({ ...context, lists: { ...lists, ...part } })) ?? [context]
+    const own = inParts.flatMap((part) => inBatches(withCoverage, part, name, { later }))
+    return [...extra, ...own.map((words, i) => expand(words, { values: valuesOfPart(step, ctx, extra.length + i) }))]
+  }
+  const commands = commandsWith()
   const isInParts = argv === step.scoped && Boolean(step.coverageArgs) && commands.length > 1
-  const repeats = usesPlaceholder(argv, 'repeats') ? 1 : repeatsOf(step, ctx)
+  const repeats = repeatsOf(step, ctx)
+  // A runner that repeats by itself runs the least of them in one go, and each run more by a command of its own.
+  const once = usesPlaceholder(argv, 'repeats') && repeats.most > 1 ? commandsWith({ repeats: 1 }) : null
   const isTest = step.tests ? matcher(step.tests) : () => false
   const handed = sorted([...tests, ...files.filter(isTest)])
   // One test at least has to run in each test file that the slice wrote or the agent named. A run of everything asks that
@@ -90,7 +95,7 @@ function job(step, ctx, argv, why, { files = [], tests = [], reasons = {}, whole
   const must = sorted([...(isWhole(ctx.mode) ? [] : present(ctx.changed, isTest)), ...ctx.named.filter(isTest)])
   const mustRun = whole ? must : must.filter((t) => handed.includes(t))
   return {
-    id: step.id, run: true, why, commands, repeats, stopAfter: stopAfterOf(step, ctx),
+    id: step.id, run: true, why, commands, ...(once ? { once } : {}), repeats, stopAfter: stopAfterOf(step, ctx),
     ...(isInParts ? { inParts: true } : {}),
     ...(whole ? { whole: true } : {}),
     ...(because ? { because } : {}),
@@ -405,7 +410,7 @@ function afterFix(step, ctx, now, before, fixed, sinceGreen) {
   // A linter or a scan that is red does not say of each file whether it was green. What was green before stays so.
   const since = !step.tests && sinceGreen?.length ? forChange(step, ctx, sinceGreen, { fix: true }) : null
   if (since?.files) return { ...since, why: `it was red; ${since.files.length} file(s) changed since it was green`, ...more }
-  if (before.repeats < now.repeats) return anew(`it was red in round ${before.repeats} of ${now.repeats}, so the others have not run as often as asked`)
+  if (before.repeats < now.repeats.least) return anew(`it was red in round ${before.repeats} of ${now.repeats.least}, so the others have not run as often as asked`)
   const failed = (before.failedFiles ?? []).filter((f) => ctx.exists(f))
   if (now.gate && now.gate !== 'none' && !waits) {
     const joined = onTopOfMeasured(step, ctx, { before, again, failed, fixed })

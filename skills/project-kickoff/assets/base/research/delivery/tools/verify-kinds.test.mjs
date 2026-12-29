@@ -21,9 +21,25 @@ const failure = (file, browser) =>
   `<testsuite name="${file}" hostname="${browser}"><testcase classname="${file}" name="it works"><failure message="boom"/></testcase></testsuite>`
 const plan = { milestones: [{ id: 'M0', status: 'done' }, { id: 'M1', status: 'in_progress' }, { id: 'M2', status: 'planned' }] }
 
+describe('the tests that hold lists to the code', TOGETHER, () => {
+  it('run before every longer step, in the builder’s check as in the validator’s, and again after a repair', async (t) => {
+    const p = sampleProject(t, (verify, steps) => (steps.guards.kind = 'guards'))
+    p.repo.write('web/src/lib/day.ts', 'export const day = 2\n')
+    for (const mode of ['--own', '--check']) {
+      const r = await p.verify(mode, '--specs', 'web/tests/day.test.ts')
+      const ran = names(p.repo.calls())
+      const longer = ran.findIndex((n) => ['own-unit', 'unit', 'build'].includes(n))
+      assert.ok(ran.includes('guards') && ran.indexOf('guards') < longer, `${mode}: ${ran.join()} ${r.err}`)
+    }
+    p.repo.write('web/src/lib/day.ts', 'export const day = 3\n')
+    assert.equal((await p.verify('--check', '--after-fix')).code, 0)
+    assert.ok(names(p.repo.calls()).includes('guards'))
+  })
+})
+
 describe('a slice that runs its own tests only', TOGETHER, () => {
   it('has them run by the builder as often as the step says, and once by the validator', async (t) => {
-    const p = sampleProject(t, lean((_, steps) => delete steps['own-unit'].repeats))
+    const p = sampleProject(t, lean((_, steps) => (steps['own-unit'].repeats = 1)))
     p.repo.write('web/src/app/shell.ts', '// shared code\n')
     p.repo.write('web/tests/new.test.ts', 'x\n')
     p.repo.write('web/e2e/team.spec.ts', 'y\n')
@@ -33,7 +49,7 @@ describe('a slice that runs its own tests only', TOGETHER, () => {
       assert.equal(r.last.final, true, r.out + r.err)
       const calls = p.repo.calls()
       seen.push(argsOf(calls, 'own-e2e')[0].at(-1))
-      assert.deepEqual(argsOf(calls, 'own-unit').map(plain), [['tests/new.test.ts']], 'tests in one process run once')
+      assert.deepEqual(argsOf(calls, 'own-unit').map(plain), [['tests/new.test.ts']], 'the step says once')
       assert.deepEqual(names(calls).filter((n) => ['guards', 'unit', 'api', 'e2e', 'crawl'].includes(n)), [], `${mode} runs no older test`)
     }
     assert.deepEqual(seen, ['--repeat=3', '--repeat=1'])
@@ -236,7 +252,7 @@ describe('a slice that also runs the tests of the code that uses its files', TOG
     const own = await p.verify('--own')
     assert.equal(own.last.final, true, own.out + own.err)
     const built = p.repo.calls()
-    assert.deepEqual(names(built).filter((n) => ['guards', 'unit', 'api', 'e2e'].includes(n)), [], 'the builder runs its own tests only')
+    assert.deepEqual(names(built).filter((n) => ['guards', 'unit', 'api', 'e2e'].includes(n)), ['guards'], 'the builder runs no other older test')
     assert.deepEqual(plain(argsOf(built, 'own-unit')[0]), ['tests/team.test.ts'])
     const r = await p.verify('--check')
     assert.equal(r.last.final, true, r.out + r.err)

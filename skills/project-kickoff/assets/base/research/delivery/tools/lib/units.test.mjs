@@ -231,7 +231,8 @@ describe('settings', () => {
   it('refuse what would pass without a check, or wait for ever', () => {
     const step = (id, more) => ({ id, kind: 'custom', command: ['x'], ...more })
     const said = (steps, verify = {}, parts = []) => configProblems({ ...good, verify: { steps, ...verify } }, parts).join('\n')
-    assert.match(said([], { repeats: 0 }), /verify\.repeats must be a whole number from 1/)
+    for (const repeats of [0, '3', { least: 0 }, { least: 6 }, { minutes: 0 }, { often: 3 }]) assert.match(said([], { repeats }), /verify\.repeats takes least, most .* and minutes/)
+    for (const repeats of [1, { least: 2 }, { least: 3, most: 3, minutes: 0.5 }]) assert.equal(said([], { repeats }), '')
     assert.match(said([], { proofRuns: 0 }), /verify\.proofRuns/)
     assert.match(said([step('a', { needs: ['gone'] })]), /"gone", which is no step/)
     assert.match(said([step('a', { needs: ['b'] }), step('b', { needs: ['a'] })]), /\(a\): needs "b", which does not run before it/)
@@ -243,6 +244,8 @@ describe('settings', () => {
     assert.match(said([], { quiet: { cpu: 5 } }), /verify\.quiet\.cpu is no setting/)
     assert.match(said([step('a', { repeats: 3 })]), /only own-tests and e2e-own steps have repeats/)
     assert.match(said([{ id: 'a', kind: 'own-tests', scoped: ['x'], tests: ['x'], repeats: 0 }]), /repeats takes a whole number from 1, or true/)
+    for (const filesRead of ['on \\d+ files', 'on (', 3]) assert.match(said([step('a', { filesRead })]), /filesRead takes a pattern with one group/)
+    assert.equal(said([step('a', { filesRead: 'on (\\d+) files' })]), '')
     for (const more of [{ cheap: true }, { lock: false }, { group: 'g' }]) assert.match(said([step('a', { quiet: true, ...more })]), /nothing beside it/)
     assert.equal(said([step('a', { quiet: true })], { checkpointEvery: 0, proofRuns: 20 }), '')
     assert.match(configProblems({ ...good, design: { pictureLimitMB: 0 } }).join(), /design takes record/)
@@ -257,13 +260,19 @@ describe('settings', () => {
     assert.equal(modesOf({ kind: 'unit', modes: ['check', 'full'] }), 'check,checkpoint,full')
     assert.equal(modesOf({ kind: 'custom', modes: ['full'] }), 'full', 'for the milestone alone')
   })
-  it('count one number of proof runs for a slice and a milestone, and repeat a new test only where chance has a hand', () => {
+  it('count one number of proof runs for a slice and a milestone, and repeat every new test', () => {
     const of = (verify) => withDefaults({ ...good, verify }).verify
     assert.deepEqual(of({}).proofRuns, { slice: 5, milestone: 20 })
     assert.deepEqual(of({ proofRuns: 8 }).proofRuns, { slice: 8, milestone: 8 })
     assert.deepEqual(of({ proofRuns: { milestone: 30 } }).proofRuns, { slice: 5, milestone: 30 })
-    const repeats = (step) => of({ repeats: 4, steps: [{ id: 'a', scoped: ['x'], tests: ['x'], ...step }] }).steps[0].repeats
-    assert.deepEqual([repeats({ kind: 'e2e-own' }), repeats({ kind: 'own-tests' }), repeats({ kind: 'own-tests', repeats: true }), repeats({ kind: 'e2e-own', repeats: 2 })], [4, 1, 4, 2])
+    const repeats = (step, verify = {}) => of({ ...verify, steps: [{ id: 'a', scoped: ['x'], tests: ['x'], ...step }] }).steps[0].repeats
+    for (const kind of ['e2e-own', 'own-tests']) {
+      assert.deepEqual(repeats({ kind }), { least: 3, most: 5, minutes: 10 }, kind)
+      assert.deepEqual(repeats({ kind }, { repeats: { most: 9 } }), { least: 3, most: 9, minutes: 10 }, kind)
+      assert.deepEqual(repeats({ kind }, { repeats: 4 }), { least: 4, most: 4 }, 'one number counts for both')
+      assert.deepEqual(repeats({ kind, repeats: 2 }), { least: 2, most: 2 }, 'a step that says a number of its own')
+    }
+    assert.deepEqual(repeats({ kind: 'unit', command: ['x'] }), { least: 1, most: 1 }, 'older tests run once')
   })
   it('in the examples of README.md are sound, however many a project has kept', () => {
     const readme = readFileSync(new URL('../README.md', import.meta.url), 'utf8')

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
 
 import { alive } from './lib/spawn.mjs'
-import { argsOf, names, sampleProject, TOGETHER } from './lib/testing-sample.mjs'
+import { argsOf, fake, names, sampleProject, TOGETHER } from './lib/testing-sample.mjs'
 import { until } from './lib/testing.mjs'
 
 describe('after a red run', TOGETHER, () => {
@@ -101,6 +101,34 @@ describe('after a red run', TOGETHER, () => {
     const r = await p.verify('--after-fix')
     assert.deepEqual(argsOf(p.repo.calls(), 'lint'), [['src/features/team/team.ts', 'src/lib/day.ts']], 'list.ts was green, and is as it was')
     assert.equal(r.last.final, true, r.out + r.err)
+  })
+
+  it('says how many files a scan has read, and takes one that read none for no pass', async (t) => {
+    const p = sampleProject(t, (verify) => verify.steps.push({
+      ...{ id: 'code', kind: 'scan', modes: ['own', 'check', 'full'], command: fake('code', '.'), scoped: fake('code', '{file}') },
+      ...{ files: ['web/**/*.ts', 'api/**/*.py'], filesRead: 'Ran \\d+ rules? on (\\d+) files?' },
+    }))
+    const says = (words, more = {}) => p.repo.fake('code', { ...(words ? { say: words } : {}), ...more })
+    const line = (r) => r.lines.find((l) => l.step === 'code')
+    p.repo.write('web/src/features/team/team.ts', 'export const team = 2\n')
+    p.repo.write('api/app.py', 'x = 2\n')
+    says('Ran 211 rules on 2 files: 0 findings.')
+    const r = await p.verify('--own')
+    assert.deepEqual([line(r).ok, line(r).filesRead], [true, 2], r.out + r.err)
+    says('Ran 0 rules on 0 files: 0 findings.')
+    const none = await p.verify('--own')
+    assert.equal(line(none).ok, undefined, 'neither green nor red')
+    assert.match(line(none).skipped, /read none of the 2 file\(s\)/)
+    assert.equal(none.last.final, true, none.out + none.err)
+    says(null)
+    assert.match(line(await p.verify('--own')).filesRead, /did not say/)
+    says('Ran 3 rules on 2 files: 1 finding.', { red: true })
+    assert.equal(line(await p.verify('--check')).ok, false)
+    p.repo.write('api/app.py', 'x = 3\n')
+    says('Ran 0 rules on 0 files: 0 findings.')
+    assert.deepEqual((await p.verify('--check', '--after-fix')).last.red, ['code'], 'what was red is not made good by reading nothing')
+    const whole = await p.verify('--slice', 'M0', '--full', '--steps', 'code')
+    assert.match(line(whole).failures[0], /read no file at all/)
   })
 
   it('chooses tests by imports for a runner that cannot, and says for what none is known', async (t) => {

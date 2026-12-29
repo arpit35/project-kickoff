@@ -117,8 +117,8 @@ jobs:
           mapfile -t options <<< "$list"
           docker run --rm -v "$PWD:/src" -w /src -e SEMGREP_ENABLE_VERSION_CHECK=0 "$SEMGREP_IMAGE" \
             semgrep scan --metrics off --timeout 60 --json-output semgrep.json "${options[@]}"
-      # The severities under `security.blocks` block; the rest is listed, to be read. A scan that could not finish
-      # blocks too, because it proves nothing. A finding that is safe is marked where it is,
+      # The severities under `security.blocks` block; the rest is listed, to be read. A scan that could not finish or
+      # read no file blocks too, because it proves nothing. A finding that is safe is marked where it is,
       # `nosemgrep: <rule id>` with the reason, after the owner's yes.
       - name: Nothing risky blocks
         if: ${{ !cancelled() && steps.semgrep.outcome == 'success' }}
@@ -128,11 +128,13 @@ jobs:
           {
             jq -r '.results[] | "\(.extra.severity) \(.path):\(.start.line) \(.check_id)"' semgrep.json
             jq -r '.errors[] | select(.level == "error") | "scan error: \(.message)"' semgrep.json
+            jq -r '"files read: \(.paths.scanned | length)"' semgrep.json
           } | tee findings.txt
           { echo '### Semgrep'; echo '```'; cat findings.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
           jq -e --argjson settings "$SETTINGS" \
-            '([.results[] | select(.extra.severity as $severity | $settings.security.blocks | index($severity))]
-              + [.errors[] | select(.level == "error")]) | length == 0' semgrep.json
+            '(.paths.scanned | length > 0) and
+              ([.results[] | select(.extra.severity as $severity | $settings.security.blocks | index($severity))]
+              + [.errors[] | select(.level == "error")] | length == 0)' semgrep.json
 <!-- only: dependency-scan -->
       - name: Today
         id: day

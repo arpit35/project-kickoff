@@ -133,8 +133,27 @@ function browsersOfFailures(step, failed) {
   return known ? { failedIn: [...new Set(failed.map((f) => f.host))].sort() } : {}
 }
 
+/** The number of files that a program says it read, or null when it does not say. */
+function filesReadIn(tail, pattern) {
+  const said = tail.map((line) => new RegExp(pattern).exec(line)?.[1]).filter(Boolean).at(-1)
+  return said === undefined ? null : Number(said)
+}
+
+/**
+ * What becomes of a check that ended well by its own word: a scanner that read no file found nothing in it. The whole
+ * project without a file is red. A slice's few files may be of a kind that it has no rules for, or in a folder that it
+ * leaves out: then the step has no result, and says so. One that was red stays red.
+ */
+function whatWasRead(step, plan, { read, wasRed }) {
+  if (!step.filesRead) return {}
+  if (read !== 0) return { filesRead: read ?? 'it did not say how many files it read; see filesRead in its settings' }
+  const why = `it read none of the ${plan.files?.length} file(s) it was given: no rule for their kind, too large, or in a folder that it leaves out by itself`
+  if (plan.whole || !plan.files) return { ok: false, failures: ['it read no file at all, so it says nothing about this project'] }
+  return wasRed ? { ok: false, failures: [why] } : { ok: undefined, skipped: why }
+}
+
 /** What a red step says about its failures. */
-function failureRecord(step, plan, { code, tail, timedOut, failed, unnamed, round, count, hasReport }) {
+function failureRecord(step, plan, { code, tail, timedOut, failed, unnamed, passed, count, hasReport }) {
   const lines = failed.map((f) => `${f.file ?? '?'} › ${f.title}: ${f.message}`.slice(0, 300))
   const files = [...new Set(failed.map((f) => f.file))]
   const limit = plan.stopAfter ?? step.stopAfter
@@ -150,7 +169,7 @@ function failureRecord(step, plan, { code, tail, timedOut, failed, unnamed, roun
   return {
     exit: code,
     ...(timedOut ? { timedOut: `ended after ${step.timeoutMinutes} minute(s)` } : {}),
-    ...(round > 1 ? { unstable: `it passed ${round - 1} time(s) and then failed: a defect to fix at its root` } : {}),
+    ...(passed ? { unstable: `it passed ${passed} time(s) and then failed: a defect to fix at its root` } : {}),
     failures: all.slice(0, MAX_LINES),
     ...(all.length > MAX_LINES ? { moreFailures: all.length - MAX_LINES } : {}),
     failedFiles: files.filter(Boolean),
@@ -167,8 +186,9 @@ function failureRecord(step, plan, { code, tail, timedOut, failed, unnamed, roun
  * Runs a planned step in `folder` and returns its record. `paths` is the set of the tree's files, `env` what every
  * command gets. A repeated test stops at its first failure: one is enough to know that it is not sound. Green needs an
  * exit code of 0 from every command, no failure in a report, and at least one test that ran where there is a report.
+ * `wasRed`: its result before this one.
  */
-export async function runStep(plan, step, { folder, slice, env, paths, attempt }) {
+export async function runStep(plan, step, { folder, slice, env, paths, attempt, wasRed = false }) {
   mkdirSync(folder, { recursive: true })
   const logFile = join(folder, `${step.id}${attempt > 1 ? `.${attempt}` : ''}.log`)
   const copies = join(folder, `${step.id}-files`)
@@ -184,7 +204,8 @@ export async function runStep(plan, step, { folder, slice, env, paths, attempt }
   let hasReport = false
   let unplaced = 0
   let leftBehind = false
-  let round = 0
+  let read = 0
+  let [round, passed, notMore] = [0, 0, null]
   if (plan.copies) copyChanged(plan.copies, copies)
   forgetParts(step.id, folder)
   const options = {
@@ -192,14 +213,25 @@ export async function runStep(plan, step, { folder, slice, env, paths, attempt }
     timeoutMinutes: step.timeoutMinutes,
   }
   const isRed = () => bad.code !== 0 || failed.length > 0 || (hasReport && !count.ran)
-  while (round < plan.repeats && !isRed()) {
-    round += 1
-    if (plan.repeats > 1) log.write(`# run ${round} of ${plan.repeats}\n`)
-    for (const [part, argv] of plan.commands.entries()) {
+  const { least, most, minutes } = plan.repeats
+  while (round < most && !isRed()) {
+    if (round >= least) {
+      const seconds = (Date.now() - began) / 1000
+      if (seconds + seconds / round > minutes * 60) {
+        notMore = `run ${round + 1} would not have ended within the ${minutes} minutes of verify.repeats`
+        break
+      }
+    }
+    passed = round
+    round += plan.once && !round ? least : 1
+    if (most > 1) log.write(`# run ${round} of ${most}\n`)
+    for (const [part, argv] of (passed ? (plan.once ?? plan.commands) : plan.commands).entries()) {
       const report = join(folder, `${partName(step.id, part)}.xml`)
       rmSync(report, { force: true })
       const result = await runLogged(argv, { ...options, env: { ...env, ...measuredEnv(folder, plan, part), ...stepEnv(step, report) } })
       leftBehind ||= Boolean(result.leftBehind)
+      const said = step.filesRead ? filesReadIn(result.tail, step.filesRead) : null
+      read = said === null || read === null ? null : read + said
       const found = existsSync(report) ? summarise(readJunit(readFileSync(report, 'utf8')), where) : null
       if (found) {
         hasReport = true
@@ -229,9 +261,10 @@ export async function runStep(plan, step, { folder, slice, env, paths, attempt }
     ...(hasReport ? { tests: { ...count, failed: failed.length } } : {}),
     ...(plan.handed ? { counted: hasReport && silent.length === unseen.length } : {}),
     ...(silent.length ? { silent } : {}),
-    ...(plan.repeats > 1 ? { repeats: round } : {}),
+    ...(most > 1 ? { repeats: round } : {}),
+    ...(notMore ? { notMore } : {}),
     ...(leftBehind ? { leftBehind } : {}),
-    ...(ok ? {} : failureRecord(step, plan, { ...bad, failed, round, count, hasReport })),
+    ...(ok ? whatWasRead(step, plan, { read, wasRed }) : failureRecord(step, plan, { ...bad, failed, passed, count, hasReport })),
     load: endWatch(), // of the whole computer while it ran: a red step at 100% is read differently
     log: slashes(logFile),
   }

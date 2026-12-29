@@ -23,17 +23,17 @@ const LATER = ['checkpoint', 'full']
 /**
  * What a kind of step does when its settings do not say: where it runs, when, and whether it is one of the cheap checks.
  * `reached` are its runs when `verify.sliceTests` asks for more than a slice's own tests, as it does when nothing is set.
- * The builder's never grow by it.
+ * The builder's grow by the guards alone, which take seconds: who adds a thing hears at once which list it is missing in.
  */
 export const KINDS = {
   static: { modes: MODES, cheap: true, order: 0 },
-  guards: { modes: LATER, reached: CHECKED, cheap: true, order: 0 },
+  guards: { modes: LATER, reached: MODES, cheap: true, order: 0 },
   build: { modes: MODES, order: 1 },
   'own-tests': { modes: ['own', 'check'], picksTests: true, ownOnly: true, order: 2 },
   'related-unit': { modes: LATER, reached: CHECKED, picksTests: true, order: 2 },
   unit: { modes: LATER, reached: CHECKED, order: 2 },
   custom: { modes: CHECKED, order: 2 },
-  'e2e-own': { modes: ['own', 'check'], picksTests: true, ownOnly: true, repeats: true, order: 3 },
+  'e2e-own': { modes: ['own', 'check'], picksTests: true, ownOnly: true, order: 3 },
   e2e: { modes: LATER, reached: CHECKED, picksTests: true, order: 3 },
   docker: { modes: CHECKED, order: 4 },
   scan: { modes: CHECKED, order: 5 },
@@ -56,7 +56,7 @@ const RECORDS = [
 const DEFAULTS = {
   sliceTests: 'reached',
   checkpointEvery: 0,
-  repeats: 5,
+  repeats: { least: 3, most: 5, minutes: 10 },
   proofRuns: { slice: 5, milestone: 20 },
   maxReruns: 2,
   wideFailure: 3,
@@ -84,7 +84,7 @@ const GROUPS = ['lock', 'watch', 'quiet']
 const STEP_KEYS = new Set([
   ...['id', 'kind', 'cwd', 'command', 'scoped', 'rerun', 'coverageArgs', 'coverageSettings', 'argsIf', 'files', 'sources', 'tests', 'inputs'],
   ...['golden', 'wholeWhen', 'onlyIf', 'runIfMissing', 'modes', 'browsers', 'lock', 'cheap', 'order', 'group', 'needs', 'env'],
-  ...['stopAfter', 'program', 'ifMissing', 'off', 'timeoutMinutes', 'proves', 'repeats', 'quiet', 'note'],
+  ...['stopAfter', 'program', 'ifMissing', 'off', 'timeoutMinutes', 'proves', 'repeats', 'filesRead', 'quiet', 'note'],
 ])
 /** Folders and files that any command makes again, so nobody misses them when a lane is closed. */
 const REMADE = [
@@ -136,6 +136,14 @@ export function batches(steps) {
 const unknownPlaceholders = (argv, known) =>
   argv.flatMap((a) => [...a.matchAll(/(?<!\{)\{([a-zA-Z]+)\}/g)].map((m) => m[1])).filter((n) => !known.includes(n))
 
+function hasOneGroup(pattern) {
+  try {
+    return typeof pattern === 'string' && new RegExp(`${pattern}|`).exec('').length === 2
+  } catch {
+    return false
+  }
+}
+
 function checkStep(step, at, say) {
   if (!isObject(step)) return say(`${at} is not an object`)
   if (!/^[a-z0-9][a-z0-9-]*$/.test(step.id ?? '')) say(`${at}: id must be lower-case-with-hyphens`)
@@ -161,8 +169,10 @@ function checkStep(step, at, say) {
   if (step.browsers && !(isStrings(step.browsers.slice) && isStrings(step.browsers.full)))
     say(`${at}: browsers needs two lists, slice and full`)
   if (step.repeats !== undefined && step.repeats !== true && !(Number.isInteger(step.repeats) && step.repeats >= 1))
-    say(`${at}: repeats takes a whole number from 1, or true for the number in verify.repeats`)
+    say(`${at}: repeats takes a whole number from 1, or true for what verify.repeats says`)
   if (step.repeats !== undefined && !KINDS[step.kind]?.ownOnly) say(`${at}: only own-tests and e2e-own steps have repeats: other tests run once`)
+  if (step.filesRead !== undefined && !hasOneGroup(step.filesRead))
+    say(`${at}: filesRead takes a pattern with one group, the number of files that the program says it read, such as "on (\\d+) files"`)
   if (step.quiet && (step.group || step.lock === false || (step.cheap ?? KINDS[step.kind]?.cheap)))
     say(`${at}: a step that measures holds the machine lock and has nothing beside it, so it cannot be cheap and has no group and no "lock": false`)
   if (step.ifMissing && !['fail', 'note'].includes(step.ifMissing)) say(`${at}: ifMissing takes fail or note`)
@@ -212,9 +222,13 @@ export function configProblems(config, parts = []) {
     for (const [key, value] of Object.entries(v[group] ?? {}))
       if (!(key in DEFAULTS[group]) || !(value > 0)) say(`verify.${group}.${key} is no setting, or not a number over 0`)
   const isCount = (n, least) => Number.isInteger(n) && n >= least
-  for (const [key, least] of Object.entries({ repeats: 1, wideFailure: 1, hubLimit: 1, parallel: 1, maxReruns: 0, coverage: 0, checkpointEvery: 0 }))
+  for (const [key, least] of Object.entries({ wideFailure: 1, hubLimit: 1, parallel: 1, maxReruns: 0, coverage: 0, checkpointEvery: 0 }))
     if (v[key] !== undefined && !isCount(v[key], least)) say(`verify.${key} must be a whole number from ${least}`)
   if (v.sliceTests !== undefined && !SLICE_TESTS.includes(v.sliceTests)) say(`verify.sliceTests takes ${SLICE_TESTS.join(' or ')}`)
+  const { least, most, minutes, ...others } = isObject(v.repeats) ? { ...DEFAULTS.repeats, ...v.repeats } : DEFAULTS.repeats
+  const isRange = isObject(v.repeats) && isCount(least, 1) && isCount(most, least) && minutes > 0 && !Object.keys(others).length
+  if (v.repeats !== undefined && !isRange && !isCount(v.repeats, 1))
+    say('verify.repeats takes least, most (whole numbers from 1) and minutes, such as { "least": 3, "most": 5, "minutes": 10 }, or one whole number')
   const proof = v.proofRuns ?? DEFAULTS.proofRuns
   const isProof = isObject(proof) && Object.entries(proof).every(([key, n]) => key in DEFAULTS.proofRuns && isCount(n, 1))
   if (!isCount(proof, 1) && !isProof) say('verify.proofRuns takes a whole number from 1 for slice and for milestone, such as { "slice": 5, "milestone": 20 }')
@@ -277,6 +291,8 @@ export function withDefaults(config, parts = []) {
   for (const group of GROUPS) verify[group] = { ...DEFAULTS[group], ...verify[group] }
   const { proofRuns: proof } = verify // one number counts for both
   verify.proofRuns = isObject(proof) ? { ...DEFAULTS.proofRuns, ...proof } : { slice: proof, milestone: proof }
+  const timesOf = (n) => (isObject(n) ? { ...DEFAULTS.repeats, ...n } : { least: n, most: n })
+  verify.repeats = timesOf(verify.repeats)
   const all = [{ file: CONFIG_FILE, data: verify }, ...parts]
   const joined = (key) => [...new Set([config, ...parts.map((p) => p.data)].flatMap((d) => d.scan?.[key] ?? []))]
   const scan = { semgrepRules: joined('semgrepRules'), files: joined('files') }
@@ -293,7 +309,7 @@ export function withDefaults(config, parts = []) {
       cwd: '.', files: [], sources: [], needs: [], env: {}, argsIf: {}, ifMissing: 'fail', group: null, order: kind.order,
       lock: !cheap, proves: step.kind !== 'scan',
       ...step,
-      modes: modesOf(step, verify.sliceTests), repeats: (step.repeats ?? kind.repeats) === true ? verify.repeats : (step.repeats ?? 1),
+      modes: modesOf(step, verify.sliceTests), repeats: (step.repeats ?? kind.ownOnly) === true ? verify.repeats : timesOf(step.repeats ?? 1),
       judges: judgesOf(step, scan), cheap, index: i, picksTests: Boolean(kind.picksTests), ownOnly: Boolean(kind.ownOnly),
     }
   })

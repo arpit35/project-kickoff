@@ -99,7 +99,7 @@ Changing a piece needs an ADR and the owner's yes. The exact versions are in `uv
 
 - A test for each role on every route, also for the one who must be refused.
 - A test that holds a list to the code (every route asks who the caller is, every call to an outside service has a deadline, every POST with an effect takes an idempotency key) reads the app's own tables of routes and settings,
-  starts nothing, and is a guard: the validator's check runs it among the cheap checks, before the long ones. One that needs a database is an integration test.
+  starts nothing, and is a guard: every check runs it among the cheap ones, before the long ones. One that needs a database is an integration test.
 - The HTTP client that the tests share holds every error answer it meets to the contract: problem+json, a code from the catalogue, a status that the document declares for this route.
 - A test carries the name of what it is about, because a slice finds its older tests by imports and by name: `test_items*.py` for `items.py`, `tests/integration/test_*migration*.py` for the migrations. The rules are `areas` in `research/delivery/steps/backend-python.json`.
 - That something stays quick with more data is tested by counting queries and calls, not with a clock. Only a promise in milliseconds needs a timing suite.

@@ -43,7 +43,7 @@
   "verify": {
     "sliceTests": "reached",
     "checkpointEvery": 0,
-    "repeats": 5,
+    "repeats": { "least": 3, "most": 5, "minutes": 10 },
     "proofRuns": { "slice": 5, "milestone": 20 },
     "maxReruns": 2,
     "wideFailure": 3,
@@ -131,8 +131,11 @@
         "ifMissing": "note",
         "files": [
           "**/*.{js,jsx,mjs,cjs,ts,tsx,mts,cts,vue,svelte,py,go,rs,java,kt,kts,scala,swift,cs,rb,php,c,cc,cpp,h,hpp,sh,tf,yml,yaml}",
-          "**/*Dockerfile", "!research/**", "!docs/**", "!.claude/**"
+          "**/*Dockerfile", "!research/**", "!docs/**", "!.claude/**", "!**/{build,dist,vendor,test,tests,testsuite}/**",
+          "!**/*_test.go", "!**/*.min.js"
         ],
+        "filesRead": "Ran \\d+ rules? on (\\d+) files?",
+        "note": "A whole scan leaves out what Semgrep's own list names, such as tests/. So does a slice's: it would be red for what CI never reads",
         "command": [
           "semgrep", "scan", "--metrics", "off", "--error", "--severity", "ERROR", "--config={rule}",
           "--exclude=research", "--exclude=docs", "--exclude=.claude", "."

@@ -29,6 +29,25 @@ describe('the builder’s own check', TOGETHER, () => {
     assert.match(skipped.secrets, /no-such-scanner-here is not installed/)
   })
 
+  it('runs every one of them as often as the least at any price, and more often while there is time', async (t) => {
+    for (const [minutes, often] of [[10, 3], [0.0001, 2]]) {
+      const p = sampleProject(t, (verify) => (verify.repeats = { least: 2, most: 3, minutes }))
+      p.repo.write('web/tests/new.test.ts', 'x\n')
+      p.repo.write('web/e2e/team.spec.ts', 'y\n')
+      const r = await p.verify('--own')
+      assert.equal(r.last.final, true, r.out + r.err)
+      const calls = p.repo.calls()
+      assert.equal(argsOf(calls, 'own-unit').length, often)
+      const more = Array(often - 2).fill('--repeat=1')
+      assert.deepEqual(argsOf(calls, 'own-e2e').map((a) => a.at(-1)), ['--repeat=2', ...more], 'a runner that repeats by itself has the least in one go')
+      for (const step of ['own-unit', 'own-e2e']) {
+        const line = r.lines.find((l) => l.step === step)
+        assert.equal(line.repeats, often, step)
+        assert.equal(line.notMore, often === 3 ? undefined : 'run 3 would not have ended within the 0.0001 minutes of verify.repeats')
+      }
+    }
+  })
+
   it('takes a test that fails in a later repeat as a defect', async (t) => {
     const p = sampleProject(t)
     p.repo.write('web/tests/new.test.ts', '2\n')

@@ -185,13 +185,13 @@
     },
     {
       "id": "frontend-own-pictures", "kind": "e2e-own", "cwd": "frontend", "program": "docker", "ifMissing": "note",
-      "onlyIf": ["frontend/package.json", "frontend/e2e/__screenshots__"], "needs": ["frontend-install"], "repeats": 1,
+      "onlyIf": ["frontend/package.json", "frontend/e2e/__screenshots__"], "needs": ["frontend-install"],
       "env": { "PLAYWRIGHT_JUNIT_OUTPUT_FILE": "{report}" },
       "tests": ["frontend/e2e/**/*.visual.spec.ts"], "golden": ["frontend/e2e/__screenshots__/**"],
       "stopAfter": 50,
       "scoped": [
-        "node", "scripts/playwright-docker.ts", "pictures", "{testPattern}", "--max-failures={stopAfter}",
-        "--output={logs}/{step}", "--reporter=line,junit"
+        "node", "scripts/playwright-docker.ts", "pictures", "{testPattern}", "--repeat-each={repeats}",
+        "--max-failures={stopAfter}", "--output={logs}/{step}", "--reporter=line,junit"
       ]
     },
     {

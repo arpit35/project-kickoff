@@ -19,10 +19,13 @@ async function sideBySide(jobs, atOnce) {
 }
 
 /** What a step's line shows: enough to act on, little enough to read. */
-export const stepLine = ({ step, ok, durationS, tests, repeats, attempts, unstable, leftBehind, timedOut, notQuiet, load, failures, moreFailures, log }) => ({
+export const stepLine = ({ step, ok, durationS, tests, filesRead, skipped, repeats, notMore, attempts, unstable, leftBehind, timedOut, notQuiet, load, failures, moreFailures, log }) => ({
   step, ok, durationS,
   ...(tests ? { tests } : {}),
+  ...(filesRead ? { filesRead } : {}),
+  ...(skipped ? { skipped } : {}),
   ...(repeats ? { repeats } : {}),
+  ...(notMore ? { notMore } : {}),
   ...(attempts > 1 ? { attempt: attempts } : {}),
   ...(unstable ? { unstable } : {}),
   ...(leftBehind ? { leftBehind: 'it ended while something it had started was still running; that was ended too' } : {}),
@@ -104,7 +107,7 @@ export async function execute({ state, config, map, folder, env, say }) {
       const stepEnv = lock ? lockEnv(lock.token, env) : env
       const jobs = ready.map((step) => async () => {
         const attempt = (state.steps[step.id]?.attempts ?? 0) + 1
-        records.push(await runStep(run.plans[step.id], step, { folder, slice: state.slice, env: stepEnv, paths, attempt }))
+        records.push(await runStep(run.plans[step.id], step, { folder, slice: state.slice, env: stepEnv, paths, attempt, wasRed: isRed(step.id) }))
       })
       await sideBySide(jobs, config.verify.parallel)
       since.push(...ready.map((s) => s.id))

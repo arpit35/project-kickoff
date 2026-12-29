@@ -316,8 +316,8 @@ function list(plan, verify) {
     const p = byId.get(step.id)
     if (!p) continue
     const commands = p.commands?.map((c) => shownCommand(c.join(' '), 600))
-    const { id, commands: _words, repeats, kept, reasons, copies: _copies, tests: _tests, handed: _handed, mustRun: _must, because: _file, joins: _joins, ...rest } = p
-    say({ step: id, ...rest, ...(kept ? { kept } : {}), ...(repeats > 1 ? { repeats } : {}), ...(reasons ? { tests: reasons } : {}), ...(commands ? { commands } : {}) })
+    const { id, commands: _words, once: _once, repeats, kept, reasons, copies: _copies, tests: _tests, handed: _handed, mustRun: _must, because: _file, joins: _joins, ...rest } = p
+    say({ step: id, ...rest, ...(kept ? { kept } : {}), ...(repeats?.most > 1 ? { repeats } : {}), ...(reasons ? { tests: reasons } : {}), ...(commands ? { commands } : {}) })
   }
   const idsWhere = (isOne) => plan.plans.filter(isOne).map((p) => p.id)
   const planned = (s) => byId.get(s.id) ?? {}
