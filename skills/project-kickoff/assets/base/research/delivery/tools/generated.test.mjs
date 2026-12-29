@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { join } from 'node:path'
 import { after, before, beforeEach, describe, it } from 'node:test'
 
-import { startInTerminal } from './lib/testing-terminal.mjs'
+import { startInTerminal } from './lib/terminal.mjs'
 import { makeRepo, until } from './lib/testing.mjs'
 
 const FILES = { 'web/src/api/client.ts': 'one\r\ntwo\r\n', 'web/src/api/old.ts': 'gone\n', 'web/src/app.ts': 'app\n', 'web/src/api/by-hand.ts': 'mine\n' }

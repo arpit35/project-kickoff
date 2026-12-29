@@ -41,7 +41,7 @@ What is new in the skill, and what a project that is already set up has to do by
 
 - A caller who is refused counts against the limit of their address, once the token was judged: nobody can guess without end, and whoever is signed in at the same address goes on.
 - An email address in an address inside another address is masked. A filter that the code has as well is held to the collector's list of cases in whatever language it is written, and to a time that grows in proportion to the text.
-- `stack-smoke.mjs` brings the database back after Ctrl+C. Before, it left the stack without one. A script that changes something and puts it back is now tested by a real Ctrl+C, and `testing-terminal.mjs` presses it.
+- `stack-smoke.mjs` brings the database back after Ctrl+C. Before, it left the stack without one. A script that changes something and puts it back is now tested by a real Ctrl+C, and `terminal.mjs` presses it.
 - The exact Python stands in `backend/.python-version`, where uv looks for it. A guard holds the tests to it, and `compose-lint.mjs` holds the images to it, as it does with Node.
 
 **A project that took something over by hand**

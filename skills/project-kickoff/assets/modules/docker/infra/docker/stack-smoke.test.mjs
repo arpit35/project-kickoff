@@ -6,7 +6,7 @@ import { PassThrough, Readable } from 'node:stream'
 import { after, describe, it } from 'node:test'
 import { setTimeout as pause } from 'node:timers/promises'
 
-import { startInTerminal } from '../../research/delivery/tools/lib/testing-terminal.mjs'
+import { startInTerminal } from '../../research/delivery/tools/lib/terminal.mjs'
 import { Refusal } from './common.mjs'
 import { main } from './stack-smoke.mjs'
 import { shipped } from './testing.mjs'

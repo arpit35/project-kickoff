@@ -136,7 +136,7 @@ Take it over while no run of `verify.mjs` goes on, and begin an open `--check` a
 | `backend/.python-version` | The guard `test_python_version.py` is red without the file, with a version that has no patch number, or on another Python. `compose-lint.mjs` is red when it stands in the root alone or the image has another version | Write the image's exact version into `backend/.python-version` and run `uv sync`. When uv does not know that version yet, raise uv |
 | Limits for callers | As before | Count a caller who is refused against their address, after the token was judged. A test for each way to be refused, and one that a person signed in at the same address goes on |
 | Filters for secrets that you have changed | They keep their gaps: an address that is escaped twice hides the `@` of an email address | `%(25)*40` in place of `%40`, and the two new cases. A filter in the code reads the list that `node infra/observability/tests/cases.mjs` prints |
-| Scripts of your own that stop, change or create something for a time | As they are. Without a listener Ctrl+C ends a script at once, and its `finally` never runs | Listen, end what runs, put it back; test it with `startInTerminal` from `research/delivery/tools/lib/testing-terminal.mjs` |
+| Scripts of your own that stop, change or create something for a time | As they are. Without a listener Ctrl+C ends a script at once, and its `finally` never runs | Listen, end what runs, put it back; test it with `startInTerminal` from `research/delivery/tools/lib/terminal.mjs` |
 | `machine-lock.mjs`, `prove.mjs`, `matrix-report.mjs` | Used as before | nothing |
 
 ## 1.4.2 → 1.4.3
