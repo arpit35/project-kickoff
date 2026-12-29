@@ -48,6 +48,7 @@ What is new in the skill, and what a project that is already set up has to do by
 
 - After a crash on Windows, `--resume` could refuse because the killed run "is going on". Windows gives the number of a process out again within seconds, and the tools took the next program with that number for the run, even the new run itself. For the same reason a program of somebody else could be ended as a leftover. Whoever began later is now somebody else.
 - On Linux the tools read processor time to a hundredth of a second. `ps` tells whole seconds there, so a program that kept the computer busy looked idle in most short looks, and a run did not name it.
+- The backend's rules name the empty `py.typed` that a new member of its workspace needs. Without it the strict pyright is red at the first import of that member.
 - When a tool under test prints no line of JSON, the test's failure shows what the tool said instead.
 
 **A project that took something over by hand**

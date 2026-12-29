@@ -25,7 +25,7 @@ Changing a piece needs an ADR and the owner's yes. The exact versions are in `uv
 - `apps/<service>/`: one process each (`api`, `worker`). An app holds routes, handlers and wiring, no business rules.
 - `libs/<name>/`: what several apps use: `core` (settings, errors, logs), `db`, `auth`, `jobs`, `storage`, `telemetry`. An app never imports another app.
 - Workspace members are listed by name in `pyproject.toml`, and once more in its `dev` group, so that one `uv sync` installs them all.
-  Add a member in the slice that first needs it.
+  Add a member in the slice that first needs it, with an empty `py.typed` beside its `__init__.py`: without that file pyright takes its imports for a package without types.
 - `tests/unit/`, `tests/integration/`, `tests/contract/`, with shared set-up in `tests/helpers/`. `tests/guards/` holds rules like these to the code.
 - `[tool.uv]` has the `required-version`, which the checks ask for, and `exclude-newer = "3 days"`, against packages that were taken over yesterday. The fix of a hole goes past it with an
   exception (`exclude-newer-package`) and a floor (`constraint-dependencies`); a comment names the advisory and the day both can go.
