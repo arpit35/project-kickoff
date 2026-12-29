@@ -88,7 +88,7 @@ export function statusOf(state) {
   return stillRuns(state.run) ? 'running' : 'cut off'
 }
 
-const FACTS = ['unmapped', 'shared', 'mainFlows', 'leftOut', 'gate', 'measuresAnew', 'handed', 'later', 'notSetUp', 'notInstalled', 'off']
+const FACTS = ['unmapped', 'shared', 'mainFlows', 'leftOut', 'gate', 'measuresAnew', 'handed', 'later', 'notSetUp', 'notInstalled', 'elsewhere', 'off']
 /** What of a step's plan belongs in its record. */
 export const factsOf = (plan) => Object.fromEntries(FACTS.filter((key) => plan[key] !== undefined).map((key) => [key, plan[key]]))
 

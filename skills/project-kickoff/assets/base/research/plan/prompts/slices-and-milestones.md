@@ -84,7 +84,8 @@ below.
    - the licence of the code, also when it is "all rights reserved". Until the owner has chosen, every manifest says
      private and unlicensed; they choose before a repository becomes public.
 9. **`matrix`** for each milestone: everything `plan.testMatrix` names, and what the people in the vision brief use
-   besides. `--strict` asks for whatever is missing without a reason under `leftOut`. No browser and no viewport for a
+   besides. `--strict` asks for whatever is missing without a reason under `leftOut`; with `"on": "windows"` an entry
+   leaves out one browser on one system, as every web project does with WebKit. No browser and no viewport for a
    product without a user interface. A trap you find here (another system, a clone without history) also goes into the
    slice that writes the test.
 10. **The stories.** `examples.json`: a few people with different aims who go through the product and between them use

@@ -179,14 +179,15 @@ in order)
   "e2eScenarios": [{ "id": "M0-1", "title": "…", "steps": ["…", "…"],
                      "expected": ["2: …", "…"] }],   // "2: " is what step 2 brings; without a number: holds at the end
   "matrix": { "browsers": [], "os": ["…"], "viewports": [{ "name": "…", "width": 0, "height": 0 }],
-              "leftOut": [{ "what": "…", "why": "…" }], "policy": "…" },
+              "leftOut": [{ "what": "macos", "why": "…" }, { "what": "webkit", "on": "windows", "why": "…" }], "policy": "…" },
   "releaseGate": [],                  // filled in the last milestone of a release
   "status": "planned",                // in_progress, testing, done
   "goNoGo": null }                    // { "verdict": "go", "record": "research/delivery/milestones/M0/gonogo.json" }
 ```
 
 `matrix` holds everything `plan.testMatrix` in `delivery.config.json` names, by the same names; what a milestone cannot
-use stands under `leftOut` with its reason. An entry of `os` begins with the system's name, because CI finds its runner by
+use stands under `leftOut` with its reason: a system, a browser or a size, or with `on` one browser on one system, which
+stays in the lists because the other systems have it. An entry of `os` begins with the system's name, because CI finds its runner by
 it: `windows`, or `windows (Python 3.13)`. `browsers` and `viewports` stay empty for a product without a user interface.
 
 **Stories** (`examples.json` and `recommended-flow.json`)
@@ -231,7 +232,7 @@ Under `plan` in `research/delivery/delivery.config.json`. Every one has a defaul
 | Setting | Default | What it does |
 | --- | --- | --- |
 | `folders` | `{ "app": "frontend", "site": "site" }` | The parts with a user interface and design rules of their own, any number, each with its folder; `"."` is the whole repository. A part is one design, not one program: two native apps that look the same are one, with the folder above both. A slice with `uiTooling` for one may not write in another. `uiSkills`, beside `plan`, names the design skill of each. When `docs/design/<part>.md` has a section "Notes for a brief", every brief of that part brings its notes |
-| `testMatrix` | none; the scaffold writes Windows, Linux and macOS, Chromium, Firefox and WebKit, and sizes from a small phone to a wide desktop | Where every milestone is tested. `--strict` asks each milestone's `matrix` for all of it, or for a reason under `leftOut`. Change it here when the whole product differs, for example `systems` of `android` and `ios` for a phone app. `tests` of a size: `all` runs every browser test there, `layout` only what the width can break |
+| `testMatrix` | none; the scaffold writes Windows, Linux and macOS, Chromium, Firefox and WebKit, and sizes from a small phone to a wide desktop | Where every milestone is tested. `--strict` asks each milestone's `matrix` for all of it, or for a reason under `leftOut`. WebKit on Windows is the one pair to leave out in every web project: nobody uses it there. Change it here when the whole product differs, for example `systems` of `android` and `ios` for a phone app. `tests` of a size: `all` runs every browser test there, `layout` only what the width can break |
 | `design`, beside `plan` | `{ "record": null, "pictureLimitMB": 10 }` | `record` is the folder of the design of record; `null` finds it through the line "Design of record" of the design's README. `pictureLimitMB` is how much of the pictures the review page takes into its one file; the page beside it has them all |
 | `kinds` | `infra`, `frontend`, `backend`, `fullstack`, `product`, `docs`, `tooling` | What a slice mostly is. `product` fits a tool, a library or a game. `docs` needs no tests, and `fix` always exists |
 | `language` | `en` | The language of the plan's texts. Another one switches off the checks for "Given … when … then …" and for vague words, which know English only |

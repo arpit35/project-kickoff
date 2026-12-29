@@ -27,7 +27,7 @@ Everything lands in `.github/`. Do not add a `README.md` there: GitHub would sho
 | `workflows/compose-smoke.yml` | Called by `ci.yml`: starts the local stack from nothing, asks each app whether it is ready, and runs the commands under `stack.after` |
 | `workflows/images.yml` | Called by `ci.yml`: builds and scans the images. Publishes and signs them only once the owner has turned that on |
 | `workflows/e2e-matrix.yml` | By hand only: a milestone's scenarios on the systems and browsers of its `matrix`. Each job keeps its JUnit report under its system's name, for `matrix-report.mjs` |
-| `scripts/` | What the workflows run, each with a test: `ci-changes`, `ci-gate`, `e2e-cells`, `actions-pinned`, `images-pinned`, `workflow-permissions`, `scanner-exceptions`, `minutes`, `run-commands`. No dependencies; each explains itself with `--help`. `own-rules.test.mjs` holds the workflows to what the owner decided |
+| `scripts/` | What the workflows run, each with a test: `ci-changes`, `ci-gate`, `e2e-cells`, `ci-image`, `actions-pinned`, `images-pinned`, `workflow-permissions`, `scanner-exceptions`, `minutes`, `run-commands`. No dependencies; each explains itself with `--help`. `own-rules.test.mjs` holds the workflows to what the owner decided |
 | `scanners/` | The settings of the secret and dependency scanners, and the list of accepted risks (empty) |
 | `renovate.json`, `CODEOWNERS`, templates | Updates as pull requests; who must review the files that decide how all others are checked; forms for issues and pull requests |
 
@@ -222,7 +222,11 @@ release. What was left out waits and is named; by the release every cell has run
 | Semgrep | Risky patterns in our own code | The severities in `security.blocks`. `verify.mjs` asks for the same, except HIGH and CRITICAL, two newer names that Semgrep's own option does not know: such a finding shows first in CI |
 | Trivy | Known holes in dependencies and images, risky settings in container and infrastructure files | Serious ones that have a fix |
 | actionlint | Mistakes in the workflows: an output that nobody writes, a wrong expression, a fault in a shell line | Always |
+| Renovate's own check | A mistake in `renovate.json`, which would stop all updates in silence | Always |
 | The scripts here, and `compose-lint.mjs` of the docker module | Unpinned actions and images, permissions nobody uses, Compose files against the rules | Always |
+
+Each of these is also a step of `verify.mjs`, at the latest in the milestone's pass, so that no push turns red for something nobody looked at before. `ci-image.mjs` runs actionlint and Renovate's check in the image that `security.yml` names. A test holds the two
+to each other: a scanner that you add to the workflow needs its step.
 
 A slice answers for what it brought in. A hole that was published overnight in an old dependency is a note for the coordinator, who has it fixed before the milestone's pass, where everything blocks.
 

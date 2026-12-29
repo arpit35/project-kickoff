@@ -123,7 +123,22 @@ describe('the checkpoint', TOGETHER, () => {
     const p = sampleProject(t, lean((verify) => (verify.checkpointEvery = 0)))
     p.repo.write('web/src/lib/day.ts', 'export const day = 2\n')
     const { last } = await p.verify('--check', '--list-steps')
-    assert.deepEqual([last.leftToCheckpoint, last.leftToMilestone], [[], ['guards', 'unit', 'api', 'e2e', 'crawl']])
+    assert.deepEqual([last.leftToCheckpoint, last.leftToMilestone], [undefined, ['guards', 'unit', 'api', 'e2e', 'crawl']])
+    assert.doesNotMatch((await p.repo.run('verify', ['--help'])).out, /checkpoint/i)
+    const more = [[], ['--slice', 'M1'], ['--slice', 'M1', '--list-steps'], ['--slice', 'M1', '--after-fix']]
+    for (const words of more) {
+      const r = await p.repo.run('verify', ['--checkpoint', ...words])
+      assert.equal(r.code, 2, r.out)
+      assert.match(r.err, /this project has no checkpoints: verify\.checkpointEvery is 0\. The milestone's pass is the first run of everything/)
+    }
+    assert.deepEqual(p.repo.calls(), [])
+  })
+
+  it('is in the help and in the list of who runs what where the project has it', async (t) => {
+    const p = sampleProject(t, lean())
+    p.repo.write('web/src/lib/day.ts', 'export const day = 2\n')
+    assert.match((await p.repo.run('verify', ['--help'])).out, /--checkpoint {2,}every test/)
+    assert.deepEqual((await p.verify('--check', '--list-steps')).last.leftToCheckpoint, ['guards', 'unit', 'api', 'e2e'])
   })
 })
 
@@ -154,6 +169,50 @@ describe('a milestone that runs everything once', TOGETHER, () => {
     const calls = p.repo.calls()
     assert.deepEqual(argsOf(calls, 'e2e').map(plain), [['e2e/team.spec.ts', '--project=two'], ['e2e/main.spec.ts', '--project=one', '--project=two']])
     assert.deepEqual(argsOf(calls, 'unit').map((a) => a[0]), ['related'])
+  })
+
+  it('runs a failed test no more at a size that the project has given up since, and says which are gone and which nobody has run', async (t) => {
+    const testMatrix = (...sizes) => ({ browsers: ['web'], viewports: sizes.map((name) => ({ name })) })
+    const sized = (p, ...sizes) => {
+      const config = JSON.parse(p.repo.read('research/delivery/delivery.config.json'))
+      p.repo.write('research/delivery/delivery.config.json', { ...config, plan: { testMatrix: testMatrix(...sizes) } })
+    }
+    const p = sampleProject(t, lean((verify, { e2e }) => {
+      noScanner(verify)
+      e2e.browsers = { slice: ['web-phone'], full: ['*'] }
+    }))
+    sized(p, 'phone', 'tablet', 'desktop')
+    p.repo.fake('e2e', { red: true, cases: failure('e2e/team.spec.ts', 'web-phone') + failure('e2e/team.spec.ts', 'web-tablet') + failure('e2e/habits.spec.ts', 'web-tablet') })
+    assert.deepEqual((await milestone(p)()).last.red, ['e2e'])
+    p.repo.calls()
+    p.repo.fake('e2e', {})
+    sized(p, 'phone', 'desktop', 'wide')
+    p.repo.write('web/e2e/team.spec.ts', '// repaired\n')
+    const r = await milestone(p)('--after-fix')
+    assert.deepEqual(argsOf(p.repo.calls(), 'e2e').map(plain), [['e2e/habits.spec.ts', 'e2e/team.spec.ts', '--project=web-phone']], r.out + r.err)
+    assert.deepEqual([r.last.goneCells, r.last.newCells], [['web-tablet'], ['web-wide']])
+    const { goneCells } = JSON.parse(p.repo.read('research/delivery/logs/M1/summary-full.json'))
+    assert.deepEqual(goneCells, ['web-tablet'], 'it stays in the record')
+  })
+
+  it('runs a test in every browser when it had failed only at a size that is gone', async (t) => {
+    const p = sampleProject(t, lean((verify, { e2e }) => {
+      noScanner(verify)
+      e2e.browsers = { slice: ['web-phone'], full: ['web-*'] }
+    }))
+    const sized = (...sizes) => {
+      const config = JSON.parse(p.repo.read('research/delivery/delivery.config.json'))
+      p.repo.write('research/delivery/delivery.config.json', { ...config, plan: { testMatrix: { browsers: ['web'], viewports: sizes.map((name) => ({ name })) } } })
+    }
+    sized('phone', 'tablet')
+    p.repo.fake('e2e', { red: true, cases: failure('e2e/team.spec.ts', 'web-tablet') })
+    await milestone(p)()
+    p.repo.calls()
+    p.repo.fake('e2e', {})
+    sized('phone')
+    p.repo.write('web/e2e/team.spec.ts', '// repaired\n')
+    await milestone(p)('--after-fix')
+    assert.deepEqual(argsOf(p.repo.calls(), 'e2e').map(plain), [['e2e/team.spec.ts', '--project=web-*']])
   })
 
   it('keeps what each of two calls has left behind, and counts both', async (t) => {

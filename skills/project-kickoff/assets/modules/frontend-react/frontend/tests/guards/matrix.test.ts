@@ -1,7 +1,7 @@
 // The browser tests run at the sizes and in the browsers of the plan, and the checks call the projects by names that
 // exist: a project that nobody has would be a check that runs nothing.
 import { existsSync, globSync, readFileSync } from 'node:fs'
-import { dirname, isAbsolute, resolve } from 'node:path'
+import { dirname, isAbsolute, matchesGlob, resolve } from 'node:path'
 
 import { describe, expect, it } from 'vitest'
 
@@ -9,6 +9,8 @@ import { BROWSERS, EVERYDAY, matrixFrom, projectsOf, type Size, SIZES, testsAt }
 import settings from '../../playwright.config'
 
 const delivery = resolve(import.meta.dirname, '../../../research/delivery')
+type Step = { id: string; kind: string; systems?: string[]; browsers?: { slice?: string[]; full?: string[] } }
+const partOf = <T>(name: string): T => JSON.parse(readFileSync(resolve(delivery, 'steps', name), 'utf8'))
 const names: string[] = projectsOf({ browsers: BROWSERS, sizes: SIZES }).map(({ name }) => name)
 
 describe("the project's own matrix", () => {
@@ -17,11 +19,27 @@ describe("the project's own matrix", () => {
     expect(SIZES.find(({ name }) => EVERYDAY.endsWith(`-${name}`))?.tests).toBe('all')
   })
 
+  // The browsers are divided between steps, so one that stands in none would run nowhere, and nobody would see it.
+  it('runs every browser at every size at a milestone, each once', () => {
+    const { steps } = partOf<{ steps: Step[] }>('frontend-react.json')
+    const everywhere = steps.filter(({ kind, browsers, systems }) => kind === 'e2e' && browsers && !systems)
+    const runs = (name: string) =>
+      everywhere.filter(({ browsers }) => browsers?.full?.some((each) => matchesGlob(name, each))).length
+    expect(names.filter((name) => runs(name) !== 1)).toEqual([])
+  })
+
+  const hasCi = existsSync(resolve(delivery, 'steps/frontend-react.ci.json'))
+  it.skipIf(!hasCi)('runs in Linux too what CI runs there, before anything is pushed', () => {
+    const { steps } = partOf<{ steps: Step[] }>('frontend-react.json')
+    const { checks } = partOf<{ checks: { name: string; browsers?: string[] }[] }>('frontend-react.ci.json')
+    const ofCi = checks.flatMap(({ browsers = [] }) => browsers).map((browser) => `${browser}-*`)
+    const inLinux = steps.filter(({ id }) => id === 'frontend-e2e-linux' || id === 'frontend-e2e-webkit')
+    expect(inLinux.flatMap(({ browsers }) => browsers?.full ?? [])).toEqual(expect.arrayContaining(ofCi))
+  })
+
   it('has every project that a step names', () => {
-    const used = globSync('steps/*.json', { cwd: delivery }).flatMap((file) => {
-      const { steps = [] }: { steps?: { browsers?: { slice?: string[]; full?: string[] } }[] } = JSON.parse(
-        readFileSync(resolve(delivery, file), 'utf8'),
-      )
+    const used = globSync('*.json', { cwd: resolve(delivery, 'steps') }).flatMap((file) => {
+      const { steps = [] } = partOf<{ steps?: Step[] }>(file)
       return steps.flatMap(({ browsers }) => [...(browsers?.slice ?? []), ...(browsers?.full ?? [])])
     })
     expect(used.filter((name) => !name.includes('*') && !names.includes(name))).toEqual([])

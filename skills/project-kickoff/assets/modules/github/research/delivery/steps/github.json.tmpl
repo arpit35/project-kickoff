@@ -24,7 +24,35 @@
       "inputs": [".github/workflows/**"],
       "command": ["node", ".github/scripts/workflow-permissions.mjs"]
     },
+    {
+      "id": "ci-workflows", "kind": "docker", "ifMissing": "note", "program": "docker",
+      "note": "The mistakes of a workflow (an output that nobody writes, a fault in a shell line) would show only after the push",
+      "onlyIf": [".github/scripts/ci-image.mjs"],
+      "inputs": [".github/workflows/**"],
+      "command": ["node", ".github/scripts/ci-image.mjs", "actionlint", "-color"]
+    },
+<!-- only: update-bot -->
+    {
+      "id": "update-bot-settings", "kind": "docker", "ifMissing": "note", "program": "docker",
+      "onlyIf": [".github/scripts/ci-image.mjs", ".github/renovate.json"],
+      "inputs": [".github/renovate.json"],
+      "command": [
+        "node", ".github/scripts/ci-image.mjs", "renovate", "--entrypoint", "renovate-config-validator", "--strict",
+        "--no-global", ".github/renovate.json"
+      ]
+    },
+<!-- /only -->
 <!-- only: dependency-scan -->
+    {
+      "id": "risky-settings", "kind": "scan", "program": "trivy", "ifMissing": "note",
+      "note": "Dockerfiles and infrastructure code, as CI looks at them",
+      "onlyIf": [".github/scanners/trivy.yaml"],
+      "inputs": ["**/*Dockerfile*", "infra/**", ".github/scanners/**"],
+      "command": [
+        "trivy", "config", "--config", ".github/scanners/trivy.yaml", "--quiet", "--skip-dirs", "**/node_modules",
+        "--skip-dirs", "**/.venv", "--skip-dirs", ".claude", "--skip-dirs", "research", "."
+      ]
+    },
     {
       "id": "accepted-risks", "kind": "static", "proves": false,
       "onlyIf": [".github/scripts/scanner-exceptions.mjs"],

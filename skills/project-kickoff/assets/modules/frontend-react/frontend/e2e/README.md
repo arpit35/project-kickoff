@@ -64,12 +64,16 @@ Each cost somebody a day. A test that fails only sometimes usually has one of th
 - **"It stands still", told by a clock.** On a busy computer nothing is drawn for a second, and nothing has moved. Wait for the state itself. Where only stillness tells it, count drawn frames (`requestAnimationFrame`), never ticks of `setTimeout`,
   with one end for a browser that draws no more: WebKit on Windows does that at times.
 - **Windows, Chromium: `ERR_NO_BUFFER_SPACE` or `ERR_ADDRESS_IN_USE`.** The machine has no local ports left, after thousands of short connections. Try the connection again, not the test, and use fewer workers.
+- **WebKit runs in the Linux container**: `node frontend/scripts/playwright-docker.ts test --project='webkit-*'`, with a file, `-g` and `--repeat-each` as you need them. A milestone does it by itself (`frontend-e2e-webkit`), on Windows never, because nobody uses it there
+  and it has faults of its own. What this list says about WebKit on Windows is for somebody who tries it by hand. Who works on a Mac has the better one at hand: there `frontend-e2e` may take `webkit-*` as well, and `frontend-e2e-webkit` goes.
+- **Windows, WebKit or Firefox: a test runs out of time while every step of its trace is only slow.** Too many browsers at once. `frontend/scripts/lib/workers.ts` holds a whole run to a quarter of the processors as soon as one of the two is asked for, at however many sizes. `--workers`
+  takes that away, and so do two runs side by side.
 - **WebKit for Windows is not Safari.** Codecs, storage and touch differ. Ask the engine what it can (`'x' in window`), never its name. Safari itself needs a Mac.
 - **WebKit on a Mac** steps over buttons and links with Tab. `tabKey(page)` in `helpers/run.ts` gives the right key.
 - **Windows, Firefox: nothing moves for seconds**, soon after the browser has started: it writes a cache, and everything waits. `FIREFOX` in `playwright.config.ts` stops that. A script that starts
   Firefox itself needs the same setting.
 - **Firefox** needs several times the processor, so it has one worker. With touch it does not always finish a change of the size of an open page: set the size before the page opens.
-- **The first page of a run is slow**, because the browser is still starting. Never measure time on it.
+- **The first page of a run is slow**, because the browser is still starting, in a fresh container for half a minute. `awake` in `helpers/test.ts` opens one before a worker's first test. Never measure time on it.
 - **The clipboard belongs to the machine**, not to the test. Two tests that copy at the same time read each other's text: use the page's own `copy` and `paste` events.
 - **A large file for a test** is written once in a run and shared. Written by each test, it fills the disk and the time.
 - **A blank page and "invalid hook call" on Windows**: Vite was started from `c:\` and finds a package under `C:\`, so React is there twice. Start it from the path as Windows writes it.

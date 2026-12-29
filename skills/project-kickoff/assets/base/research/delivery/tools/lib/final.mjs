@@ -189,6 +189,8 @@ export function notesOf(state, { config, changed }) {
     uncounted: idsWhere((r) => r.counted === false), // no report, so nobody sees how many tests ran
     skippedTests: skipped,
     removedTests: state.removed,
+    goneCells: state.goneCells ?? [], // of plan.testMatrix, given up since the run began
+    newCells: state.newCells ?? [], // and those that came in: no test has run there
     noTestKnownFor: short(union(every('unmapped'), state.untold)),
     testsLeftOut: state.leftOut ?? [], // by the validator, each with the reason
     readLater: short(later), // only by steps that are left to the checkpoint or the milestone

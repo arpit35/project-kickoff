@@ -16,10 +16,13 @@ export function checkMatrix(ctx, where, m) {
     ctx.gap(where, 'has slices with a user interface, but its matrix names no browser and no screen size')
   const all = [...list(wanted.systems), ...list(wanted.browsers), ...sizes]
   const out = new Set()
-  for (const { what, why } of list(leftOut)) {
+  for (const { what, on, why } of list(leftOut)) {
+    const pair = on === undefined ? what : `${what} on ${on}`
     if (!all.includes(what)) ctx.error(where, `its matrix leaves out ${JSON.stringify(what)}, which plan.testMatrix does not name`)
-    if (!filled(why)) ctx.gap(where, `its matrix leaves out ${what} without a reason`)
-    out.add(what)
+    if (!filled(why)) ctx.gap(where, `its matrix leaves out ${pair} without a reason`)
+    if (on === undefined) out.add(what)
+    else if (!list(wanted.browsers).includes(what) || !list(wanted.systems).includes(on))
+      ctx.error(where, `its matrix leaves out ${pair}: that takes a browser and a system of plan.testMatrix`)
   }
   const missing = [
     ...(list(os).length ? list(wanted.systems).filter((system) => !os.some((name) => isSystem(name, system))) : []),

@@ -2,13 +2,15 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
 
-import { argsOf, names, sampleProject, TOGETHER } from './lib/testing-sample.mjs'
+import { SYSTEMS } from './lib/config.mjs'
+import { argsOf, fake, names, sampleProject, TOGETHER } from './lib/testing-sample.mjs'
 
 const plan = (more = {}) => ({ milestones: [{ id: 'M1', status: 'testing', release: 'R1', ...more }, { id: 'M2', status: 'planned', release: 'R1', releaseGate: ['x'] }] })
-function pass(t, milestones = plan()) {
+function pass(t, milestones = plan(), change = () => {}) {
   const p = sampleProject(t, (verify) => {
     verify.steps = verify.steps.filter((s) => s.id !== 'secrets')
     verify.notChecked = [{ files: ['.gitignore', 'fake.mjs'], why: 'they belong to the test' }]
+    change(verify)
   })
   p.repo.write('research/plan/milestones.json', milestones)
   p.of = (id) => (...args) => p.repo.run('verify', ['--slice', id, ...args])
@@ -77,6 +79,33 @@ describe('the pass of a milestone', TOGETHER, () => {
     assert.equal((await run('--full')).code, 2, 'and that one is the last')
     p.repo.write('research/plan/milestones.json', { milestones: [{ ...plan().milestones[1], goNoGo: { verdict: 'no-go' } }] })
     assert.equal((await run('--full')).code, 0)
+  })
+
+  it('has a step that only some systems need: elsewhere it is no part of the run, and says why', async (t) => {
+    const here = SYSTEMS[process.platform] ?? process.platform
+    const others = Object.values(SYSTEMS).filter((s) => s !== here)
+    const p = pass(t, plan(), (verify) => {
+      const step = { kind: 'e2e', modes: ['full'], cwd: 'web', tests: ['web/e2e/*.spec.ts'], browsers: { slice: [], full: ['linux'] } }
+      verify.steps.push({ ...step, id: 'ci-here', systems: [here, others[0]], command: fake('ci-here'), scoped: fake('ci-here', '{test}') })
+      verify.steps.push({ ...step, id: 'ci-there', systems: others, command: fake('ci-there'), scoped: fake('ci-there', '{test}') })
+    })
+    const run = p.of('M1')
+    // It can be asked for by name, before the rest or after it, and is a part of the one record.
+    await run('--full', '--steps', 'ci-here')
+    assert.deepEqual(p.names(), ['ci-here'])
+    const r = await run('--full')
+    assert.deepEqual([r.last.final, r.last.complete], [true, true], r.out + r.err)
+    assert.ok(!p.names().some((name) => name.startsWith('ci-')))
+    const { steps } = JSON.parse(p.repo.read('research/delivery/logs/M1/summary-full.json'))
+    assert.equal(steps['ci-here'].ok, true)
+    assert.match(steps['ci-there'].skipped, new RegExp(`only for ${others.join(' and ')}, and this is ${here}`))
+    p.repo.write('web/src/features/team/team.ts', 'export const team = 2\n')
+    const list = await run('--full', '--after-fix', '--list-steps')
+    assert.deepEqual(list.last.notRunAgain.filter((line) => line.startsWith('ci-')), ['ci-here: 3 of its 4 test files'])
+    p.repo.write('web/src/lib/day.ts', 'export const day = 2\n')
+    const inSlice = await p.repo.run('verify', ['--slice', 'S-001', '--check', '--list-steps'])
+    assert.ok(!inSlice.last.leftToMilestone.includes('ci-there'))
+    assert.ok(inSlice.last.leftToMilestone.includes('ci-here'))
   })
 
   it('is another one at each checkpoint, but not while the last is red or nothing has changed', async (t) => {

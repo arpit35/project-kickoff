@@ -1,5 +1,6 @@
 import { type BrowserContext, expect, type Page, type Request, test as base } from '@playwright/test'
 
+import { BROWSER } from '../../limits'
 import { ALSO_ALLOWED, API_URL, callProblem, readOperations } from './api-guard'
 import { noteWebKit } from './webkit-leftovers'
 
@@ -59,7 +60,19 @@ type Fixtures = {
   faults: Faults
 }
 
-export const test = base.extend<Fixtures>({
+export const test = base.extend<Fixtures, { awake: undefined }>({
+  /**
+   * The browser has opened a page before the first test of a worker begins. In a fresh container all of it has still to be
+   * read from the disk: WebKit once needed 25 seconds for that, and they were missing in the first tests.
+   */
+  awake: [
+    async ({ browser }, provide) => {
+      const page = await browser.newPage()
+      await page.close()
+      await provide(undefined)
+    },
+    { scope: 'worker', auto: true, timeout: BROWSER.test },
+  ],
   firstVisit: [false, { option: true }],
   faults: [
     async ({ browser, context, baseURL, javaScriptEnabled, firstVisit }, provide, info) => {

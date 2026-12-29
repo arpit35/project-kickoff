@@ -33,6 +33,16 @@ test('every milestone is tested on all systems, browsers and sizes of the settin
   assert.match(tested(t, ([m]) => (m.matrix.leftOut = [{ what: 'opera', why: 'Nobody has it.' }])).stderr, /leaves out "opera", which plan\.testMatrix does not name/)
 })
 
+test('one browser is left out on one system, with its reason, and only a browser of the setting on a system of it', (t) => {
+  const leave = (one) => tested(t, ([m]) => (m.matrix.leftOut = [{ what: 'webkit', on: 'windows', why: 'Nobody uses it there.', ...one }]))
+  assert.equal(leave({}).status, 0, 'the browser itself stays in the matrix, for the other systems')
+  assert.match(leave({ why: '' }).stderr, /leaves out webkit on windows without a reason/)
+  for (const wrong of [{ on: 'beos' }, { what: 'macos' }, { what: 'phone' }, { on: '' }])
+    assert.match(leave(wrong).stderr, /leaves out .* on .*: that takes a browser and a system of plan\.testMatrix/, JSON.stringify(wrong))
+  const twice = tested(t, ([m]) => Object.assign(m.matrix, { browsers: ['chromium', 'firefox'], leftOut: [{ what: 'webkit', on: 'windows', why: 'Nobody.' }] }))
+  assert.match(twice.stderr, /its matrix lacks webkit/, 'left out on one system is not left out everywhere')
+})
+
 test('a matrix without browsers fits a product without screens, and nothing else', (t) => {
   const bare = ([m]) => Object.assign(m.matrix, { browsers: [], viewports: [] })
   assert.equal(tested(t, bare).status, 0)

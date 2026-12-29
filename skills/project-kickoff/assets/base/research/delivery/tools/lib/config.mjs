@@ -18,6 +18,9 @@ export const SLICE_TESTS = ['own', 'reached']
 /** A run of everything the settings have, whatever changed. The checkpoint's has one browser and nothing that measures. */
 export const isWhole = (mode) => mode === 'checkpoint' || mode === 'full'
 
+/** The systems a step can be for, by Node's names for them. */
+export const SYSTEMS = { win32: 'windows', linux: 'linux', darwin: 'macos' }
+
 const CHECKED = ['check', 'checkpoint', 'full']
 const LATER = ['checkpoint', 'full']
 /**
@@ -83,7 +86,7 @@ const DEFAULTS = {
 const GROUPS = ['lock', 'watch', 'quiet']
 const STEP_KEYS = new Set([
   ...['id', 'kind', 'cwd', 'command', 'scoped', 'rerun', 'coverageArgs', 'coverageSettings', 'argsIf', 'files', 'sources', 'tests', 'inputs'],
-  ...['golden', 'wholeWhen', 'onlyIf', 'runIfMissing', 'modes', 'browsers', 'lock', 'cheap', 'order', 'group', 'needs', 'env'],
+  ...['golden', 'wholeWhen', 'onlyIf', 'runIfMissing', 'modes', 'systems', 'browsers', 'lock', 'cheap', 'order', 'group', 'needs', 'env'],
   ...['stopAfter', 'program', 'ifMissing', 'off', 'timeoutMinutes', 'proves', 'repeats', 'filesRead', 'dockerMemoryGB', 'quiet', 'note'],
 ])
 /** Folders and files that any command makes again, so nobody misses them when a lane is closed. */
@@ -164,6 +167,8 @@ function checkStep(step, at, say) {
     if (step[key] !== undefined && !isStrings(step[key])) say(`${at}: ${key} must be a list of texts`)
   if (step.modes && !(isStrings(step.modes) && step.modes.every((m) => MODES.includes(m))))
     say(`${at}: modes takes ${MODES.join(', ')}`)
+  if (step.systems && !(isStrings(step.systems) && step.systems.length && step.systems.every((s) => Object.values(SYSTEMS).includes(s))))
+    say(`${at}: systems takes ${Object.values(SYSTEMS).join(', ')}, the computers that the step is for`)
   if (KINDS[step.kind]?.picksTests && !step.tests) say(`${at}: a ${step.kind} step needs tests, the patterns of its test files`)
   if (step.runIfMissing && !step.inputs) say(`${at}: runIfMissing needs inputs, the files that decide what is installed`)
   if (step.browsers && !(isStrings(step.browsers.slice) && isStrings(step.browsers.full)))

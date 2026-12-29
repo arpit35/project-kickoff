@@ -60,6 +60,19 @@ describe('the jobs of a milestone', () => {
     assert.equal(cells({}, leftOut('windows')).length, 2 * 2 * 2)
   })
 
+  it('leave one browser out on one system, and have none for a choice that is left out', () => {
+    const plan = matrix(['linux', 'macos (15)'], ['chromium', 'webkit'])
+    plan.milestones[0].matrix.leftOut = [{ what: 'webkit', on: 'macos', why: 'x' }]
+    assert.deepEqual(
+      [...new Set(cells({}, plan).map(({ name }) => name.replace(/ \(\d of \d\)$/, '')))],
+      ['linux, chromium', 'linux, webkit', 'macos (15), chromium'],
+    )
+    assert.throws(
+      () => cells({ systems: 'macos', browsers: 'webkit' }, plan),
+      /leaves out everything that was asked for/,
+    )
+  })
+
   it('find the runner by the name a system begins with, and can be narrowed by it', () => {
     const plan = matrix(['linux (runtime 3.11)', 'Linux (runtime 3.14)', 'macos'], ['chromium'])
     assert.deepEqual([...new Set(cells({}, plan).map((cell) => cell.runner))], ['linux-runner', 'mac-runner'])

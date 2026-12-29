@@ -100,6 +100,18 @@ describe('the matrix that was really run', () => {
     assert.equal((await ask()).code, 2, 'no cell at all is no pass')
   })
 
+  it('has no cell for a browser that is left out on one system, and says why', async () => {
+    const leftOut = [{ what: 'webkit', on: 'windows', why: 'nobody uses it there' }]
+    plan({ ...matrix, os: ['windows (11)', 'linux'], leftOut })
+    put({ 'windows.xml': report(...PROJECTS.filter((p) => p.startsWith('chromium')).map((p) => suite(p, GOOD))), 'linux.xml': everywhere() })
+    const r = await ask()
+    assert.equal(r.code, 0, r.out + r.err)
+    assert.match(r.out, /6 of 6 cells passed/)
+    assert.match(r.out, /left out: webkit on windows, because nobody uses it there/)
+    assert.doesNotMatch(r.out, /windows \(11\) \| webkit/)
+    assert.equal((await ask('--systems', 'windows', '--browsers', 'webkit')).code, 2, 'no cell at all is no pass')
+  })
+
   it('has one cell for each system of a product without screens, also for two kinds of one system', async () => {
     plan({ os: ['windows (Python 3.13)', 'windows (Python 3.14)', 'linux'], browsers: [], viewports: [] })
     const one = report('<testsuite name="pytest" hostname="a-machine"><testcase classname="tests.test_flow" name="test_M0_1"/><testcase classname="tests.test_other" name="test_x"/></testsuite>')

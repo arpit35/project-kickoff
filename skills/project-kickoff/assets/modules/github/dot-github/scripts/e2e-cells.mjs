@@ -66,24 +66,29 @@ export function cellsOf({ milestone: id, systems, browsers }, plan, config, exis
   if (!milestone) throw new UsageError(`e2e-cells: ${id} is not a milestone of ${PLAN}`)
   const { os = [], browsers: named = [], leftOut = [] } = milestone.matrix ?? {}
   // Whoever left it out had a reason, often its price, and a matrix that says both would pay for it all the same.
-  const both = leftOut.find(({ what }) => [...os, ...named].some((entry) => begins(entry, what)))
+  const both = leftOut.find(({ what, on }) => !on && [...os, ...named].some((entry) => begins(entry, what)))
   if (both) throw new UsageError(`e2e-cells: the matrix of ${id} names ${both.what} and leaves it out as well`)
   if (!os.length) throw new UsageError(`e2e-cells: the matrix of ${id} names no system`)
   if (!named.length && JSON.stringify([scenarios.install, scenarios.run]).includes('{browser}')) {
     throw new UsageError(`e2e-cells: the commands of the scenarios use {browser}, but the matrix of ${id} names none`)
   }
   const chosen = choose(named, browsers, 'browsers')
-  return choose(os, systems, 'systems').flatMap((system) => {
+  // `on` leaves one browser out on one system, for example WebKit on Windows.
+  const isOut = (browser, system) => leftOut.some(({ what, on }) => on && begins(browser, what) && begins(system, on))
+  const cells = choose(os, systems, 'systems').flatMap((system) => {
     const runner =
       scenarios.runners[system] ?? scenarios.runners[Object.keys(scenarios.runners).find((key) => begins(system, key))]
     if (!runner) throw new UsageError(`e2e-cells: scenarios.runners has no runner for ${system}`)
-    return (chosen.length ? chosen : ['']).flatMap((browser) => {
+    const here = chosen.filter((browser) => !isOut(browser, system))
+    return (chosen.length ? here : ['']).flatMap((browser) => {
       const name = browser ? `${system}, ${browser}` : system
       const keep = [...new Set([...(scenarios.keep ?? []), scenarios.report])]
       const jobs = jobsOf({ ...scenarios, name, runner, keep, browsers: [browser] }, config, exists, { milestone: id })
       return jobs.map((job) => ({ ...job, system, report: scenarios.report, artifact: nameOf(job.name) }))
     })
   })
+  if (!cells.length) throw new UsageError(`e2e-cells: the matrix of ${id} leaves out everything that was asked for`)
+  return cells
 }
 
 export function main(argv, { env = process.env, root = ROOT, config = readConfig(root) } = {}) {

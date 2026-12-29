@@ -237,10 +237,10 @@ When every slice of a milestone is closed (section 2), the coordinator sets it t
 - **Windows or macOS**, from another system: a machine that has it, or a rented runner of a build service. Nothing stands
   in for a Mac.
 <!-- only: screens -->
-- **Browsers**: all engines run on each system. For Linux take Playwright's own image, pinned to the installed version.
-  WebKit on Windows or Linux is Safari's engine without its fonts, video and input, so Safari's users are only covered
-  on macOS. A small screen size is a phone's size and touch, not a phone: open the product on a real one before a
-  release, and go through a main flow once with a screen reader, because no test hears what it says.
+- **Browsers**: Chromium and Firefox on each system. WebKit, Safari's engine, runs in Playwright's own Linux image and
+  never on Windows, where nobody uses it (`leftOut` with `on`). It has not Safari's fonts, video and input, so only a
+  Mac covers Safari's users. A small size is no phone: open the product on a real one before a release, and go through
+  a main flow once with a screen reader, because no test hears what it says.
 <!-- /only -->
 
 Rented Windows and Mac machines cost many times what Linux does, so count first. What does not fit waits and is named.
@@ -422,7 +422,7 @@ names in `code type` below are settings under `verify` in `research/delivery/del
   A suite runs a second time only with `--again "<why>"`. Only the last run before a release gate is complete again.
 <!-- only: remote -->
 - **CI** runs its checks on each push. Nobody waits for it (section 13), and no slice times, repeats or rebuilds one of
-  its jobs: that is a follow-up.
+  its jobs: that is a follow-up. What only CI looked at would turn red after the push, so it is a step of the pass too.
 <!-- /only -->
 
 <!-- only: whole -->

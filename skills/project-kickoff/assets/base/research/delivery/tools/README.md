@@ -23,7 +23,6 @@ Wrong use gives one line and exit code 2.
 ```bash
 node research/delivery/tools/verify.mjs --slice S-001 --own --tests <files>    # the builder's own check
 node research/delivery/tools/verify.mjs --slice S-001 --check                  # the validator's check
-node research/delivery/tools/verify.mjs --checkpoint                           # where the project turns it on: every test, in one browser
 node research/delivery/tools/verify.mjs --slice M0 --full                      # the milestone: everything, once
 node research/delivery/tools/verify.mjs --slice S-001 --after-fix              # after a repair, in every one of these runs
 node research/delivery/tools/verify.mjs --slice S-001 --resume
@@ -33,7 +32,7 @@ node research/delivery/tools/verify.mjs --slice M0 --load-table                #
 
 **Which tests run where, and why, is in [section 15 of the delivery process](../../plan/delivery-process.md#15-which-tests-run-where).** Here is how the tool carries it out.
 
-- **Look first.** `--list-steps` with any of these prints what would run and why, and starts nothing. Its last line has every step under `runs`, or under who runs it in this one's place: `leftToValidator`, `leftToCheckpoint`,
+- **Look first.** `--list-steps` with any of these prints what would run and why, and starts nothing. Its last line has every step under `runs`, or under who runs it in this one's place: `leftToValidator`,
   `leftToMilestone`. `testsToName` has the changed files whose tests nobody can tell, and `runsWhole` each step of tests that cannot run single files. It also names changed files that no step reads (`readByNoStep`) or only a later run does (`readLater`), changed tests that no step runs (`testsOfNoStep`) or none of this run (`ownTestsLeftOut`), and languages
   and lockfiles that no scan reads (`readByNoScan`): something new in the project needs a step of its own, or a reason under `notChecked` or `notScanned`.
 - **The builder runs the slice's own tests**, several times each (`repeats`): the ones it added or changed, those whose stored picture or result it changed (`golden`), and those that `--tests` or `--specs` name. The `guards` run first, once.
@@ -47,7 +46,8 @@ node research/delivery/tools/verify.mjs --slice M0 --load-table                #
   of `wholeWhen`: some take a manifest or their own settings for a change of everything. A list of tests that is too long for one command goes in parts, and the coverage is judged with the last one.
 - **`--leave-out <files> --why "<reason>"`**, with `--check` and its `--after-fix`, leaves out older tests that the tool chose and that prove nothing here, such as those of a function in the same file that nobody touched. The reason stays in the record,
   and the last line has it under `testsLeftOut`. It refuses the slice's own tests, a guard, and a test that is red in this run. Naming the test with `--specs` brings it back.
-- **A checkpoint**, for a project that has set `checkpointEvery`, belongs to the milestone in work, and `--slice` may name another. Its run is `summary-checkpoint.json` in that milestone's log folder.
+- **A checkpoint** is one run more, and only for a project that has set `checkpointEvery`: `verify.mjs --checkpoint` runs every test in one browser, for the milestone in work (`--slice` may name another). Its state is `summary-checkpoint.json` in that milestone's log folder, and
+  `--list-steps` has `leftToCheckpoint`. While the setting is 0, `--checkpoint` is refused, and neither the help nor the list speaks of it.
 - **What changed** is the difference between the base commit and the files on disk, new files too. The base is `--base`, else the line `Base commit: <commit>` in the slice's brief, else, in a
   worktree of its own, the commit where the lane's branch left the default branch, else `HEAD`. The first line of a run says which one. With `--checkpoint` and `--full` everything counts as changed.
 - **`--tests` and `--specs`** add test files by name, from the root or as the step's folder sees them. `none` says that a search has found none. What the slice itself added or changed is found without naming it.
@@ -56,8 +56,11 @@ node research/delivery/tools/verify.mjs --slice M0 --load-table                #
   on an unchanged tree a red step may run `maxReruns` times more. Add the run (`--check`, `--full` …) to mean that one instead of the newest.
 - **A whole run is whole once, and has one record.** `--full --steps <some>` first and `--full` after it are two parts of one run: what the first has shown on these files is not run again. After a fix in a checkpoint or a milestone,
   `--after-fix` runs the failed tests in the browsers where they failed; a fix in shared code adds the main flows in every browser of the matrix. `--list-steps --after-fix` names under `notRunAgain` what does not run a second time.
+  When the project has changed its sizes or browsers since (`plan.testMatrix`), a failed test does not run again at a size that is gone.
   A second whole run is refused, and so is `--steps` for a suite that has run. `--again "<why>"` lets it through, and the reason stays in the record and in the last line. It needs none for the next checkpoint, nor for the complete run
   before a release.
+- **What CI runs is a step of the pass as well**, with `"modes": ["full"]` when it is too long for a slice, such as the browser tests in Linux while you work on Windows. Otherwise the push finds what the pass did not look at. It has a name like every step: `--full --steps <it>` runs it alone, before
+  or after the others, and it belongs to the one record.
 - **Coverage is kept over a red run.** After a repair the few tests that run again add to what was measured, so no suite runs twice for its figure: only a file that the repair changed is measured again, and a repaired test runs without the tests of all the code it loads. The runner has to write its report for red tests too, such as Vitest with
   `--coverage.reportOnFailure=true`. A deleted test makes it measure anew, and so does a file that says what counts (`coverageSettings`): figures by two rules are never added up.
 - **A milestone has the computer for itself.** Its whole run first looks for the tests of other projects, those that wait for their turn too, and stops with `by: beside`. Then it looks at the load, and stops with `by: load` when more is in use than `quiet` allows, with the programs that use it. Every run ends test runs whose owner is gone, and
@@ -89,6 +92,7 @@ Each step gives one line, a red one with the `load` while it ran; the last line 
 | `uncounted` | Steps without a test report: green, but nobody saw how many tests ran |
 | `skippedTests`, `removedTests` | Tests that were skipped; failed tests that a fix deleted. Say why in the report |
 | `noTestKnownFor` | Changed files that no test was found for. Name their tests with `--specs`, or write one |
+| `goneCells`, `newCells` | Browsers at sizes that `plan.testMatrix` no longer has since the run began, and those that came in. No test has run in a new one: run its step again with `--again "<why>"`, or leave it to the next milestone and say so |
 | `testsLeftOut` | Older tests that `--leave-out` left out, each with its reason. Quote them in the report |
 | `readLater` | Changed files that no step of this run reads, and one of the milestone, or of a checkpoint, does. Nothing to do |
 | `codeNotChecked` | Changed code that `notChecked` excuses: nothing here says that it works. Say in the report what does |
@@ -297,6 +301,7 @@ Only `id`, `kind` and a command are needed. A command is a list of words, one fo
 | `wholeWhen` | Files that all of the step depends on, such as a manifest, a lockfile, the tool's own settings. After a change of one a step without tests runs its whole form. A step of tests does not in a slice: it adds the main flows, and `testsToName` asks where there are none |
 | `runIfMissing` | For an installer: run also when this is not there or was made from other `inputs`, for example `node_modules` |
 | `needs` | Steps that must be green first |
+| `systems` | For a step that only some computers need: `["windows", "macos"]` for one that runs in a Linux container what Linux runs anyway. Elsewhere it is no part of the run, and `--list-steps` says why |
 | `browsers` | `{ "slice": ["chromium-desktop"], "full": ["*"] }`: what `{browser}` stands for in a slice and a checkpoint, and in a milestone |
 | `modes` | Some of `own`, `check`, `checkpoint`, `full`. A step in both `check` and `full` is in the checkpoint too; `["full"]` alone is for the milestone only |
 | `repeats` | Only for `own-tests` and `e2e-own`, and only when this step is to differ from `verify.repeats`: a whole number, such as 1 where no command takes single tests |

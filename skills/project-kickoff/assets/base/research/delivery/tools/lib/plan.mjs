@@ -23,6 +23,7 @@ function laterRunOf(step, { mode, config }) {
 /** What keeps a step from running at all: a decision, another mode, a folder that is not there yet, a missing program. */
 function notHere(step, ctx) {
   if (step.off) return skip(step, `taken out by the owner: ${step.off}`, { off: step.off })
+  if (step.systems && !step.systems.includes(ctx.system)) return skip(step, `only for ${step.systems.join(' and ')}, and this is ${ctx.system}`, { elsewhere: true })
   if (!step.modes.includes(ctx.mode)) {
     const later = laterRunOf(step, ctx)
     return skip(step, later ? `left to the ${later}` : `not part of --${ctx.mode}`, later ? { later } : {})
@@ -426,14 +427,33 @@ function afterFix(step, ctx, now, before, fixed, sinceGreen) {
   const tests = Object.keys(reasons).filter((t) => !byFile.length || !again.handed?.includes(t)).sort()
   if (!tests.length) return { ...again, why: `${failed.length} test file(s) that failed, all changed since; ${again.why}`, ...more, ...open }
   const plan = job(step, ctx, argv, `${failed.length} test file(s) that failed, and what the fix reaches`, {
-    tests, reasons, extra: byFile, split: whereTheyFailed(tests, again.mainFlows ?? [], before.failedIn, browsersOf(step, ctx)),
+    tests, reasons, extra: byFile, split: whereTheyFailed(tests, again.mainFlows ?? [], before.failedIn?.filter((name) => !ctx.goneCells.has(name)), browsersOf(step, ctx)),
   })
   for (const key of ['handed', 'mustRun']) if (byFile.length) plan[key] = sorted([...(plan[key] ?? []), ...(again[key] ?? [])])
   const { shared, mainFlows } = again
   return { ...plan, ...(shared ? { shared, mainFlows } : {}), ...more, ...open }
 }
 
-/** A failed test runs again in the browsers it failed in; the main flows, which stand for all the others, in every one. */
+/**
+ * The cells of `plan.testMatrix`, `<browser>-<size>`, as the browser tests name their projects: `{ cells, gone, added }`,
+ * with what the project has given up or taken in since the run `joined`. Nothing can fail any more at a size that is gone.
+ */
+export function cellsSince(config, joined) {
+  const { browsers = [], viewports = [] } = config.plan?.testMatrix ?? {}
+  const cells = browsers.flatMap((browser) => viewports.map(({ name }) => `${browser}-${name}`))
+  const before = joined?.cells ?? cells
+  const both = (one, other) => [...new Set([...(one ?? []), ...other])]
+  return {
+    cells,
+    gone: both(joined?.goneCells, before.filter((c) => !cells.includes(c))).filter((c) => !cells.includes(c)),
+    added: both(joined?.newCells, cells.filter((c) => !before.includes(c))).filter((c) => cells.includes(c)),
+  }
+}
+
+/**
+ * A failed test runs again in the browsers it failed in; the main flows, which stand for all the others, in every one.
+ * So does a test when none of its browsers is left.
+ */
 function whereTheyFailed(tests, flows, failedIn, browsers) {
   if (!failedIn?.length || !browsers || String(failedIn) === String(browsers)) return undefined
   const others = tests.filter((t) => !flows.includes(t))
@@ -445,7 +465,7 @@ function whereTheyFailed(tests, flows, failedIn, browsers) {
 export function notAgain(plans, steps, paths, mode) {
   return plans.flatMap((plan) => {
     const { tests, off, modes } = steps.find((s) => s.id === plan.id)
-    if (!tests || off || plan.notSetUp || !modes.includes(mode)) return []
+    if (!tests || off || plan.notSetUp || plan.elsewhere || !modes.includes(mode)) return []
     const all = [...paths].filter(matcher(tests)).length
     const again = !plan.run ? 0 : plan.handed === 'all' ? all : (plan.handed ?? []).length
     return again < all ? [`${plan.id}: ${all - again} of its ${all} test files`] : []

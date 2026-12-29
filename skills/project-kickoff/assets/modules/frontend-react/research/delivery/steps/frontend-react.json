@@ -165,7 +165,7 @@
       "id": "frontend-e2e", "kind": "e2e", "cwd": "frontend", "onlyIf": ["frontend/package.json"],
       "needs": ["frontend-build", "frontend-opens"],
       "env": { "PLAYWRIGHT_JUNIT_OUTPUT_FILE": "{report}" },
-      "browsers": { "slice": ["chromium-desktop"], "full": ["*"] },
+      "browsers": { "slice": ["chromium-desktop"], "full": ["chromium-*", "firefox-*"] },
       "inputs": [
         "frontend/**", "!frontend/tests/**", "!frontend/e2e/__screenshots__/**", "!frontend/e2e/**/*.visual.spec.ts",
         "!frontend/{eslint.config.*,.prettierrc.json,.prettierignore,playwright.Dockerfile}", "!frontend/**/*.md", "shared/**",
@@ -180,6 +180,51 @@
       ],
       "scoped": [
         "pnpm", "exec", "playwright", "test", "{testPattern}", "--project={browser}", "--retries=0",
+        "--forbid-only", "--max-failures={stopAfter}", "--output={logs}/{step}", "--reporter=line,junit"
+      ]
+    },
+    {
+      "id": "frontend-e2e-webkit", "kind": "e2e", "modes": ["full"], "cwd": "frontend", "program": "docker",
+      "ifMissing": "note", "onlyIf": ["frontend/package.json"], "needs": ["frontend-build", "frontend-opens"],
+      "note": "The engine of Safari, at a milestone in the pinned Linux container. Nobody uses it on Windows, and it has faults of its own there",
+      "env": { "PLAYWRIGHT_JUNIT_OUTPUT_FILE": "{report}" }, "dockerMemoryGB": 6,
+      "browsers": { "slice": [], "full": ["webkit-*"] },
+      "inputs": [
+        "frontend/**", "!frontend/tests/**", "!frontend/e2e/__screenshots__/**", "!frontend/e2e/**/*.visual.spec.ts",
+        "!frontend/{eslint.config.*,.prettierrc.json,.prettierignore}", "!frontend/**/*.md", "shared/**",
+        "infra/docker/web/**", "infra/docker/web.Dockerfile"
+      ],
+      "tests": ["frontend/e2e/**/*.spec.ts", "!frontend/e2e/**/*.visual.spec.ts"],
+      "stopAfter": 50,
+      "command": [
+        "node", "scripts/playwright-docker.ts", "test", "--project={browser}", "--retries=0", "--forbid-only",
+        "--max-failures={stopAfter}", "--output={logs}/{step}", "--reporter=line,junit"
+      ],
+      "scoped": [
+        "node", "scripts/playwright-docker.ts", "test", "{testPattern}", "--project={browser}", "--retries=0",
+        "--forbid-only", "--max-failures={stopAfter}", "--output={logs}/{step}", "--reporter=line,junit"
+      ]
+    },
+    {
+      "id": "frontend-e2e-linux", "kind": "e2e", "modes": ["full"], "cwd": "frontend", "program": "docker",
+      "ifMissing": "note", "onlyIf": ["frontend/package.json"], "needs": ["frontend-build", "frontend-opens"],
+      "systems": ["windows", "macos"],
+      "note": "What CI runs, on the system CI has: otherwise a fault that only Linux shows would come after the push",
+      "env": { "PLAYWRIGHT_JUNIT_OUTPUT_FILE": "{report}" }, "dockerMemoryGB": 6,
+      "browsers": { "slice": [], "full": ["chromium-*"] },
+      "inputs": [
+        "frontend/**", "!frontend/tests/**", "!frontend/e2e/__screenshots__/**", "!frontend/e2e/**/*.visual.spec.ts",
+        "!frontend/{eslint.config.*,.prettierrc.json,.prettierignore}", "!frontend/**/*.md", "shared/**",
+        "infra/docker/web/**", "infra/docker/web.Dockerfile"
+      ],
+      "tests": ["frontend/e2e/**/*.spec.ts", "!frontend/e2e/**/*.visual.spec.ts"],
+      "stopAfter": 50,
+      "command": [
+        "node", "scripts/playwright-docker.ts", "test", "--project={browser}", "--retries=0", "--forbid-only",
+        "--max-failures={stopAfter}", "--output={logs}/{step}", "--reporter=line,junit"
+      ],
+      "scoped": [
+        "node", "scripts/playwright-docker.ts", "test", "{testPattern}", "--project={browser}", "--retries=0",
         "--forbid-only", "--max-failures={stopAfter}", "--output={logs}/{step}", "--reporter=line,junit"
       ]
     },

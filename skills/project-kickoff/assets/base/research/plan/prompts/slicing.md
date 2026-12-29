@@ -161,7 +161,8 @@ the scenario, the milestone is not one.
   `plan.testMatrix` in `delivery.config.json`: Windows, Linux and macOS; Chromium, Firefox and WebKit; phones, tablets,
   laptops and desktops. **Every milestone takes all of it.** Add what the people in the vision brief have besides (an
   old phone, a till, a newer runtime). Leave something out only when nobody can use the product there, with the reason
-  under `leftOut`; "it takes long" is none. A command line tool has systems only, a phone app its devices. What the
+  under `leftOut`; "it takes long" is none. With browsers one pair goes from the start: `{ "what": "webkit", "on":
+  "windows", "why": "nobody uses Safari's engine there" }`. It runs in Linux, and on a Mac by the release. A command line tool has systems only, a phone app its devices. What the
   machine here cannot run is not left out: it waits, and has run by the release ([process, section 8](../delivery-process.md)).
 
 A **release** is what reaches people outside: a group of milestones that ends in a gate. Its last milestone has a

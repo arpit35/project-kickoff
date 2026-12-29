@@ -5,7 +5,7 @@ import { existsSync, readFileSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 
 import { onSignal, runAsProgram, short } from './lib/cli.mjs'
-import { inOrder, isWhole, loadConfig } from './lib/config.mjs'
+import { SYSTEMS, inOrder, isWhole, loadConfig } from './lib/config.mjs'
 import { execute } from './lib/execute.mjs'
 import { ASK, notesOf, openFiles, ownLeftOut, readersOf, runByNone, testsOf, unscanned, whyNotFinal } from './lib/final.mjs'
 import { laneEnv, laneOf } from './lib/lanes.mjs'
@@ -13,7 +13,7 @@ import { matcher } from './lib/globs.mjs'
 import { describeLoad } from './lib/load.mjs'
 import { measuredFile, measuredIn } from './lib/measured.mjs'
 import { carried, wholeRun, wideSteps } from './lib/pass.mjs'
-import { notAgain, ownOf, planFix, planStep, untoldOf } from './lib/plan.mjs'
+import { cellsSince, notAgain, ownOf, planFix, planStep, untoldOf } from './lib/plan.mjs'
 import { readJson } from './lib/processes.mjs'
 import { isHere, missingPrograms, waysOut } from './lib/programs.mjs'
 import {
@@ -30,30 +30,40 @@ import {
 } from './lib/state.mjs'
 
 const ME = 'node research/delivery/tools/verify.mjs'
-export const HELP = `usage: ${ME} --slice <S-001 | M0 | T1> <what> [options]
+/** What --help says about checkpoints, in a project that has them. */
+const CHECKPOINT = `
+  --checkpoint              every test of every kind in the slices' browser, and every scan: between two slices, for the
+                            milestone in work (--slice names another)`
+const helpFor = (hasCheckpoints) => `usage: ${ME} --slice <S-001 | M0 | T1> <what> [options]
 
 what:
   --own                     the builder's check: the test files the slice added or changed, the quick checks, the build
   --check                   the validator's check: the same tests once more with the validator's own, the older ones of
                             the code that uses what changed (verify.sliceTests), and what else the slice answers for
-  --checkpoint              every test of every kind in the slices' browser, and every scan: between two slices, where a
-                            project wants that (verify.checkpointEvery)
-  --full                    everything, for a milestone
+  --full                    everything, for a milestone${hasCheckpoints ? CHECKPOINT : ''}
   --after-fix [--specs …]   after a fix: what failed and what the fix reaches, merged into the newest run
   --resume                  finish a run that stopped, on the same tree
   --steps <a,b>             these steps alone; on the tree of the newest run, merged into it with the ones that waited
   --list-steps              with any of the above: print the plan, run nothing
   --load-table              how long each step of the newest run took, and how busy the computer was
 options:
-  --slice                   may be left out for --checkpoint, which belongs to the milestone in work
   --tests, --specs <files>  older test files to add, from the repository's root; "none" when a search has found none
   --leave-out <files> --why "<reason>"
                             with --check and its --after-fix: older tests that the tool chose and that prove nothing here
   --base <commit>           the commit before the slice's work (default: from the brief, the branch, or HEAD)
-  --again "<why>"           a second whole run of a milestone or a checkpoint, which is refused without a reason
-With --own, --check, --checkpoint or --full, --after-fix, --resume and --steps take that run instead of the newest one.
+  --again "<why>"           a second whole run${hasCheckpoints ? ' of a milestone or a checkpoint' : ' of a milestone'}, which is refused without a reason
+With ${hasCheckpoints ? '--own, --check, --checkpoint' : '--own, --check'} or --full, --after-fix, --resume and --steps take that run instead of the newest one.
 exit: 0 it counts (final; for --steps alone: green), 1 it does not, 2 wrong use, 4 stopped early
 The last line says what keeps it from being final and how to go on.`
+
+/** The help, also when the settings have a mistake in them: then it names every run. */
+function helpHere() {
+  try {
+    return helpFor(loadConfig().verify.checkpointEvery > 0)
+  } catch {
+    return helpFor(true)
+  }
+}
 
 /** The milestone whose slices are being built: the first in the plan's order that is not done. */
 const milestoneInWork = () => {
@@ -85,13 +95,17 @@ export function parseArgs(argv) {
   }
   if (args.help) return args
   args.steps = args.steps.flatMap((s) => s.split(',')).filter(Boolean)
-  if (args.mode === 'checkpoint') args.slice ??= milestoneInWork()
+  if (args.mode === 'checkpoint') {
+    if (!loadConfig().verify.checkpointEvery)
+      throw new UsageError('this project has no checkpoints: verify.checkpointEvery is 0. The milestone\'s pass is the first run of everything')
+    args.slice ??= milestoneInWork()
+  }
   if (!/^[A-Z][A-Za-z0-9]*(?:-[A-Za-z0-9]+)*$/.test(args.slice ?? '')) throw new UsageError('--slice needs an id such as S-001, M0 or T1')
   const kinds = [args.afterFix && '--after-fix', args.resume && '--resume', args.steps.length && '--steps'].filter(Boolean)
   if (kinds.length > 1) throw new UsageError(`${kinds.join(' and ')} do not go together`)
   if (args.loadTable) return args
   if (!kinds.length && !args.mode) {
-    if (!args.listSteps) throw new UsageError('say what to run: --own, --check, --checkpoint, --full, --after-fix, --resume or --steps')
+    if (!args.listSteps) throw new UsageError('say what to run: --own, --check, --full, --after-fix, --resume or --steps')
     args.mode = 'check'
   }
   if (args.again && (args.afterFix || args.resume)) throw new UsageError('--again is for a whole run, or for --steps')
@@ -105,7 +119,7 @@ export function parseArgs(argv) {
 const say = (value) => console.log(JSON.stringify(value))
 
 /** What the planning needs to know about the tree, the slice and this machine. */
-function contextOf({ args, config, mode, folder, map, base, named, fresh, leftOut }) {
+function contextOf({ args, config, mode, folder, map, base, named, fresh, leftOut, goneCells }) {
   const paths = new Set(Object.keys(map))
   const read = (p) => {
     try {
@@ -118,7 +132,7 @@ function contextOf({ args, config, mode, folder, map, base, named, fresh, leftOu
   return {
     config, mode, folder, base, paths, slice: args.slice, root: slashes(ROOT), logs: slashes(logsOf(args.slice)),
     changed: changedSince(base), named, fresh, leftOut: new Set(leftOut.map((l) => l.test)), dropped: new Set(),
-    sharedSlice: planned?.sharedCode === true,
+    sharedSlice: planned?.sharedCode === true, system: SYSTEMS[process.platform] ?? process.platform, goneCells: new Set(goneCells),
     selector: makeSelector({ config, paths, read }),
     exists: (p) => existsSync(join(ROOT, p)),
     hasProgram: isHere,
@@ -149,7 +163,7 @@ function startingPoint(args, config, treeId) {
   // Steps by themselves belong to the run of this very tree, or to none.
   const joined = args.kind === 'steps' && !(last?.run.treeId === treeId && last.run.status === 'ended') ? null : last
   if (!joined && (args.afterFix || args.resume))
-    throw new UsageError(`${args.slice} has no run to go on with: start one with --own, --check, --checkpoint or --full`)
+    throw new UsageError(`${args.slice} has no run to go on with: start one with --own, --check or --full`)
   if (joined && args.base && commitOf(args.base) !== joined.base)
     throw new UsageError(`that run began at ${joined.base.slice(0, 12)}; for another --base start a new one`)
   const mode = last?.mode ?? args.mode ?? 'check'
@@ -213,13 +227,14 @@ function decide(args, config) {
   // Steps of a milestone that are named before its whole run are the first part of it, and not a run of their own.
   const isPart = isWhole(mode) && args.mode && !loadState(args.slice, mode)
   const folder = args.kind === 'steps' && !joined && !isPart ? ALONE : mode
-  const ctx = contextOf({ args, config, mode, folder, map, base, named, fresh, leftOut })
+  const { cells, gone: goneCells, added: newCells } = cellsSince(config, joined)
+  const ctx = contextOf({ args, config, mode, folder, map, base, named, fresh, leftOut, goneCells })
   const planned = plansFor(args, { config, ctx, joined, map, treeId, paths, mode, fresh })
   checkLeftOut(args, { config, ctx, joined, leftOut })
   const own = ownOf(ctx)
   return {
     mode, folder, map, treeId, base, baseFrom, joined, named, gone: before.filter((p) => !paths.has(p)), changed: ctx.changed,
-    leftOut: leftOut.filter((l) => paths.has(l.test) && !own.has(l.test)), ...answersOf(args, { config, ctx, joined, fresh }), ...planned,
+    leftOut: leftOut.filter((l) => paths.has(l.test) && !own.has(l.test)), ofCells: { cells, goneCells, newCells }, ...answersOf(args, { config, ctx, joined, fresh }), ...planned,
   }
 }
 
@@ -274,7 +289,7 @@ function plansOfNamed(args, config, ctx, joined) {
 
 /** The state a decided run works on, ready to be executed. */
 function openState(args, plan) {
-  const { mode, folder, treeId, base, baseFrom, plans, joined, named, gone, untold, told, leftOut } = plan
+  const { mode, folder, treeId, base, baseFrom, plans, joined, named, gone, untold, told, leftOut, ofCells } = plan
   if (args.kind === 'resume') {
     // Whoever resumes after red checks has decided to collect the other failures too, and the same for what the run was
     // stopped by before its first step.
@@ -293,7 +308,7 @@ function openState(args, plan) {
     kind: args.kind, treeId, pastChecks: args.kind === 'steps', pastPrograms: args.kind === 'steps',
     plans: Object.fromEntries(todo.map((p) => [p.id, p])), todo: todo.map((p) => p.id),
   })
-  Object.assign(state, { named, untold, told, leftOut })
+  Object.assign(state, { named, untold, told, leftOut }, ofCells)
   state.removed = union(state.removed, [...gone, ...plans.flatMap((p) => p.removedTests ?? [])])
   for (const p of plans) {
     const old = state.steps[p.id]
@@ -332,7 +347,8 @@ function list(plan, verify) {
     runs: steps.filter(runs).map((s) => s.id),
     // The suites that run whole although this is one slice, each with the file that brought it.
     ...(isWhole(plan.mode) ? {} : { runsWhole: Object.fromEntries(steps.filter((s) => planned(s).whole && (s.tests || s.kind === 'unit')).map((s) => [s.id, planned(s).because])) }),
-    leftToValidator: idsWhere((p) => p.later === 'validator'), leftToCheckpoint: idsWhere((p) => p.later === 'checkpoint'),
+    leftToValidator: idsWhere((p) => p.later === 'validator'),
+    ...(verify.checkpointEvery ? { leftToCheckpoint: idsWhere((p) => p.later === 'checkpoint') } : {}),
     leftToMilestone: idsWhere((p) => p.later === 'milestone'),
     notSetUp: idsWhere((p) => p.notSetUp), notInstalled: idsWhere((p) => p.notInstalled),
     ...(plan.notAgain ? { notRunAgain: plan.notAgain } : {}),
@@ -425,7 +441,7 @@ function loadTable(args, steps) {
 export async function main(argv) {
   const args = parseArgs(argv)
   if (args.help) {
-    console.log(HELP)
+    console.log(helpHere())
     return 0
   }
   const ignored = dropShortWaits()

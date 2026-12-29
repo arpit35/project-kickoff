@@ -65,21 +65,24 @@ function choose(all, wanted, what) {
 
 /** What has to run: `{ systems, browsers, sizes }`, without what the matrix leaves out with a reason. */
 export function wantedOf(matrix, { systems, browsers } = {}) {
-  const out = new Set((matrix.leftOut ?? []).map(({ what }) => what))
+  const leftOut = matrix.leftOut ?? []
+  const out = new Set(leftOut.filter(({ on }) => !on).map(({ what }) => what))
   const kept = (list) => (list ?? []).filter((name) => !out.has(name))
   return {
     systems: choose(kept(matrix.os), systems, 'systems'),
     browsers: choose(kept(matrix.browsers), browsers, 'browsers'),
     sizes: kept((matrix.viewports ?? []).map((v) => v.name)),
+    pairs: leftOut.filter(({ on }) => on), // one browser on one system
   }
 }
 const orNone = (list) => (list.length ? list : [''])
-export const cellsOf = ({ systems, browsers, sizes }) =>
-  systems.flatMap((system) =>
-    orNone(browsers).flatMap((browser) =>
+export const cellsOf = ({ systems, browsers, sizes, pairs = [] }) =>
+  systems.flatMap((system) => {
+    const isOut = (browser) => pairs.some(({ what, on }) => what === browser && begins(slug(system), slug(on)))
+    return orNone(browsers).filter((browser) => !isOut(browser)).flatMap((browser) =>
       orNone(sizes).map((size) => ({ system, browser, size, project: [browser, size].filter(Boolean).join('-') })),
-    ),
-  )
+    )
+  })
 
 // ------------------------------------------------------------------ the reports
 
@@ -195,7 +198,7 @@ export function main(argv) {
   const idle = args.partly.find((words) => !results.some((r) => r.id.includes(words)))
   if (idle) throw new UsageError(`--partly "${idle}" names no test of these reports`)
   const cells = judge(cellsOf(wanted), results, args)
-  if (!cells.length) throw new UsageError(`the matrix of ${args.milestone} leaves out every system, so there is nothing to prove`)
+  if (!cells.length) throw new UsageError(`the matrix of ${args.milestone} leaves out everything that was asked for, so there is nothing to prove`)
 
   const known = new Set(cellsOf(wantedOf(matrix)).map((c) => c.project))
   const strange = known.has('') ? [] : [...new Set(results.map((r) => r.project || 'no project').filter((name) => !known.has(name)))]
@@ -204,7 +207,7 @@ export function main(argv) {
   const text = [
     tableOf(cells, wanted),
     '',
-    ...(matrix.leftOut ?? []).map(({ what, why }) => `- left out: ${what}, because ${why}`),
+    ...(matrix.leftOut ?? []).map(({ what, on, why }) => `- left out: ${what}${on ? ` on ${on}` : ''}, because ${why}`),
     ...args.partly.map((words) => `- meant for some cells only: ${words}`),
     ...short(detailsOf(cells), 30),
     ...again.map((id) => `- red in an older report and green in the newest: ${id}. Name its fix, or it is a test that fails only sometimes`),

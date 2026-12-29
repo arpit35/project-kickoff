@@ -250,6 +250,9 @@ describe('settings', () => {
     assert.equal(said([step('a', { quiet: true })], { checkpointEvery: 0, proofRuns: 20 }), '')
     assert.match(configProblems({ ...good, design: { pictureLimitMB: 0 } }).join(), /design takes record/)
     assert.deepEqual(configProblems({ ...good, design: { record: null, pictureLimitMB: 10 } }), [])
+    const forSome = (systems) => said([{ id: 'a', kind: 'static', command: ['x'], systems }])
+    for (const wrong of [[], ['win32'], 'linux']) assert.match(forSome(wrong), /systems takes windows, linux, macos/)
+    assert.equal(forSome(['windows', 'macos']), '')
   })
   it('put a step into the runs of its kind, and those of an older project into the checkpoint too', () => {
     const modesOf = (step, verify = {}) => withDefaults({ ...good, verify: { ...verify, steps: [{ id: 'a', command: ['x'], tests: ['x'], ...step }] } }).verify.steps[0].modes.join()

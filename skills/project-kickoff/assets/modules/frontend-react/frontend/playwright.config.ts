@@ -13,9 +13,10 @@ import { join } from 'node:path'
 
 import { defineConfig, devices, type Project } from '@playwright/test'
 
-import { type Browser, type Cell, EVERYDAY, projectsOf, readMatrix, type Size, testsAt } from './e2e/helpers/matrix'
+import { type Cell, EVERYDAY, projectsOf, readMatrix, type Size, testsAt } from './e2e/helpers/matrix'
 import { BROWSER, PROGRAM_MS } from './limits'
 import { e2ePort } from './ports'
+import { workersHere } from './scripts/lib/workers'
 
 const address = process.env.E2E_BASE_URL
 const port = address ? 0 : e2ePort()
@@ -46,15 +47,7 @@ const FIREFOX = {
 const kindOf = ({ width, height, touch }: Size) =>
   !touch ? 'desktop' : Math.min(width, height) < 600 ? 'phone' : 'tablet'
 
-/**
- * How many tests a browser takes at once. Firefox needs several times the processor of Chromium, and WebKit on Windows
- * draws without the graphics card: with more of them each test waits for its turn, and good ones run out of time.
- */
-const workersOf = (browser: Browser): Pick<Project, 'workers'> => {
-  if (browser === 'firefox') return { workers: 1 }
-  const isSlow = browser === 'webkit' && process.platform === 'win32'
-  return isSlow ? { workers: Math.max(1, Math.floor(availableParallelism() / 4)) } : {}
-}
+const workers = workersHere(process.argv, process.platform, availableParallelism())
 
 /** Fonts differ between systems, so pictures are compared in the one Linux that made them, and nowhere else. */
 const filesAt = ({ tests }: Size): Pick<Project, 'testMatch' | 'testIgnore'> => {
@@ -66,7 +59,8 @@ const filesAt = ({ tests }: Size): Pick<Project, 'testMatch' | 'testIgnore'> => 
 const project = ({ name, browser, size }: Cell): Project => ({
   name,
   default: name === EVERYDAY,
-  ...workersOf(browser),
+  // One Firefox at each size, on every system.
+  ...(browser === 'firefox' ? { workers: 1 } : {}),
   ...testsAt(size),
   ...filesAt(size),
   use: {
@@ -82,6 +76,7 @@ const project = ({ name, browser, size }: Cell): Project => ({
 export default defineConfig({
   testDir: './e2e',
   fullyParallel: true,
+  ...(workers !== undefined && { workers }),
   forbidOnly: Boolean(process.env.CI),
   // No second try: a test that passes only then has a defect, and trying again hides it.
   retries: 0,
