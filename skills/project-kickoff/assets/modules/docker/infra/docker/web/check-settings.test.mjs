@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
-import { existsSync, readFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { delimiter, dirname, join } from 'node:path'
 import { describe, it } from 'node:test'
 import { fileURLToPath } from 'node:url'
@@ -15,6 +16,7 @@ function findShell() {
   return [stdout && join(stdout.trim(), '../../../usr/bin/sh.exe')].find((path) => path && existsSync(path))
 }
 const shell = findShell()
+const NO_SHELL = !shell && 'there is no POSIX shell here'
 
 /** The values that the image has when nobody sets any. */
 const dockerfile = [join(HERE, '../web.Dockerfile'), join(HERE, '../web.Dockerfile.tmpl')].find(existsSync)
@@ -25,14 +27,17 @@ const DEFAULTS = Object.fromEntries(
   ]),
 )
 
+/** Runs that shell with these words. Its own `find` comes first, because Windows has another program of that name. */
+function inShell(words, { cwd, values }) {
+  const env = { ...process.env, ...values }
+  if (process.platform === 'win32') env.PATH = `${dirname(shell)}${delimiter}${process.env.PATH}`
+  return spawnSync(shell, words, { cwd, env, encoding: 'utf8' })
+}
+
 /** Reads the file in as nginx's start script does, and says whether the script goes on. */
 function start(values) {
-  const env = { ...process.env, ...DEFAULTS, ...values }
-  if (process.platform === 'win32') env.PATH = `${dirname(shell)}${delimiter}${process.env.PATH}`
-  const { status, stdout, stderr } = spawnSync(shell, ['-c', 'set -e; . "$1"; echo goes on', 'sh', FILE], {
-    env,
-    encoding: 'utf8',
-  })
+  const words = ['-c', 'set -e; . "$1"; echo goes on', 'sh', FILE]
+  const { status, stdout, stderr } = inShell(words, { values: { ...DEFAULTS, ...values } })
   return { status, said: (stdout + stderr).trim() }
 }
 
@@ -45,7 +50,31 @@ it('the log keeps the path of an address and nothing behind it, also when an app
   for (const path of ['/', '/a%20b/50%25.txt']) assert.equal(logged(path), path)
 })
 
-describe('the settings of the web container', { skip: !shell && 'there is no POSIX shell here' }, () => {
+it(
+  'the image serves what a browser asks for, without source maps or the list of the source files',
+  { skip: NO_SHELL },
+  () => {
+    const [, command] = /^RUN (pnpm build && .*)$/m.exec(readFileSync(dockerfile, 'utf8'))
+    const cwd = mkdtempSync(join(tmpdir(), 'web-image-'))
+    try {
+      for (const file of ['index.html', 'assets/app.js', 'assets/app.js.map', '.vite/manifest.json']) {
+        mkdirSync(dirname(join(cwd, 'dist', file)), { recursive: true })
+        writeFileSync(join(cwd, 'dist', file), 'x')
+      }
+      const { status, stderr } = inShell(['-c', `set -e; pnpm() { :; }; ${command.replace(' /out', ' out')}`], {
+        cwd,
+        values: { OUT_DIR: 'dist' },
+      })
+      assert.equal(status, 0, stderr)
+      const served = readdirSync(join(cwd, 'out'), { recursive: true }).map((name) => name.replaceAll('\\', '/'))
+      assert.deepEqual(served.sort(), ['assets', 'assets/app.js', 'index.html'])
+    } finally {
+      rmSync(cwd, { recursive: true })
+    }
+  },
+)
+
+describe('the settings of the web container', { skip: NO_SHELL }, () => {
   it('that the image brings are good', () => {
     assert.equal(Object.keys(DEFAULTS).length, 7)
     assert.deepEqual(start({}), { status: 0, said: 'goes on' })

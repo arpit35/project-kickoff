@@ -34,8 +34,9 @@ COPY ${APP_DIR} ./
 # The commit, for error reports. .git is not in the build, so whoever builds passes it.
 ARG GIT_SHA=dev
 ENV GIT_SHA=${GIT_SHA} NODE_ENV=production
-# Source maps show the whole source. They belong to the error tracker, never to the public server.
-RUN pnpm build && find "${OUT_DIR}" -name '*.map' -delete && mv "${OUT_DIR}" /out
+# Source maps show the whole source. They belong to the error tracker, never to the public server. Neither does Vite's
+# manifest, which names every file of the source: only the check of the first load reads it.
+RUN pnpm build && find "${OUT_DIR}" -name '*.map' -delete && rm -rf "${OUT_DIR}/.vite" && mv "${OUT_DIR}" /out
 
 FROM ${NGINX_IMAGE} AS runtime
 # What Alpine has repaired since nginx's image was built: weeks can pass until that one is built again, and until then the
