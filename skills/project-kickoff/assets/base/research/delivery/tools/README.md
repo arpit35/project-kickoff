@@ -75,6 +75,12 @@ node research/delivery/tools/verify.mjs --slice M0 --load-table                #
   because a red test under it may only mean that the computer was busy.
 - **Start a long run in the background** and wait for its end; do not poll the log.
 
+### Tests that open the whole app
+
+A test file that goes over every screen (its layout, its accessibility) belongs to every slice that changes a screen, and grows with the app. It can take the slice's part by itself. Give its step `"env": { "E2E_REACHED": "{reached}" }`, and the run writes a
+file and puts its path there: `{ "changes": [{ "path", "was", "reaches" }], "whole": [] }`. `reaches` lists the files that a changed file concerns, or is null when nobody can say (shared code, a style, a file that is gone): then all of it counts. `was` is the older text of a file that a test imports, such as the list of
+screens. `whole` names the test files of which all counts, because they are the slice's own, were named by hand, or were red. Outside a slice the variable is empty. In the browser tests of the app `helpers/own-screens.ts` reads it, and opens the screens whose `page` uses what changed.
+
 ### Reading a run
 
 Each step gives one line, a red one with the `load` while it ran; the last line counts:
@@ -96,7 +102,7 @@ Each step gives one line, a red one with the `load` while it ran; the last line 
 | `skippedTests`, `removedTests` | Tests that were skipped; failed tests that a fix deleted. Say why in the report |
 | `noTestKnownFor` | Changed files that no test was found for. Name their tests with `--specs`, or write one |
 | `goneCells`, `newCells` | Browsers at sizes that `plan.testMatrix` no longer has since the run began, and those that came in. No test has run in a new one: run its step again with `--again "<why>"`, or leave it to the next milestone and say so |
-| `testsLeftOut` | Older tests that `--leave-out` left out, each with its reason. Quote them in the report |
+| `testsLeftOut` | Older tests that `--leave-out` left out, each with its reason. They go into the validator's JSON record, and so does the answer for each file under `testsToName`: `check-records.mjs --validation` asks for both |
 | `readLater` | Changed files that no step of this run reads, and one of the milestone, or of a checkpoint, does. Nothing to do |
 | `codeNotChecked` | Changed code that `notChecked` excuses: nothing here says that it works. Say in the report what does |
 | `complete` | Only with `--full`: whether it was one whole run, without fixes merged into it. A release gate asks for that |
@@ -317,7 +323,7 @@ Only `id`, `kind` and a command are needed. A command is a list of words, one fo
 | `program`, `ifMissing` | `"ifMissing": "note"` lets a slice pass without a program that is not installed; a milestone needs it all the same. `program` names it when it is not the first word |
 | `off` | The id of the owner's decision that takes this step out; see [Scanners](#scanners) |
 | `stopAfter` | A number for the runner's own limit of failures, given as `{stopAfter}`: hundreds of failures with one cause cost an hour and say no more than fifty. After a step reached it nobody knows the rest, so after a fix it runs whole again. Not below 50, or that costs more than it saves. In a milestone's run it is always 0, no limit: it runs once and has to show all failures |
-| `env`, `timeoutMinutes`, `note` | Its own environment; a limit, if you want one; a word for the reader |
+| `env`, `timeoutMinutes`, `note` | Its own environment, where `{report}` is the path of the report and `{reached}` that of a file for [tests that open the whole app](#tests-that-open-the-whole-app); a limit, if you want one; a word for the reader |
 
 | `kind`, in the order of a run | Runs in | What is special |
 |---|---|---|

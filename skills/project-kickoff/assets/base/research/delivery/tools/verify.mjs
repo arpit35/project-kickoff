@@ -17,6 +17,7 @@ import { carried, wholeRun, wideSteps } from './lib/pass.mjs'
 import { cellsSince, notAgain, ownOf, planFix, planStep, stillOf, untoldOf } from './lib/plan.mjs'
 import { readJson } from './lib/processes.mjs'
 import { isHere, missingPrograms, waysOut } from './lib/programs.mjs'
+import { keepReached } from './lib/reached.mjs'
 import {
   ROOT, UsageError, changedSince, commitOf, emptyTree, findBase, fingerprint, mapChanges, marked, slashes, treeMap,
 } from './lib/repo.mjs'
@@ -336,7 +337,7 @@ function list(plan, verify) {
     const p = byId.get(step.id)
     if (!p) continue
     const commands = p.commands?.map((c) => shownCommand(c.join(' '), 600))
-    const { id, commands: _words, once: _once, repeats, kept, reasons, copies: _copies, tests: _tests, handed: _handed, mustRun: _must, because: _file, joins: _joins, ...rest } = p
+    const { id, commands: _words, once: _once, repeats, kept, reasons, copies: _copies, tests: _tests, handed: _handed, mustRun: _must, because: _file, joins: _joins, reached: _reached, ...rest } = p
     say({ step: id, ...rest, ...(kept ? { kept } : {}), ...(repeats?.most > 1 ? { repeats } : {}), ...(reasons ? { tests: reasons } : {}), ...(commands ? { commands } : {}) })
   }
   const idsWhere = (isOne) => plan.plans.filter(isOne).map((p) => p.id)
@@ -460,6 +461,7 @@ export async function main(argv) {
   const running = new Set(plan.plans.filter((p) => p.run).map((p) => p.id))
   checkVersions({ versions: config.verify.versions, steps: config.verify.steps.filter((s) => running.has(s.id)) })
   const state = openState(args, plan)
+  keepReached(plan, join(logsOf(args.slice), plan.folder))
   saveState(state)
   keepTrees(state, plan.map, importSettings(config.verify.imports, new Set(Object.keys(plan.map))))
   const lane = laneOf(ROOT)

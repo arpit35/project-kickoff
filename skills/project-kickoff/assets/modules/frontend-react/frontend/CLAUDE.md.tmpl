@@ -113,7 +113,7 @@ Feature first: a feature owns its components, state, types and helpers, so that 
 | What a component renders, its props, its interaction                                    | `tests/component/`                                                                                                                                    |
 | Anything that needs real layout (canvas, drag, virtual list, scroll) or crosses screens | `e2e/<area>*.spec.ts`                                                                                                                                 |
 | A new interactive control or dialog                                                     | the same spec of its area, with axe through `e2e/helpers/axe.ts`. One file with the accessibility of all screens grows until every slice waits for it |
-| A new screen                                                                            | `e2e/screens.ts`, which the layout, accessibility and header checks go through; one screen of each frame (header, menu) names it there                |
+| A new screen                                                                            | `e2e/screens.ts`, which the layout, accessibility and header checks go through, with its `page`; one screen of each frame (header, menu) names that   |
 | A deliberate change of a signature element                                              | `e2e/*.visual.spec.ts`                                                                                                                                |
 
 - Find things as a user does: `getByRole`, `getByLabelText`. Set state up through a store or storage, not by clicking, unless the clicking is the subject.

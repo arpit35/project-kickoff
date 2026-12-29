@@ -10,6 +10,7 @@ import { readJunit, summarise } from './junit.mjs'
 import { watchLoad } from './load.mjs'
 import { measuredEnv } from './measured.mjs'
 import { endRest, noteRun } from './processes.mjs'
+import { reachedFile } from './reached.mjs'
 import { ROOT, slashes } from './repo.mjs'
 import { endTree, shownCommand, start } from './spawn.mjs'
 
@@ -119,9 +120,12 @@ function forgetParts(id, folder) {
       rmSync(join(at, name), { recursive: true, force: true, maxRetries: 5 })
 }
 
-/** A step's own environment. Some runners take their report's path there: `"env": { "NAME": "{report}" }`. */
-const stepEnv = (step, report) =>
-  Object.fromEntries(Object.entries(step.env).map(([k, v]) => [k, String(v).replaceAll('{report}', () => report)]))
+/**
+ * A step's own environment. Some runners take their report's path there: `"env": { "NAME": "{report}" }`. `{reached}` is
+ * nothing where all of a test file counts.
+ */
+const stepEnv = (step, values) =>
+  Object.fromEntries(Object.entries(step.env).map(([k, v]) => [k, Object.entries(values).reduce((text, [name, value]) => text.replaceAll(`{${name}}`, () => value), String(v))]))
 
 /**
  * The browsers of the step that the failed tests ran in, or nothing when the report does not say it for each of them. A
@@ -228,7 +232,7 @@ export async function runStep(plan, step, { folder, slice, env, paths, attempt, 
     for (const [part, argv] of (passed ? (plan.once ?? plan.commands) : plan.commands).entries()) {
       const report = join(folder, `${partName(step.id, part)}.xml`)
       rmSync(report, { force: true })
-      const result = await runLogged(argv, { ...options, env: { ...env, ...measuredEnv(folder, plan, part), ...stepEnv(step, report) } })
+      const result = await runLogged(argv, { ...options, env: { ...env, ...measuredEnv(folder, plan, part), ...stepEnv(step, { report, reached: plan.reached ? reachedFile(folder, step.id) : '' }) } })
       leftBehind ||= Boolean(result.leftBehind)
       const said = step.filesRead ? filesReadIn(result.tail, step.filesRead) : null
       read = said === null || read === null ? null : read + said

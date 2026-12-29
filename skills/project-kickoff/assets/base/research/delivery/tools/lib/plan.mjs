@@ -8,11 +8,10 @@ import { testsOf } from './final.mjs'
 import { matcher } from './globs.mjs'
 import { expand, inBatches, lineLength, lineLimit, partName, takesTests as picks, usesPlaceholder } from './commands.mjs'
 import { programOf } from './programs.mjs'
+import { moving, reachedBy } from './reached.mjs'
 
 const skip = (step, why, more = {}) => ({ id: step.id, run: false, why, ...more })
 const present = (changed, isOne) => changed.filter((c) => !c.deleted && !c.noFile && isOne(c.path)).map((c) => c.path)
-/** The changes that reach what runs: one of a comment or a type alone needs no test. */
-const moving = ({ selector }, changed) => (selector?.isStill ? changed.filter((c) => !selector.isStill(c)) : changed)
 const sorted = (paths) => [...new Set(paths)].sort()
 
 /** Who runs a step that is not part of this run: the next one after it, or null when a later run has no part in it. */
@@ -319,7 +318,8 @@ function chosenTests(step, ctx, changed, argv, { fix, touched, named }) {
   if (!tests.length) return skip(step, touched ? 'no test is known for what changed: name them with --specs' : `${word} changed none of its inputs`, more)
   const isSource = matcher(step.sources)
   const files = present(changed, (p) => isSource(p) || matcher(step.files)(p))
-  return { ...job(step, ctx, argv, `${tests.length} test file(s) for what changed`, { files, tests, reasons }), ...more }
+  const reached = reachedBy(step, ctx, changed, tests.filter((t) => own[t] || flows.includes(t)))
+  return { ...job(step, ctx, argv, `${tests.length} test file(s) for what changed`, { files, tests, reasons }), ...reached, ...more }
 }
 
 /** What a step does in a run of its mode, for everything the slice changed. */
@@ -441,8 +441,9 @@ function afterFix(step, ctx, now, before, fixed, sinceGreen) {
     tests, reasons, extra: byFile, split: whereTheyFailed(tests, again.mainFlows ?? [], before.failedIn?.filter((name) => !ctx.goneCells.has(name)), browsersOf(step, ctx)),
   })
   for (const key of ['handed', 'mustRun']) if (byFile.length) plan[key] = sorted([...(plan[key] ?? []), ...(again[key] ?? [])])
-  const { shared, mainFlows } = again
-  return { ...plan, ...(shared ? { shared, mainFlows } : {}), ...more, ...open }
+  const { shared, mainFlows, reached } = again
+  const inWhole = reached ? { reached: { ...reached, whole: sorted([...reached.whole, ...failed]) } } : {}
+  return { ...plan, ...inWhole, ...(shared ? { shared, mainFlows } : {}), ...more, ...open }
 }
 
 /**

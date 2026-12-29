@@ -10,6 +10,8 @@ runs in one folder, or one inside the other, delete each other's traces and pict
 It is the one list of the app's screens. These specs go through it, so a new screen gets their checks with one entry. Until the list is filled in they fail and say so, and
 `tests/guards/e2e-screens.test.ts` fails when an address in `src/lib/routes.ts` is missing from it.
 
+In a slice these specs open its own screens only: those whose `page` uses what changed, and those whose entry is new or another. A screen without a `page` is opened in every slice, and in doubt all are, as at a milestone. To see all of them in a slice, name the spec: `--specs frontend/e2e/layout.spec.ts`.
+
 | File                       | What it holds the screens to                                                                  | Runs at                                      |
 | -------------------------- | --------------------------------------------------------------------------------------------- | -------------------------------------------- |
 | `layout.spec.ts`           | nothing is cut off, covered, too small or too wide; again at 320 px and with text at 200%     | every size                                   |

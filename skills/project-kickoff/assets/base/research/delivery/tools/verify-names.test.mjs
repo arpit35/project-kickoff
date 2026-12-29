@@ -60,3 +60,60 @@ describe('the older tests of a change', TOGETHER, () => {
     assert.deepEqual(other.asked().sort(), all)
   })
 })
+
+describe('a test file that opens the whole app', TOGETHER, () => {
+  /** The sample with one more browser test, which every feature reaches, and what each run told it. */
+  function withScreens(t, change = () => {}) {
+    const p = sampleProject(t, (verify, { e2e }) => {
+      e2e.env = { REACHED: '{reached}' }
+      verify.areas.push({ code: 'web/src/{features,lib}/**', tests: ['web/e2e/layout.spec.ts'] })
+      verify.notChecked = [{ files: ['.gitignore', 'fake.mjs'], why: 'they belong to the test' }]
+      change(verify)
+    })
+    p.repo.write('web/e2e/screens.ts', "export const SCREENS = [{ name: 'Team' }]\n")
+    p.repo.write('web/e2e/layout.spec.ts', "import { SCREENS } from './screens'\nSCREENS.map(String)\n")
+    p.repo.write('web/src/pages/team.ts', "import { team } from '../features/team/team'\nexport const page = () => team\n")
+    p.repo.commit('screens')
+    const told = async (...args) => {
+      const r = await p.verify(...args)
+      return { ...r, reached: p.repo.calls().find((c) => c.name === 'e2e')?.reached }
+    }
+    return { ...p, told }
+  }
+  it('is told which files the change reaches', async (t) => {
+    const p = withScreens(t)
+    p.repo.write('web/src/features/team/team.ts', 'export const team = 2\n')
+    p.repo.write('web/e2e/screens.ts', "export const SCREENS = [{ name: 'Team' }, { name: 'Habits' }]\n")
+    const { reached } = await p.told('--check')
+    const [screens, team] = reached.changes
+    assert.deepEqual([screens.path, screens.was, screens.reaches.includes('web/e2e/layout.spec.ts')], ['web/e2e/screens.ts', "export const SCREENS = [{ name: 'Team' }]\n", true])
+    assert.deepEqual([team.path, team.was, team.reaches], ['web/src/features/team/team.ts', undefined, ['web/src/features/team/team.ts', 'web/src/pages/team.ts', 'web/tests/team.test.ts']])
+    assert.deepEqual(reached.whole, [])
+    assert.equal(p.summary('check').run.plans.e2e.reached, true, 'the texts are in a file of their own, not in the record')
+  })
+  it('and that all of it counts for shared code, for a file that nobody follows, and for a test that was named, is new, or failed', async (t) => {
+    const p = withScreens(t, (verify) => verify.areas.push({ code: 'web/theme.css', tests: ['web/e2e/layout.spec.ts'] }))
+    p.repo.write('web/theme.css', 'b {}\n')
+    p.repo.write('web/src/app/shell.ts', 'export const shell = 1\n')
+    p.repo.write('web/e2e/new.spec.ts', 'x\n')
+    const { reached } = await p.told('--check', '--specs', 'web/e2e/layout.spec.ts')
+    assert.deepEqual(reached.changes.map((c) => [c.path, c.reaches]), [['web/src/app/shell.ts', null], ['web/theme.css', null]])
+    assert.deepEqual(reached.whole, ['web/e2e/layout.spec.ts', 'web/e2e/main.spec.ts', 'web/e2e/new.spec.ts'])
+  })
+  it('a repair is told of what it changed, and the test that failed runs whole', async (t) => {
+    const p = withScreens(t)
+    p.repo.write('web/src/features/team/team.ts', 'export const team = 2\n')
+    p.repo.fake('e2e', { fail: ['e2e/team.spec.ts'] })
+    await p.told('--check')
+    p.repo.fake('e2e', {})
+    p.repo.write('web/src/lib/day.ts', 'export const day = 2\n')
+    const { reached } = await p.told('--after-fix')
+    assert.deepEqual([reached.whole, reached.changes.map((c) => c.path)], [['web/e2e/team.spec.ts'], ['web/src/lib/day.ts']])
+  })
+  it('is told nothing at a milestone, where everything runs', async (t) => {
+    const p = withScreens(t)
+    p.repo.write('web/src/features/team/team.ts', 'export const team = 2\n')
+    const { reached } = await p.told('--full', '--steps', 'e2e')
+    assert.equal(reached, '')
+  })
+})

@@ -20,6 +20,11 @@ export type Screen = {
    * the one that a stranger sees says nothing about the one behind it.
    */
   frame?: string
+  /**
+   * The file that draws it, from frontend/: `src/pages/TeamPage.tsx`. A slice opens only the screens whose page uses what it
+   * changed. A screen without a page is opened in every slice.
+   */
+  page?: string
   /** What has to be there before it opens: a person who is signed in, answers of the API, saved data. */
   arrange?: (page: Page) => Promise<void>
   /** What shows once it is there. Not its frame alone: a skeleton passes every check. */
@@ -32,6 +37,7 @@ export const SCREENS: readonly Screen[] = [
   // {
   //   name: 'Sign in',
   //   path: '/sign-in',
+  //   page: 'src/pages/SignInPage.tsx',
   //   frame: 'before the sign-in',
   //   ready: (page) => page.getByRole('heading', { name: 'Sign in' }),
   // },

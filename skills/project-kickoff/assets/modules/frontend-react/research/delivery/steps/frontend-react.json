@@ -171,7 +171,7 @@
     {
       "id": "frontend-e2e", "kind": "e2e", "cwd": "frontend", "onlyIf": ["frontend/package.json"],
       "needs": ["frontend-build", "frontend-opens"],
-      "env": { "PLAYWRIGHT_JUNIT_OUTPUT_FILE": "{report}" },
+      "env": { "PLAYWRIGHT_JUNIT_OUTPUT_FILE": "{report}", "E2E_REACHED": "{reached}" },
       "browsers": { "slice": ["chromium-desktop"], "full": ["chromium-*", "firefox-*"] },
       "inputs": [
         "frontend/**", "!frontend/tests/**", "!frontend/e2e/__screenshots__/**", "!frontend/e2e/**/*.visual.spec.ts",

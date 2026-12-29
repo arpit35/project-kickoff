@@ -170,6 +170,22 @@ export function makeSelector({ config, paths, read, before }) {
     return { tests, hubs, known, unmapped, placeless }
   }
 
+  /**
+   * All files that a change reaches, itself among them; none when nothing changed that runs, and null when nobody can say.
+   * For tests that open the whole app and take their own part of it.
+   */
+  function reaches(change) {
+    const { path } = change
+    if (isShared(path) || change.deleted || change.noFile) return null
+    const reach = reachOf(change)
+    if (reach.isStill) return []
+    if (!settingsOf(path) && !theGraph().users.has(path)) return needsNoTest(path) ? [] : null
+    if (!reach.names) return [...usersOfAny(theGraph(), [path])].sort()
+    const found = new Set([path, ...reach.loose()])
+    for (let n = 0; reach.level(n); n++) for (const file of reach.level(n)) found.add(file)
+    return [...found].sort()
+  }
+
   /** Why a change counts as shared code, or null. */
   const sharedReason = (changed, flagged) => {
     const file = changed.find((c) => isShared(c.path) && !isStill(c))
@@ -184,5 +200,5 @@ export function makeSelector({ config, paths, read, before }) {
     return flows.filter(matcher(step.tests))
   }
 
-  return { related, sharedReason, flowsOf, isShared, isStill, isAnyTest, needsNoTest }
+  return { related, reaches, textBefore: before, sharedReason, flowsOf, isShared, isStill, isAnyTest, needsNoTest }
 }

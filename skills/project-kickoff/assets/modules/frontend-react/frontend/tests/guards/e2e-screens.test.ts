@@ -17,6 +17,12 @@ it('the list opens every address of the app', ({ skip }) => {
   expect(uncheckedAddresses(addresses, SCREENS, NOT_SCREENS), 'add them to e2e/screens.ts').toEqual([])
 })
 
+it('every page of the list is a file', () => {
+  const pages = SCREENS.flatMap(({ page }) => page ?? [])
+  const gone = pages.filter((page) => !existsSync(resolve(import.meta.dirname, '../..', page)))
+  expect(gone, 'a slice would never open these screens: correct "page" in e2e/screens.ts').toEqual([])
+})
+
 describe('a list that is not filled in', () => {
   const one = { name: 'Sign in', path: '/sign-in', frame: 'before the sign-in' }
 
