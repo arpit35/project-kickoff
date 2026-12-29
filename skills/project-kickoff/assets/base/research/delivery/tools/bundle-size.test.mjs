@@ -72,4 +72,46 @@ describe('the size of the first load', () => {
       repo.remove()
     }
   })
+
+  it('names what made it grow since the record that is committed, largest first', async () => {
+    const noise = (n) => Array.from({ length: n }, (_, i) => Math.sin(i + 1).toString(36).slice(3)).join('')
+    const built = (files, importers) => ({ files, importers })
+    const before = built({ 'assets/app.js': { 'src/main.tsx': 900, 'react-dom': 130_000 }, 'assets/late.js': { 'src/late.ts': 4_000 } }, { 'react-dom': ['src/main.tsx'] })
+    const after = built(
+      { 'assets/app.js': { 'src/main.tsx': 950, 'react-dom': 134_200, 'src/chart/index.ts': 2_000, 'src/chart/axis.ts': 30_000, d3: 9_000, 'src/late.ts': 4_000 } },
+      { 'react-dom': ['src/main.tsx'], 'src/chart/index.ts': ['src/other.ts', 'src/main.tsx'], 'src/chart/axis.ts': ['src/chart/index.ts'], d3: ['d3', 'src/chart/axis.ts'], 'src/late.ts': ['src/a.ts', 'src/b.ts', 'src/c.ts', 'src/d.ts'] },
+    )
+    const repo = makeRepo({ files: { 'web/dist/index.html': '<script type="module" src="/assets/app.js"></script>', 'web/dist/assets/app.js': noise(2_000), 'web/modules.json': before }, config: {} })
+    try {
+      const size = (...args) => repo.run('bundle-size', ['--html', 'web/dist/index.html', '--modules', 'web/modules.json', '--record', 'web/first-load.json', ...args])
+      assert.match((await size('--max-js', '1')).out, /error: +there is no record yet of what the first load holds: --keep writes web\/first-load\.json, once it is within its limit/)
+      const kept = await size('--keep')
+      assert.equal(kept.code, 0, kept.err)
+      assert.deepEqual(JSON.parse(repo.read('web/first-load.json')), { modules: { 'react-dom': 130, 'src/main.tsx': 0.9 } }, 'in kB before packing')
+      const same = await size('--max-js', '1')
+      assert.match(same.out, /error: +no module is new or larger since web\/first-load\.json: the build divides its files in another way/)
+      repo.write('web/modules.json', after)
+      const over = await size('--max-js', '1')
+      assert.equal(over.code, 1)
+      const why = over.out.split('\n').filter((line) => line.includes(' + '))
+      assert.deepEqual(why.map((line) => line.replace('error: ', '').trim()), [
+        '+ 41 kB src/chart/index.ts with 2 module(s) that it brings, imported by src/main.tsx, src/other.ts',
+        '+ 4.2 kB react-dom, which had 130 kB',
+        '+ 4 kB src/late.ts, imported by src/a.ts, src/b.ts, src/c.ts and 1 more',
+      ])
+      assert.doesNotMatch((await size('--max-js', '100')).out, / \+ /, 'within its limit it says nothing')
+      const refused = await size('--max-js', '1', '--keep')
+      assert.deepEqual([refused.code, JSON.parse(repo.read('web/first-load.json')).modules.d3], [1, undefined], 'a load over its limit is not the one to keep')
+      const none = ['--html', 'web/dist/index.html', '--modules', 'web/none.json', '--record', 'web/first-load.json']
+      assert.equal((await repo.run('bundle-size', none)).code, 0, 'nothing is asked of a load within its limit')
+      assert.match((await repo.run('bundle-size', [...none, '--max-js', '1'])).out, /error: +web\/none\.json is not there, so nothing says why: the build has to write it/)
+      for (const [args, words] of [[none.concat('--keep'), /web\/none\.json is not there/], [['--html', 'web/dist/index.html', '--modules', 'web/modules.json'], /--modules and --record go together/], [['--html', 'web/dist/index.html', '--keep'], /--keep needs --modules and --record/]]) {
+        const r = await repo.run('bundle-size', args)
+        assert.equal(r.code, 2, r.out)
+        assert.match(r.err, words)
+      }
+    } finally {
+      repo.remove()
+    }
+  })
 })

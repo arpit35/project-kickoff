@@ -90,11 +90,12 @@
     {
       "id": "first-load", "kind": "build", "lock": false, "proves": false, "onlyIf": ["frontend/package.json"],
       "needs": ["frontend-build"],
-      "note": "After the first real build add --max-js and --max-css, a little above what it says. Vite writes the manifest with build.manifest: true",
+      "note": "After the first real build add --max-js and --max-css, a little above what it says, and run it with --keep. Vite writes the manifest with build.manifest: true, the modules with the plugin builtModules()",
       "inputs": ["frontend/**", "!frontend/{tests,e2e}/**", "!frontend/**/*.md", "shared/**"],
       "command": [
         "node", "research/delivery/tools/bundle-size.mjs", "--html", "frontend/dist/index.html", "--manifest",
-        "frontend/dist/.vite/manifest.json", "--pages", "src/pages/"
+        "frontend/dist/.vite/manifest.json", "--pages", "src/pages/", "--modules",
+        "frontend/node_modules/.vite/built-modules.json", "--record", "frontend/first-load.json"
       ]
     },
     {
